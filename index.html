@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MiniDex</title>
+<title>MiniDex · datos de Pokémon</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
 <style>
 :root{--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
@@ -70,9 +70,12 @@ input[type=range]{accent-color:var(--p);width:220px}
 #sug .ic img{width:36px;height:36px;object-fit:contain}
 #sug .nm{display:flex;flex-direction:column;line-height:1.25}#sug small{color:var(--mu);font-size:12px}
 #sug .kd{margin-left:auto;font-size:12px;color:var(--mu);border:1px solid var(--l1);border-radius:99px;padding:2px 10px}
-.ea{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:90px;color:var(--p)}
-.ea span{font-size:12px;color:var(--tx);padding:2px 10px;border:1px solid var(--l1);border-radius:99px;background:rgba(var(--a),.08);text-align:center}
-.ea svg{width:56px;height:12px;transition:transform .25s}.evo:hover>.ea svg{transform:translateX(4px)}
+.ea{position:relative;display:flex;align-items:center;justify-content:center;min-width:210px;padding:0 6px;color:var(--p)}
+.ea .ln{position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:4px;background:var(--p);}
+.ea .ar{position:absolute;right:-6px;top:50%;margin-top:-11px}
+@keyframes draw{from{transform:scaleX(0)}}
+.ea span{position:relative;max-width:230px;font-size:12px;font-weight:700;line-height:1.4;color:var(--tx);padding:7px 14px;border:2px solid var(--p);border-radius:16px;background:var(--bg2);text-align:center;transition:background .25s,color .25s,box-shadow .25s}
+.evo:hover>.ea span{background:var(--p);color:#0c0d06;box-shadow:0 0 22px rgba(var(--a),.4)}
 #more{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--l1);background:rgba(10,10,10,.6);backdrop-filter:blur(6px);color:var(--p);cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .3s,background .2s;z-index:8}
 #more.show{opacity:1;pointer-events:auto;animation:bob 1.8s ease-in-out infinite}#more:hover{background:rgba(var(--a),.15)}
 @keyframes bob{50%{transform:translate(-50%,5px)}}
@@ -84,9 +87,9 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.pk{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font:inherit;font-size:13px;color:var(--tx);cursor:pointer;transition:transform .2s,border-color .2s,background .2s}.pk[hidden]{display:none}
 .pk:hover{transform:translateY(-2px);border-color:var(--p);background:rgba(var(--a),.12)}.pk small{font-size:11px;color:var(--mu)}.pk.more{border-style:dashed;color:var(--mu)}
 @media(max-width:600px){.tg{grid-template-columns:repeat(2,1fr)}}
-.artw{position:relative;display:inline-block}.artw .st{position:absolute;left:50%;top:50%;background:#fff;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);pointer-events:none;opacity:0;animation:stb .9s ease-out forwards}
+.artw{position:relative;display:inline-block}.gcol .st{position:absolute;background:#fff;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);pointer-events:none;opacity:0;animation:stb .9s ease-out forwards}
 @keyframes stb{0%{opacity:0;transform:translate(-50%,-50%) scale(0)}25%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.3) rotate(90deg)}}
-.art.fl{animation:fl .9s ease-out}@keyframes fl{0%{filter:brightness(1)}30%{filter:brightness(3.5) drop-shadow(0 0 34px #fff)}100%{filter:brightness(1) drop-shadow(0 6px 24px rgba(var(--a),.35))}}
+.art.fl,.r3.fl{animation:fl .9s ease-out}@keyframes fl{0%{filter:brightness(1)}30%{filter:brightness(3.5) drop-shadow(0 0 34px #fff)}100%{filter:brightness(1) drop-shadow(0 6px 24px rgba(var(--a),.35))}}
 .ab{text-decoration:underline dotted;text-underline-offset:4px;cursor:help}
 #tip{position:fixed;z-index:20;max-width:290px;padding:12px 14px;background:rgba(18,18,18,.92);backdrop-filter:blur(12px);border:1px solid var(--l1);border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.5);font-size:13px;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .2s,transform .2s}
 #tip.on{opacity:1;transform:none}#tip b{color:var(--p)}#tip p{margin:4px 0 0}
@@ -95,6 +98,16 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.ph h2{margin:0;min-width:0}
 .pq{flex:none;width:190px;padding:8px 18px;border-radius:99px;border:1px solid rgba(var(--a),.35);background:rgba(255,255,255,.03);color:var(--tx);font:inherit;font-size:13px;outline:0;transition:.3s}
 .pq:focus{width:240px;border-color:var(--p);background:rgba(var(--a),.05);box-shadow:0 0 28px rgba(var(--a),.16)}.pq::placeholder{color:var(--mu)}
+.gcol{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}.art{transition:opacity .2s}
+.vp{position:relative;width:230px;height:230px;transition:width .55s cubic-bezier(.2,.8,.2,1)}.vp.open{width:480px}
+.sl{position:absolute;left:0;top:0;display:flex;transition:opacity .4s,transform .55s cubic-bezier(.2,.8,.2,1)}
+.sl.a{opacity:1}.vp.open .sl.a{opacity:0;transform:translateX(-30px);pointer-events:none}
+.sl.b{opacity:0;transform:translateX(30px);pointer-events:none}.vp.open .sl.b{opacity:1;transform:none;pointer-events:auto}
+.pr{display:flex;gap:20px}.pr figure{position:relative;margin:0}.r3{display:block;width:230px;height:230px;object-fit:contain;filter:drop-shadow(0 6px 24px rgba(var(--a),.35))}
+.sx{position:absolute;left:6px;bottom:4px;font-size:28px;text-shadow:0 0 12px rgba(0,0,0,.8)}
+.gb{display:inline-flex;gap:12px;padding:6px 20px;border:1px solid rgba(var(--a),.55);border-radius:99px;background:rgba(var(--a),.07);font:inherit;font-size:22px;line-height:1.1;cursor:pointer;box-shadow:0 0 14px rgba(var(--a),.12);transition:border-color .3s,background .3s,box-shadow .3s,transform .25s}.gb b{font-weight:400;transition:text-shadow .3s}.gb b:first-child{color:#8fbcff}.gb b:last-child{color:#ff9fc0}
+.gb:hover{border-color:var(--p);transform:translateY(-1px);box-shadow:0 0 20px rgba(var(--a),.25)}.gb.on{border-color:var(--p);background:linear-gradient(110deg,rgba(127,176,255,.28),rgba(255,143,179,.28));box-shadow:inset 0 0 16px rgba(255,255,255,.12),0 0 26px rgba(var(--a),.4)}.gb.on b{text-shadow:0 0 12px currentColor}.gb.pop{animation:gpop .4s}@keyframes gpop{50%{transform:scale(1.12)}}
+@media(max-width:600px){.vp{width:170px;height:170px}.vp.open{width:350px}.r3{width:170px;height:170px}.ea{min-width:130px}}
 @media(max-width:600px){.art{width:170px;height:170px}#q{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -134,6 +147,7 @@ const flavor=(arr,g)=>{let best=null,bg=0;for(const e of arr||[]){if(e.language.
   if(!best)for(const e of arr||[])if(e.language.name==="es")best=e;return best?(best.text||best.flavor_text).replace(/[\n\f]/g," "):null};
 // Texto en español estricto: el más reciente hasta la generación g (o null)
 const ftg=(arr,g)=>{let b=null,bg=0;for(const e of arr||[]){if(e.language.name!=="es")continue;const x=genOf(e.version_group.name);if(x<=g&&x>=bg){b=(e.flavor_text||e.text).replace(/\s+/g," ").trim();bg=x}}return b};
+const sb=(a,b)=>norm(a)===norm(b)?"":b+" · ";
 const esc=t=>(t||"").replace(/"/g,"&quot;");
 const en=(arr,k="effect")=>{const e=(arr||[]).find(x=>x.language.name==="en");return e?e[k]:""};
 const nm=o=>{const f=l=>(o.names.find(n=>n.language.name===l)||{}).name;return [f("es")||pretty(o.name),f("en")||pretty(o.name)]};
@@ -165,6 +179,9 @@ async function buildIndex(){
     for(const k of Object.keys(KINDS)){const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
       const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url),n=pretty(r.name),e={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=e;IDX.push(e)}}}
 }
+let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kv("get",DBV+"loc");if(!t){t=await (await fetch(CSV+"location_names.csv")).text();kv("put",DBV+"loc",t)}
+  for(const l of t.split("\n").slice(1)){const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){}
+  return id=>E[id]||N[id]||null})());
 const idxP=buildIndex();
 const link=(k,id,txt)=>`<a href="#/${k}/${id}">${txt}</a>`;
 const nameP=id=>(NAMES.pokemon[id]||{}).es;
@@ -223,25 +240,31 @@ async function pokemon(id){
   const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default;
   const gr=s.gender_rate,gen=gr<0?"Sin género":`${100-gr*12.5}% M / ${gr*12.5}% H`;
   const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${n}</a>${a.is_hidden?' <span class="chip" style="background:var(--l1)">Oculta</span>':""}`}));
-  const dif=s.has_gender_differences&&p.sprites.front_female?`<div class="row"><div class="mu" style="text-align:center"><img class="sp" src="${p.sprites.front_default}"><br>Macho</div><div class="mu" style="text-align:center"><img class="sp" src="${p.sprites.front_female}"><br>Hembra</div></div>`:"";
+  const hm0=p.sprites.other.home||{},both=!!(s.has_gender_differences&&hm0.front_default&&hm0.front_female);
+  const AW=`<div class="artw" id="aw"><img class="art" id="art" src="${art}"></div>`;
+  const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${hm0.front_default}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${hm0.front_female}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div><button class="gb" id="gsw" aria-label="Ver macho y hembra"><b>♂</b><b>♀</b></button>`:AW;
   // Variedades / formas especiales
   const vars=s.varieties.filter(v=>v.pokemon.name!==p.name);
   const vcards=vars.map(v=>{const n=v.pokemon.name,i=idOf(v.pokemon.url);
     const how=/-mega/.test(n)?"Megaevolución: con la Megapiedra correspondiente":/-gmax/.test(n)?"Gigamax: en la Zona Dinámica (Dinamax)":/-(alola|galar|hisui|paldea)/.test(n)?"Forma regional: nace en esa región":"Forma alternativa (condición: objeto, nivel, lugar o cambio de forma)";
     return `<a class="mini" href="#/pokemon/${i}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${i}.png" onerror="this.style.opacity=.2"><br><b>${pretty(n)}</b><div class="mu" style="font-size:12px">${how}</div></a>`}).join("");
   const mega=vars.filter(v=>/-mega/.test(v.pokemon.name));
-  V.innerHTML=`<div class="card"><div class="row"><div class="artw" id="aw"><img class="art" id="art" src="${art}"></div><div style="flex:1;min-width:240px">
-    <h1>${base}${form}<span id="shn"></span> <span class="mu">#${String(sid).padStart(4,"0")}</span></h1><p class="mu">${nm(s)[1]} · Generación ${roman(s.generation.name)}</p>
+  V.innerHTML=`<div class="card"><div class="row"><div class="gcol">${gmain}</div><div style="flex:1;min-width:240px">
+    <h1>${base}${form}<span id="shn"></span> <span class="mu">#${String(sid).padStart(4,"0")}</span></h1><p class="mu">${sb(base,nm(s)[1])}Generación ${roman(s.generation.name)}</p>
     <p style="margin:10px 0">${p.types.map(t=>tipo(t.type.name)).join("")}</p>
-    <p><b>Habilidades:</b> ${ab.join(" · ")}</p><p><b>Peso:</b> ${p.weight/10} kg · <b>Altura:</b> ${p.height/10} m</p><p><b>Género:</b> ${gen}</p></div></div>${dif}</div>
+    <p><b>Habilidades:</b> ${ab.join(" · ")}</p><p><b>Peso:</b> ${p.weight/10} kg · <b>Altura:</b> ${p.height/10} m</p><p><b>Género:</b> ${gen}</p></div></div></div>
   <div class="card"><h2>Estadísticas base</h2><div id="st"></div></div>
   <div class="card"><h2>Cadena evolutiva</h2><div id="ev" class="mu">Cargando…</div></div>
   <div class="card"><h2>Daño recibido</h2><div id="ef" class="mu">Cargando…</div></div>
   ${vcards?`<div class="card"><h2>Versiones especiales</h2><div class="grid">${vcards}</div></div>`:""}`;
-  // Easter egg: al pulsar la imagen se alterna la versión variocolor con destellos
-  {let sh=false;const aw=$("#aw"),im=$("#art"),su=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
-   if(su)aw.onclick=()=>{sh=!sh;im.src=sh?su:art;$("#shn").textContent=sh?" ✨":"";im.classList.remove("fl");void im.offsetWidth;im.classList.add("fl");
-     if(sh)for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;aw.appendChild(st);setTimeout(()=>st.remove(),1400)}}}
+  // Imagen principal: variocolor (easter egg) al pulsar la imagen o cualquiera de los dos renders 3D; y botón ♂♀
+  {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
+   const flip=el=>{sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
+     if($("#rm")){$("#rm").src=(sh&&hm.front_shiny)||hm.front_default;$("#rf").src=(sh&&(hm.front_shiny_female||hm.front_shiny))||hm.front_female}
+     [im,$("#rm"),$("#rf")].forEach(x=>{if(x){x.classList.remove("fl");void x.offsetWidth;x.classList.add("fl")}});
+     if(sh){const g=gc.getBoundingClientRect(),a=(el===aw?im:el).getBoundingClientRect();for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`left:${a.left-g.left+a.width/2}px;top:${a.top-g.top+a.height/2}px;--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;gc.appendChild(st);setTimeout(()=>st.remove(),1400)}}};
+   if(sm)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
+   const gb=$("#gsw");if(gb)gb.onclick=()=>{const op=$("#vp").classList.toggle("open");gb.classList.toggle("on",op);gb.classList.remove("pop");void gb.offsetWidth;gb.classList.add("pop")}}
   // Estadísticas (con selector de forma Mega)
   const drawSt=pk=>{$("#st").innerHTML=pk.stats.map(x=>`<div class="bar"><span>${STAT[x.stat.name]}</span><b>${x.base_stat}</b><div><i style="width:${Math.min(100,x.base_stat/2.55)}%"></i></div></div>`).join("")+`<p class="mu">Total: ${pk.stats.reduce((a,x)=>a+x.base_stat,0)}</p>`};
   drawSt(p);
@@ -250,19 +273,25 @@ async function pokemon(id){
     $("#st").before(bt);bt.onclick=async e=>{const n=e.target.dataset.n;if(!n)return;bt.querySelectorAll(".btn").forEach(b=>b.classList.toggle("on",b===e.target));drawSt(await api("pokemon/"+n))}}
   // Cadena evolutiva, adaptada a la forma (regional) del Pokémon que se está viendo
   api(s.evolution_chain.url).then(async c=>{
+    const LN=await locNames();
+    const itm=x=>(NAMES.objeto[idOf(x.url)]||{}).es||pretty(x.name),mvn=x=>(NAMES.movimiento[idOf(x.url)]||{}).es||pretty(x.name),pkn=x=>nameP(idOf(x.url))||pretty(x.name),loc=x=>LN(idOf(x.url))||pretty(x.name);
+    const TR={"level-up":"Subir de nivel","use-item":"Usar objeto",trade:"Intercambio",shed:"Mudar",spin:"Girar","tower-of-darkness":"Torre de la Oscuridad","tower-of-waters":"Torre de las Aguas","three-critical-hits":"3 golpes críticos","take-damage":"Recibir daño",other:"Especial","agile-style-move":"Estilo ágil","strong-style-move":"Estilo fuerte","recoil-damage":"Daño por retroceso"};
     const one=d=>{const r=[],T=x=>(TIPOS[x.name]||[pretty(x.name)])[0];
-      if(d.min_level)r.push("Nivel "+d.min_level);if(d.item)r.push(pretty(d.item.name));
-      if(d.trigger.name==="trade")r.push("Intercambio"+(d.held_item?" con "+pretty(d.held_item.name):"")+(d.trade_species?" por "+pretty(d.trade_species.name):""));
+      if(d.min_level)r.push("Nivel "+d.min_level);if(d.item)r.push(itm(d.item));
+      if(d.trigger.name==="trade")r.push("Intercambio"+(d.held_item?" con "+itm(d.held_item):"")+(d.trade_species?" por "+pkn(d.trade_species):""));
       if(d.min_happiness)r.push("Amistad "+d.min_happiness);if(d.min_affection)r.push("Cariño "+d.min_affection);if(d.min_beauty)r.push("Belleza "+d.min_beauty);
-      if(d.known_move)r.push("Conocer "+pretty(d.known_move.name));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
-      if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);if(d.location)r.push("En "+pretty(d.location.name));
-      if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+pretty(d.held_item.name));
+      if(d.known_move)r.push("Conocer "+mvn(d.known_move));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
+      if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);
+      if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+itm(d.held_item));
       if(d.gender===1)r.push("Solo hembra");if(d.gender===2)r.push("Solo macho");
       if(d.needs_overworld_rain)r.push("Con lluvia");if(d.turn_upside_down)r.push("Consola boca abajo");
-      if(d.party_species)r.push("Con "+pretty(d.party_species.name)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
+      if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
       if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
-      return r.join(", ")||pretty(d.trigger.name)};
-    const how=ds=>(ds||[]).map(one).join(" · ");
+      return r.join(", ")};
+    // Agrupa los métodos iguales (los lugares se juntan en una sola línea) y quita repetidos
+    const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name};if(d.location)g.locs.add(loc(d.location));else g.plain=true;G.set(k,g)}
+      const L=new Set();for(const [k,g] of G){const b=k||TR[g.tr]||pretty(g.tr);if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
+      return [...L].join("<br>")};
     const RG=/-(alola|galar|hisui|paldea)$/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
     // Especies que solo evolucionan desde una forma regional concreta
     const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
@@ -274,7 +303,7 @@ async function pokemon(id){
       const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(ks.varieties.some(x=>x.pokemon.name.endsWith("-"+reg))||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)}));
       return {sp,v,kids}};
     const t=build(c.chain);
-    const arrow=d=>`<div class="ea"><span>${how(d)}</span><svg viewBox="0 0 56 12"><path d="M0 6h54M49 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    const arrow=d=>`<div class="ea"><i class="ln"></i><span>${how(d)}</span><svg class="ar" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l17 9-17 9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
     const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png"><br>${nameP(t.sp.id)||pretty(t.sp.name)}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
     $("#ev").innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."});
   // Efectividad de tipos: tabla por multiplicador
@@ -355,7 +384,7 @@ async function movimiento(id){
   const t=g=>ftg(m.flavor_text_entries,g),tg=[1,2,3,4,5,6,7,8,9].filter(g=>g>g0&&t(g-1)!==null&&t(g)!==t(g-1));
   const L=[...new Set([...chg(g0,[...(m.past_values||[]),...(m.effect_changes||[])].map(c=>genOf(c.version_group.name))),...tg])].sort((x,y)=>x-y);
   const ps=m.learned_by_pokemon.map(x=>({i:idOf(x.url),n:x.name})),fix=x=>(x||"").replace(/\$effect_chance/g,m.effect_chance??"");
-  V.innerHTML=`<div class="card">${head(ic(cl,52),es,`${e} · Generación ${roman(m.generation.name)}`,`<span id="mt"></span><span class="tp">${ic(cl,14)} ${CLASE[cl]}</span>`)}</div>
+  V.innerHTML=`<div class="card">${head(ic(cl,52),es,`${sb(es,e)}Generación ${roman(m.generation.name)}`,`<span id="mt"></span><span class="tp">${ic(cl,14)} ${CLASE[cl]}</span>`)}</div>
   <div class="card"><div id="md"></div></div>
   <div class="card"><h2>Efecto</h2>${slider("fg",L)}<p id="fx"></p><ul class="dt">${detalles(m)}</ul></div>${pcard("Lo aprenden",ps)}`;
   pbind(ps);
@@ -371,7 +400,7 @@ async function habilidad(id){
   const a=await api("ability/"+id),[es,e]=nm(a);
   const L=chg(GN(a.generation.name),(a.effect_changes||[]).map(c=>genOf(c.version_group.name)));
   const ps=a.pokemon.map(x=>({i:idOf(x.pokemon.url),n:x.pokemon.name,h:x.is_hidden}));
-  V.innerHTML=`<div class="card">${head(ic("bolt",46),es,`${e} · Generación ${roman(a.generation.name)}`)}</div>
+  V.innerHTML=`<div class="card">${head(ic("bolt",46),es,`${sb(es,e)}Generación ${roman(a.generation.name)}`)}</div>
   <div class="card"><h2>Efecto</h2>${slider("ag",L)}<p id="ad"></p><ul class="dt" id="adt"></ul></div>${pcard("Lo tienen",ps)}`;
   pbind(ps);
   const draw=g=>{const ch=(a.effect_changes||[]).filter(c=>genOf(c.version_group.name)>=g).sort(sortVg)[0],tx=ch?en(ch.effect_entries):en(a.effect_entries);
@@ -384,7 +413,7 @@ async function objeto(id){
   const o=await api("item/"+id),[es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
   const gens=[...new Set((o.flavor_text_entries||[]).filter(x=>x.language.name==="es").map(x=>genOf(x.version_group.name)))].sort((x,y)=>x-y);
   const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
-  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${e} · Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
+  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
   <div class="card"><h2>Efecto</h2>${slider("ig",L)}<p id="ie"></p></div>`;
   const draw=g=>$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";
