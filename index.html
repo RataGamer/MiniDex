@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MiniDex · datos de Pokémon</title>
+<title>MiniDex</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
 <style>
 :root{--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
@@ -34,7 +36,7 @@ h1{font-size:28px;font-weight:700}h2{font-size:17px;margin-bottom:12px;color:var
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .mini{border:1px solid transparent;border-radius:8px;padding:10px;text-align:center;transition:.2s;display:block}
 .mini:hover{border-color:var(--p);transform:translateY(-3px);background:rgba(var(--a),.1)}
-.bar{display:grid;grid-template-columns:90px 40px 1fr;gap:10px;align-items:center;margin:5px 0}
+.bar{display:grid;grid-template-columns:90px 84px 1fr;gap:10px;align-items:center;margin:5px 0}
 .bar i{display:block;height:9px;border-radius:9px;background:linear-gradient(90deg,var(--p2),var(--p));transition:width .8s}
 .bar div{background:rgba(255,255,255,.06);border-radius:9px}
 table{border-collapse:collapse;width:100%;font-size:13px}
@@ -70,11 +72,11 @@ input[type=range]{accent-color:var(--p);width:220px}
 #sug .ic img{width:36px;height:36px;object-fit:contain}
 #sug .nm{display:flex;flex-direction:column;line-height:1.25}#sug small{color:var(--mu);font-size:12px}
 #sug .kd{margin-left:auto;font-size:12px;color:var(--mu);border:1px solid var(--l1);border-radius:99px;padding:2px 10px}
-.ea{position:relative;display:flex;align-items:center;justify-content:center;min-width:210px;padding:0 6px;color:var(--p)}
-.ea .ln{position:absolute;left:0;right:0;top:50%;height:5px;margin-top:-2.5px;border-radius:4px;background:var(--p);}
+.ea{display:flex;align-items:center;min-width:210px;padding:0 6px;color:var(--p)}
+.ea .ln{position:relative;flex:1;min-width:36px;height:5px;border-radius:4px;background:var(--p)}
 .ea .ar{position:absolute;right:-6px;top:50%;margin-top:-11px}
 @keyframes draw{from{transform:scaleX(0)}}
-.ea span{position:relative;max-width:230px;font-size:12px;font-weight:700;line-height:1.4;color:var(--tx);padding:7px 14px;border:2px solid var(--p);border-radius:16px;background:var(--bg2);text-align:center;transition:background .25s,color .25s,box-shadow .25s}
+.ea span{position:relative;flex:none;max-width:230px;font-size:12px;font-weight:700;line-height:1.4;color:var(--tx);padding:7px 14px;border:2px solid var(--p);border-radius:16px;background:var(--bg2);text-align:center;transition:background .25s,color .25s,box-shadow .25s}
 .evo:hover>.ea span{background:var(--p);color:#0c0d06;box-shadow:0 0 22px rgba(var(--a),.4)}
 #more{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--l1);background:rgba(10,10,10,.6);backdrop-filter:blur(6px);color:var(--p);cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .3s,background .2s;z-index:8}
 #more.show{opacity:1;pointer-events:auto;animation:bob 1.8s ease-in-out infinite}#more:hover{background:rgba(var(--a),.15)}
@@ -108,6 +110,11 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .gb{display:inline-flex;gap:12px;padding:6px 20px;border:1px solid rgba(var(--a),.55);border-radius:99px;background:rgba(var(--a),.07);font:inherit;font-size:22px;line-height:1.1;cursor:pointer;box-shadow:0 0 14px rgba(var(--a),.12);transition:border-color .3s,background .3s,box-shadow .3s,transform .25s}.gb b{font-weight:400;transition:text-shadow .3s}.gb b:first-child{color:#8fbcff}.gb b:last-child{color:#ff9fc0}
 .gb:hover{border-color:var(--p);transform:translateY(-1px);box-shadow:0 0 20px rgba(var(--a),.25)}.gb.on{border-color:var(--p);background:linear-gradient(110deg,rgba(127,176,255,.28),rgba(255,143,179,.28));box-shadow:inset 0 0 16px rgba(255,255,255,.12),0 0 26px rgba(var(--a),.4)}.gb.on b{text-shadow:0 0 12px currentColor}.gb.pop{animation:gpop .4s}@keyframes gpop{50%{transform:scale(1.12)}}
 @media(max-width:600px){.vp{width:170px;height:170px}.vp.open{width:350px}.r3{width:170px;height:170px}.ea{min-width:130px}}
+.sw2{display:inline-flex;padding:3px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:12px}.sw2 button{border:0;background:none;color:var(--tx);font:inherit;padding:5px 13px;border-radius:99px;cursor:pointer;transition:background .25s,color .25s}.sw2 button.on{background:var(--p);color:#0c0d06;font-weight:700}.sw2 button:hover:not(.on){color:var(--p)}
+.tp.hl{border-color:var(--p);background:rgba(var(--a),.2);box-shadow:0 0 18px rgba(var(--a),.45)}.tp.wt{border-style:dashed;border-color:var(--p)}.tag{font-size:10px;font-weight:700;color:#0c0d06;background:var(--p);border-radius:99px;padding:1px 8px}
+.mini.cur{border-color:var(--p);background:rgba(var(--a),.1)}
+.mvh{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}.mvh h2{margin:0}.mch{color:var(--p);transition:transform .3s}.mvh.open .mch{transform:rotate(180deg)}#mvb{margin-top:14px;animation:in .3s}
+.ph .pq{margin-left:auto}
 @media(max-width:600px){.art{width:170px;height:170px}#q{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -124,10 +131,12 @@ const API="https://pokeapi.co/api/v2/";
 const CSV="https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/";
 const cache=new Map(); // caché en memoria (guarda promesas)
 // Caché persistente (IndexedDB): lo ya consultado no se vuelve a pedir a internet
-const DBV="v1";
+const DBV="v2",TTL=30*864e5;
 const idb=new Promise(ok=>{try{const r=indexedDB.open("minidex",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}});
 const kv=async(m,k,v)=>{const d=await idb;if(!d)return;return new Promise(ok=>{try{const st=d.transaction("kv",m==="get"?"readonly":"readwrite").objectStore("kv");const q=m==="get"?st.get(k):st.put(v,k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok()}catch(e){ok()}})};
-const api=u=>{u=u.startsWith("http")?u:API+u;if(!cache.has(u))cache.set(u,(async()=>{const c=await kv("get",DBV+u);if(c)return c;const r=await fetch(u);if(!r.ok)throw new Error(r.status);const j=await r.json();kv("put",DBV+u,j);return j})().catch(e=>{cache.delete(u);throw e}));return cache.get(u)};
+const kget=async k=>{const r=await kv("get",DBV+k);return r&&r.t&&Date.now()-r.t<TTL?r.v:null};
+const kput=(k,v)=>kv("put",DBV+k,{t:Date.now(),v});
+const api=u=>{u=u.startsWith("http")?u:API+u;if(!cache.has(u))cache.set(u,(async()=>{const c=await kget(u);if(c)return c;const r=await fetch(u);if(!r.ok)throw new Error(r.status);const j=await r.json();kput(u,j);return j})().catch(e=>{cache.delete(u);throw e}));return cache.get(u)};
 const $=s=>document.querySelector(s), V=$("#v");
 const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
 const idOf=u=>+u.split("/").filter(Boolean).pop();
@@ -162,7 +171,7 @@ const slider=(id,L)=>L.length<2?"":`<div class="gpw"><div class="gp" id="${id}" 
 const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".th"),cs=[...g.querySelectorAll(".gc")];
   const set=(v,anim)=>{cs.forEach(c=>c.classList.toggle("on",+c.dataset.g===v));const t=performance.now();
     const f=()=>{const c=cs.find(x=>x.classList.contains("on"));th.style.left=c.offsetLeft+"px";th.style.width=c.offsetWidth+"px";if(anim&&performance.now()-t<450)requestAnimationFrame(f)};f()};
-  g.onclick=e=>{const c=e.target.closest(".gc");if(!c)return;const v=+c.dataset.g;set(v,true);fn(v)};set(+g.dataset.v,false)};
+  g.onclick=e=>{const c=e.target.closest(".gc");if(!c)return;const v=+c.dataset.g;set(v,true);fn(v)};set(+g.dataset.v,true)};
 
 // ===== Índice de búsqueda bilingüe (CSV oficial de PokeAPI: ES = 7, EN = 9) =====
 const KINDS={pokemon:["🐱","Pokémon","pokemon_species_names","pokemon"],objeto:["📦","Objeto","item_names","objeto"],movimiento:["⚔️","Movimiento","move_names","movimiento"],habilidad:["⚡","Habilidad","ability_names","habilidad"]};
@@ -170,7 +179,7 @@ const IDX=[],NAMES={pokemon:{},objeto:{},movimiento:{},habilidad:{}};
 const csvLine=l=>{const o=[];let c="",q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==","&&!q){o.push(c);c=""}else c+=ch}o.push(c);return o};
 async function buildIndex(){
   await Promise.all(Object.entries(KINDS).map(async([k,[ic,lb,file]])=>{
-    try{let t=await kv("get",DBV+file);if(!t){t=await (await fetch(CSV+file+".csv")).text();kv("put",DBV+file,t)}const m=new Map();
+    try{let t=await kget(file);if(!t){t=await (await fetch(CSV+file+".csv")).text();kput(file,t)}const m=new Map();
       for(const l of t.split("\n").slice(1)){const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
         const e=m.get(id)||{k,id:+id};e[lang==="7"?"es":"en"]=name;m.set(id,e)}
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
@@ -179,7 +188,7 @@ async function buildIndex(){
     for(const k of Object.keys(KINDS)){const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
       const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url),n=pretty(r.name),e={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=e;IDX.push(e)}}}
 }
-let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kv("get",DBV+"loc");if(!t){t=await (await fetch(CSV+"location_names.csv")).text();kv("put",DBV+"loc",t)}
+let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){t=await (await fetch(CSV+"location_names.csv")).text();kput("loc",t)}
   for(const l of t.split("\n").slice(1)){const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){}
   return id=>E[id]||N[id]||null})());
 const idxP=buildIndex();
@@ -235,16 +244,20 @@ function home(){V.innerHTML=""}
 async function pokemon(id){
   if(!/^\d+$/.test(id)){await idxP;const e=IDX.find(x=>x.k==="pokemon"&&norm(x.es)===norm(id));id=e?e.id:id.toLowerCase()}
   const p=await api("pokemon/"+id),s=await api(p.species.url);theme(p.types[0].type.name);
+  const split=s.varieties.some(v=>/-female$/.test(v.pokemon.name)),isF=/-female$/.test(p.name),ovv=split?s.varieties.find(v=>/-(male|female)$/.test(v.pokemon.name)&&v.pokemon.name!==p.name):null,ov=ovv?await api(ovv.pokemon.url):null;
   const sid=s.id,base=NAMES.pokemon[sid]?NAMES.pokemon[sid].es:nm(s)[0];
-  const form=p.name===s.name?"":" ("+pretty(p.name.replace(s.name+"-","")) +")";
+  const form=/-(male|female)$/.test(p.name)?"":(p.name===s.name?"":" ("+pretty(p.name.replace(s.name+"-",""))+")");
   const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default;
   const gr=s.gender_rate,gen=gr<0?"Sin género":`${100-gr*12.5}% M / ${gr*12.5}% H`;
   const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${n}</a>${a.is_hidden?' <span class="chip" style="background:var(--l1)">Oculta</span>':""}`}));
-  const hm0=p.sprites.other.home||{},both=!!(s.has_gender_differences&&hm0.front_default&&hm0.front_female);
+  const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
+  const mk=h=>({d:h.front_default,s:h.front_shiny});
+  const M3=split?(isF?mk(ovh):mk(hm0)):mk(hm0),F3=split?(isF?mk(hm0):mk(ovh)):{d:hm0.front_female,s:hm0.front_shiny_female||hm0.front_shiny};
+  const both=!!((split||s.has_gender_differences)&&M3.d&&F3.d);
   const AW=`<div class="artw" id="aw"><img class="art" id="art" src="${art}"></div>`;
-  const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${hm0.front_default}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${hm0.front_female}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div><button class="gb" id="gsw" aria-label="Ver macho y hembra"><b>♂</b><b>♀</b></button>`:AW;
+  const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div><button class="gb" id="gsw" aria-label="Ver macho y hembra"><b>♂</b><b>♀</b></button>`:AW;
   // Variedades / formas especiales
-  const vars=s.varieties.filter(v=>v.pokemon.name!==p.name);
+  const vars=s.varieties.filter(v=>v.pokemon.name!==p.name&&!(split&&/-(male|female)$/.test(v.pokemon.name)));
   const vcards=vars.map(v=>{const n=v.pokemon.name,i=idOf(v.pokemon.url);
     const how=/-mega/.test(n)?"Megaevolución: con la Megapiedra correspondiente":/-gmax/.test(n)?"Gigamax: en la Zona Dinámica (Dinamax)":/-(alola|galar|hisui|paldea)/.test(n)?"Forma regional: nace en esa región":"Forma alternativa (condición: objeto, nivel, lugar o cambio de forma)";
     return `<a class="mini" href="#/pokemon/${i}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${i}.png" onerror="this.style.opacity=.2"><br><b>${pretty(n)}</b><div class="mu" style="font-size:12px">${how}</div></a>`}).join("");
@@ -253,24 +266,34 @@ async function pokemon(id){
     <h1>${base}${form}<span id="shn"></span> <span class="mu">#${String(sid).padStart(4,"0")}</span></h1><p class="mu">${sb(base,nm(s)[1])}Generación ${roman(s.generation.name)}</p>
     <p style="margin:10px 0">${p.types.map(t=>tipo(t.type.name)).join("")}</p>
     <p><b>Habilidades:</b> ${ab.join(" · ")}</p><p><b>Peso:</b> ${p.weight/10} kg · <b>Altura:</b> ${p.height/10} m</p><p><b>Género:</b> ${gen}</p></div></div></div>
-  <div class="card"><h2>Estadísticas base</h2><div id="st"></div></div>
-  <div class="card"><h2>Cadena evolutiva</h2><div id="ev" class="mu">Cargando…</div></div>
+  <div class="card"><div class="ph"><h2>Estadísticas</h2><div class="sw2" id="lvs"><button class="on" data-l="0">Base</button><button data-l="50">Nv. 50</button><button data-l="100">Nv. 100</button></div></div><div id="st"></div></div>
+  
   <div class="card"><h2>Daño recibido</h2><div id="ef" class="mu">Cargando…</div></div>
-  ${vcards?`<div class="card"><h2>Versiones especiales</h2><div class="grid">${vcards}</div></div>`:""}`;
+  <div class="card"><h2>Cadena evolutiva</h2><div id="ev" class="mu">Cargando…</div></div>
+  ${vcards?`<div class="card"><h2>Versiones especiales</h2><div class="grid">${vcards}</div></div>`:""}${movsCard(p)}`;
+  movsBind(p);
   // Imagen principal: variocolor (easter egg) al pulsar la imagen o cualquiera de los dos renders 3D; y botón ♂♀
   {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
    const flip=el=>{sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
-     if($("#rm")){$("#rm").src=(sh&&hm.front_shiny)||hm.front_default;$("#rf").src=(sh&&(hm.front_shiny_female||hm.front_shiny))||hm.front_female}
+     if($("#rm")){$("#rm").src=(sh&&M3.s)||M3.d;$("#rf").src=(sh&&F3.s)||F3.d}
      [im,$("#rm"),$("#rf")].forEach(x=>{if(x){x.classList.remove("fl");void x.offsetWidth;x.classList.add("fl")}});
      if(sh){const g=gc.getBoundingClientRect(),a=(el===aw?im:el).getBoundingClientRect();for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`left:${a.left-g.left+a.width/2}px;top:${a.top-g.top+a.height/2}px;--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;gc.appendChild(st);setTimeout(()=>st.remove(),1400)}}};
    if(sm)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
    const gb=$("#gsw");if(gb)gb.onclick=()=>{const op=$("#vp").classList.toggle("open");gb.classList.toggle("on",op);gb.classList.remove("pop");void gb.offsetWidth;gb.classList.add("pop")}}
-  // Estadísticas (con selector de forma Mega)
-  const drawSt=pk=>{$("#st").innerHTML=pk.stats.map(x=>`<div class="bar"><span>${STAT[x.stat.name]}</span><b>${x.base_stat}</b><div><i style="width:${Math.min(100,x.base_stat/2.55)}%"></i></div></div>`).join("")+`<p class="mu">Total: ${pk.stats.reduce((a,x)=>a+x.base_stat,0)}</p>`};
-  drawSt(p);
-  if(mega.length){const bt=document.createElement("div");bt.className="row";bt.style.marginBottom="10px";
-    bt.innerHTML=[p.name,...mega.map(m=>m.pokemon.name)].map((n,i)=>`<button class="btn ${i?"":"on"}" data-n="${n}">${i?pretty(n.replace(s.name+"-","")):"Base"}</button>`).join("");
-    $("#st").before(bt);bt.onclick=async e=>{const n=e.target.dataset.n;if(!n)return;bt.querySelectorAll(".btn").forEach(b=>b.classList.toggle("on",b===e.target));drawSt(await api("pokemon/"+n))}}
+  // Estadísticas: base, nivel 50 y nivel 100 (rangos) y pestañas de forma (Mega, sexo)
+  {let cur=p,lv=0;
+   const rng=(b,i,L)=>i===0?[(2*b*L)/100|0,((2*b+94)*L)/100|0].map(x=>x+L+10):[(((2*b*L)/100|0)+5)*9/10|0,((((2*b+94)*L)/100|0)+5)*11/10|0];
+   const draw=()=>{const sc=lv===0?255:lv===50?400:720;
+     $("#st").innerHTML=cur.stats.map((x,i)=>{const b=x.base_stat;let v,bar;
+       if(!lv){v=b;bar=`<i style="width:${Math.min(100,b/2.55)}%"></i>`}else{const [a,c]=rng(b,i,lv);v=a+" – "+c;bar=`<i style="margin-left:${a/sc*100}%;width:${(c-a)/sc*100}%"></i>`}
+       return `<div class="bar"><span>${STAT[x.stat.name]}</span><b>${v}</b><div>${bar}</div></div>`}).join("")+(lv?'<p class="mu" style="font-size:12px;margin-top:8px">Rango: mínimo (IV 0, EV 0, naturaleza desfavorable) a máximo (IV 31, EV 252, naturaleza favorable).</p>':`<p class="mu">Total: ${cur.stats.reduce((a,x)=>a+x.base_stat,0)}</p>`)};
+   draw();
+   $("#lvs").onclick=e=>{const b=e.target.closest("button");if(!b)return;lv=+b.dataset.l;$("#lvs").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()};
+   const df=ov&&JSON.stringify(ov.stats.map(x=>x.base_stat))!==JSON.stringify(p.stats.map(x=>x.base_stat));
+   const tabs=[[p.name,df?(isF?"♀":"♂"):"Base"],...(df?[[ov.name,isF?"♂":"♀"]]:[]),...mega.map(m=>[m.pokemon.name,pretty(m.pokemon.name.replace(s.name+"-",""))])];
+   if(tabs.length>1){const bt=document.createElement("div");bt.className="row";bt.style.marginBottom="10px";
+     bt.innerHTML=tabs.map(([n,l],k)=>`<button class="btn ${k?"":"on"}" data-n="${n}">${l}</button>`).join("");
+     $("#st").before(bt);bt.onclick=async e=>{const b=e.target.closest(".btn");if(!b)return;bt.querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===b));cur=await api("pokemon/"+b.dataset.n);draw()}}}
   // Cadena evolutiva, adaptada a la forma (regional) del Pokémon que se está viendo
   api(s.evolution_chain.url).then(async c=>{
     const LN=await locNames();
@@ -283,14 +306,15 @@ async function pokemon(id){
       if(d.known_move)r.push("Conocer "+mvn(d.known_move));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
       if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);
       if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+itm(d.held_item));
-      if(d.gender===1)r.push("Solo hembra");if(d.gender===2)r.push("Solo macho");
+      
       if(d.needs_overworld_rain)r.push("Con lluvia");if(d.turn_upside_down)r.push("Consola boca abajo");
       if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
       if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
       return r.join(", ")};
     // Agrupa los métodos iguales (los lugares se juntan en una sola línea) y quita repetidos
-    const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name};if(d.location)g.locs.add(loc(d.location));else g.plain=true;G.set(k,g)}
-      const L=new Set();for(const [k,g] of G){const b=k||TR[g.tr]||pretty(g.tr);if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
+    const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name,gs:new Set(),ng:false};if(d.location)g.locs.add(loc(d.location));else g.plain=true;if(d.gender)g.gs.add(d.gender);else g.ng=true;G.set(k,g)}
+      const L=new Set();for(const [k,g] of G){const gl=g.ng?"":g.gs.has(1)&&!g.gs.has(2)?"Solo hembra":g.gs.has(2)&&!g.gs.has(1)?"Solo macho":"",b0=k||TR[g.tr]||pretty(g.tr),b=gl?b0+", "+gl:b0;
+        if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
       return [...L].join("<br>")};
     const RG=/-(alola|galar|hisui|paldea)$/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
     // Especies que solo evolucionan desde una forma regional concreta
@@ -300,18 +324,26 @@ async function pokemon(id){
     const reg=(RG.exec(p.name)||[])[1]||RO[s.name]||null;
     const vr=sp=>{const v=reg&&sp.varieties.find(x=>x.pokemon.name.endsWith("-"+reg));return v?{id:idOf(v.pokemon.url),reg}:{id:idOf(sp.varieties.find(x=>x.is_default).pokemon.url),reg:null}};
     const build=n=>{const sp=sps[idOf(n.species.url)],v=vr(sp);
-      const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(ks.varieties.some(x=>x.pokemon.name.endsWith("-"+reg))||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)}));
+      const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(ks.varieties.some(x=>x.pokemon.name.endsWith("-"+reg))||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
       return {sp,v,kids}};
     const t=build(c.chain);
-    const arrow=d=>`<div class="ea"><i class="ln"></i><span>${how(d)}</span><svg class="ar" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l17 9-17 9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>`;
-    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png"><br>${nameP(t.sp.id)||pretty(t.sp.name)}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
+    const arrow=d=>`<div class="ea"><i class="ln"></i><span>${how(d)}</span><i class="ln"><svg class="ar" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l17 9-17 9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></i></div>`;
+    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png"><br>${nameP(t.sp.id)||pretty(t.sp.name)}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
     $("#ev").innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."});
-  // Efectividad de tipos: tabla por multiplicador
+  // Daño recibido: tabla por multiplicador. El tipo que cambia una habilidad se marca con su nombre
   Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
     const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
     ts.forEach(t=>{const r=t.damage_relations;r.double_damage_from.forEach(x=>m[x.name]*=2);r.half_damage_from.forEach(x=>m[x.name]*=.5);r.no_damage_from.forEach(x=>m[x.name]*=0)});
-    const F=[[4,"4×","#ff6b5e","Superdébil"],[2,"2×","#ffb35e","Débil"],[1,"1×","#8a8766","Daño normal"],[.5,"½×","#8ec7ff","Resistente"],[.25,"¼×","#5aa5ff","Superresistente"],[0,"0×","#c9c6a6","Inmune"]];
-    $("#ef").innerHTML=F.map(([x,l,c,n])=>{const L=Object.keys(m).filter(t=>m[t]===x);return L.length?`<div class="er${x===1?" dim":""}"><div class="em"><b style="color:${c}">${l}</b><span>${n}</span></div><div class="ec">${L.map(t=>tipo(t)).join("")}</div></div>`:""}).join("")});
+    const R=p.abilities.map(a=>({slug:a.ability.name,nm:(NAMES.habilidad[idOf(a.ability.url)]||{}).es||pretty(a.ability.name)})),
+      RM=R.filter(a=>ABM[a.slug]),single=RM.length>0&&R.length===1,mark={};let wg=null;
+    for(const a of RM){const e=ABM[a.slug];
+      if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
+      else for(const t in e)mark[t]=mark[t]||{a:a.nm,x:m[t]*e[t]}}
+    const pl=t=>`<span class="tp hl"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag">${mark[t].a}</span></span>`;
+    // Con una sola habilidad el tipo se mueve a su fila; si puede tener otras, sigue en su fila y además aparece marcado en la nueva
+    const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x?[tipo(t)]:[];const o=[];if(!single&&m[t]===x)o.push(tipo(t));if(k.x===x)o.push(pl(t));return o});
+    const F=[[4,"4×","#ff6b5e","Superdébil"],[2,"2×","#ffb35e","Débil"],[1,"1×","#8a8766","Daño normal"],[.5,"½×","#8ec7ff","Resistente"],[.25,"¼×","#5aa5ff","Superresistente"],[.125,"⅛×","#3a87ff","Mega-resistente"],[0,"0×","#c9c6a6","Inmune"]];
+    $("#ef").innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="er${x===1?" dim":""}"><div class="em"><b style="color:${c}">${l}</b><span>${n}</span></div><div class="ec">${L.join("")}</div></div>`:""}).join("")});
 }
 // Datos de un movimiento según la generación (aplica past_values)
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
@@ -330,6 +362,28 @@ const head=(icon,name,sub,extra="")=>`<div class="hd"><div class="ht">${icon}</d
 const tl=(v,l,w)=>`<div class="tl"><div class="v">${v}</div><div class="l">${l}</div>${w!=null?`<div class="bb" style="width:${w}%"></div>`:""}</div>`;
 const sortVg=(x,y)=>genOf(x.version_group.name)-genOf(y.version_group.name);
 
+// Habilidades que cambian el daño de un tipo (multiplicador sobre el daño recibido)
+const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"well-baked-body":{fire:0},"water-absorb":{water:0},"storm-drain":{water:0},"dry-skin":{water:0},"volt-absorb":{electric:0},"lightning-rod":{electric:0},"motor-drive":{electric:0},"sap-sipper":{grass:0},"thick-fat":{fire:.5,ice:.5},heatproof:{fire:.5},"water-bubble":{fire:.5},"purifying-salt":{ghost:.5},"wonder-guard":"wg"};
+
+// ===== Movimientos del Pokémon (apartado plegado, se carga al abrirlo) =====
+const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
+const movsCard=p=>`<div class="card"><div class="ph" style="margin-bottom:0"><button class="mvh" id="mvt" aria-expanded="false"><h2>Movimientos <span class="mu">· ${p.moves.length}</span></h2><svg class="mch" width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div id="mvb" hidden></div></div>`;
+function movsBind(p){let loaded=false;const t=$("#mvt");t.onclick=()=>{const b=$("#mvb"),op=b.hidden;b.hidden=!op;if(!op){const e=$("#mvt2");if(e)e.style.minHeight=""}t.classList.toggle("open",op);t.setAttribute("aria-expanded",op);if(op&&!loaded){loaded=true;movsLoad(p)}}}
+async function movsLoad(p){
+  const b=$("#mvb"),L=[1,2,3,4,5,6,7,8,9].filter(g=>p.moves.some(m=>m.version_group_details.some(d=>GENS[g-1].includes(d.version_group.name))));
+  if(!L.length){b.innerHTML='<p class="mu">Sin datos de movimientos.</p>';return}
+  b.innerHTML=`<div class="ph">${slider("mg",L)}<input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div>`;const fl=await flagMap();let tok=0;const keep=()=>{const e=$("#mvt2");e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};const q=$("#mvq"),f=()=>{keep();const v=norm(q.value);let c=0;$("#mvt2").querySelectorAll("tr.r").forEach(r=>{const h=!!v&&!r.dataset.n.includes(v);r.hidden=h;if(!h)c++});const n=$("#mvn");if(n)n.hidden=c>0};q.oninput=f;
+  const draw=async g=>{const my=++tok,el=$("#mvt2"),vgs=GENS[g-1];keep();
+    const list=p.moves.map(m=>({m,d:m.version_group_details.filter(d=>vgs.includes(d.version_group.name))})).filter(x=>x.d.length);
+    el.innerHTML=`<p class="mu">Cargando ${list.length} movimientos…</p>`;
+    const ds=[];for(let i=0;i<list.length;i+=25)ds.push(...await Promise.all(list.slice(i,i+25).map(x=>api(x.m.move.url))));
+    if(my!==tok)return;
+    const rows=list.map((x,i)=>{const m=ds[i],d=mvAt(m,g),lv=x.d.filter(z=>z.move_learn_method.name==="level-up").map(z=>z.level_learned_at),
+      lr=[...new Set(x.d.map(z=>z.move_learn_method.name==="level-up"?"Nv. "+z.level_learned_at:MET[z.move_learn_method.name]||pretty(z.move_learn_method.name)))].join(" · ");
+      return {k:lv.length?Math.min(...lv):999,h:`<tr class="r" data-n="${norm(nm(m)[0])}|${norm(nm(m)[1])}"><td>${lr}<td>${link("movimiento",m.id,"<b>"+nm(m)[0]+"</b>")}<td>${tipo(d.type)}<td>${ic(m.damage_class.name,14)} ${CLASE[m.damage_class.name]}<td>${d.power??"—"}<td>${d.accuracy??"—"}<td>${d.pp??"—"}<td>${BLANCO[m.target.name]||pretty(m.target.name)}<td>${m.priority}<td>${fl.has(m.id)?"Sí":"No"}<td style="min-width:220px">${ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??"")}</tr>`}}).sort((a,c)=>a.k-c.k);
+    el.innerHTML=`<div class="scroll"><table><tr><th>Aprende<th>Nombre<th>Tipo<th>Clase<th>Pot.<th>Prec.<th>PP<th>Blanco<th>Prio.<th>Contacto<th>Efecto</tr>${rows.map(r=>r.h).join("")}</table></div><p class="mu" id="mvn" hidden>Sin resultados</p>`;keep();f()};
+  hook("mg",g=>draw(g));draw(L.at(-1))}
+
 // ===== Listas de Pokémon en chips =====
 const pchip=x=>`<a class="pk" data-n="${(NAMES.pokemon[x.i]||{}).n||norm(x.n)}" href="#/pokemon/${x.i}">${NAMES.pokemon[x.i]?nameP(x.i):pretty(x.n)}${x.h?"<small>Oculta</small>":""}</a>`;
 const pcard=(t,ps)=>`<div class="card"><div class="ph"><h2>${t} ${ps.length} Pokémon</h2>${ps.length>10?'<input class="pq" id="pq" placeholder="Buscar…" autocomplete="off" hidden>':""}</div><div class="chips" id="pl">${ps.slice(0,8).map(pchip).join("")}${ps.length>8?`<button class="pk more" id="pm">+${ps.length-8} más ▾</button>`:""}</div></div>`;
@@ -341,17 +395,18 @@ const pbind=ps=>{const pm=$("#pm"),pq=$("#pq");
 const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","special-attack":"el "};
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
 const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
-function detalles(m){const mt=m.meta||{},L=[],cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
-  if(mt.ailment&&AIL[mt.ailment.name]){const ch=mt.ailment_chance||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
-  if(mt.flinch_chance>0)L.push([mt.flinch_chance+" %","Amedrenta al objetivo"]);
+const ecAt=(m,g)=>{let e=m.effect_chance;for(const pv of m.past_values||[])if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
+function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c,cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
+  if(mt.ailment&&AIL[mt.ailment.name]){const ch=fx(mt.ailment_chance)||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
+  if(mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
   for(const c of m.stat_changes||[]){const n=c.change,a=Math.abs(n),who=cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
-    L.push([mt.stat_chance?mt.stat_chance+" %":"Siempre",`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`])}
+    L.push([mt.stat_chance?fx(mt.stat_chance)+" %":"Siempre",`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`])}
   if(mt.crit_rate>0)L.push(["Crítico","Alta probabilidad de golpe crítico"]);
   if(mt.drain>0)L.push(["Absorbe",`Recupera el ${mt.drain} % del daño causado`]);if(mt.drain<0)L.push(["Retroceso",`El usuario pierde el ${-mt.drain} % del daño causado`]);
   if(mt.healing>0)L.push(["Cura",`Recupera el ${mt.healing} % de los PS máximos`]);if(mt.healing<0)L.push(["Coste",`El usuario pierde el ${-mt.healing} % de sus PS máximos`]);
   if(mt.min_hits)L.push(["Golpes",mt.min_hits===mt.max_hits?`Golpea ${mt.min_hits} veces`:`Golpea de ${mt.min_hits} a ${mt.max_hits} veces`]);
   if(mt.min_turns)L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${mt.min_turns} turnos`:`Dura de ${mt.min_turns} a ${mt.max_turns} turnos`]);
-  const tx=batalla(en(m.effect_entries)||"");
+  const tx=batalla(en(m.effect_entries)||"");const tm=turnos(tx);if(!mt.min_turns&&tm)L.push(["Turnos",tm]);
   if(COND[m.name])L.push(["Condición",COND[m.name]]);
   else{if(/doubl/i.test(tx)&&/power|damage/i.test(tx))L.push(["Condición","Su potencia se duplica en ciertas condiciones"]);
     else if(/(1\.5|50%).{0,40}(power|damage)|(power|damage).{0,40}(1\.5|50%)/i.test(tx)&&!mt.drain)L.push(["Condición","Su potencia aumenta en ciertas condiciones"]);
@@ -361,10 +416,17 @@ function detalles(m){const mt=m.meta||{},L=[],cat=(mt.category||{}).name||"",sel
 
 // Se quedan solo las frases que hablan de combate (fuera: efectos en el mapa, encuentros, crianza…)
 const batalla=t=>(t||"").split(/(?<=[.!?])\s+/).filter(x=>!/overworld|wild pok|encounter|outside (of )?battle|out of battle|lead pok|first in (the|your) party|while walking|each step|breeding|egg/i.test(x)).join(" ");
+// Duración en turnos: se lee del texto («for five turns») y, en habilidades de campo, de una lista
+const NW2={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+const turnos=tx=>{const m=/(?:for|lasts?)(?: the next)? (two|three|four|five|six|seven|eight|nine|ten|\d+)(?: to (two|three|four|five|six|seven|eight|nine|ten|\d+))? turns?/i.exec(tx||"");if(!m)return null;
+  const a=NW2[m[1].toLowerCase()]||+m[1],b=m[2]?(NW2[m[2].toLowerCase()]||+m[2]):a;return b!==a?`Dura de ${a} a ${b} turnos`:`Dura ${a} turnos`};
+const itn=n=>{const e=Object.values(NAMES.objeto).find(x=>x.en===n);return e?e.es:n};
+const TER=new Set(["electric-surge","grassy-surge","misty-surge","psychic-surge","hadron-engine","seed-sower"]),WEA=new Set(["drought","drizzle","sand-stream","snow-warning","orichalcum-pulse","sand-spit"]),PERM=new Set(["delta-stream","desolate-land","primordial-sea"]);
+const durAb=(sl,g)=>TER.has(sl)?`Dura 5 turnos (8 con ${itn("Terrain Extender")})`:WEA.has(sl)?(g<=5?"No se acaba hasta que otro clima lo sustituye":"Dura 5 turnos (8 con la roca correspondiente)"):PERM.has(sl)?"Dura mientras el Pokémon siga en combate":null;
 // ===== Detalles de habilidades (se leen del texto del efecto) =====
 const SA={attack:["el ","Ataque"],defense:["la ","Defensa"],"special attack":["el ","At. Esp."],"special defense":["la ","Def. Esp."],speed:["la ","Velocidad"],accuracy:["la ","Precisión"],evasion:["la ","Evasión"]};
 const NW={one:1,two:2,three:3};
-function detAb(tx){tx=batalla(tx);const L=[],seen=new Set();
+function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
   const add=(seg,stat,dn,nw)=>{const n=NW[nw.toLowerCase()]||+nw,k=seg+stat+dn+n;if(seen.has(k))return;seen.add(k);
     const who=dn?(/opponent|foe|target|adjacent|enemy/i.test(seg)||!/\b(own|user|this pok)/i.test(seg)?"rival":"usuario"):"usuario",a=SA[stat.toLowerCase()];
     L.push([`<b style="color:${dn?"#ff8a7e":"#8be28b"}">${dn?"−":"+"}${n}</b>`,`${dn?"Baja":"Sube"}${n===2?" mucho":n>=3?" muchísimo":""} ${a[0]}${a[1]} del ${who}`])};
@@ -376,6 +438,7 @@ function detAb(tx){tx=batalla(tx);const L=[],seen=new Set();
   const pc=/(\d+)% chance/i.exec(tx);
   if(pc){const V={paralyz:"paralizar",burn:"quemar",poison:"envenenar",sleep:"dormir",infatuat:"enamorar",confus:"confundir",flinch:"amedrentar",freez:"congelar"};
     const k=Object.keys(V).find(x=>tx.toLowerCase().includes(x));L.push([pc[1]+" %",k?`Puede ${V[k]}${/contact/i.test(tx)?" al atacante si hace contacto":""}`:"Probabilidad de que ocurra el efecto"])}
+  {const d=turnos(tx)||(slug?durAb(slug,g):null);if(d)L.push(["Turnos",d])}
   return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
 
 // ===== Ficha de movimiento =====
@@ -386,9 +449,9 @@ async function movimiento(id){
   const ps=m.learned_by_pokemon.map(x=>({i:idOf(x.url),n:x.name})),fix=x=>(x||"").replace(/\$effect_chance/g,m.effect_chance??"");
   V.innerHTML=`<div class="card">${head(ic(cl,52),es,`${sb(es,e)}Generación ${roman(m.generation.name)}`,`<span id="mt"></span><span class="tp">${ic(cl,14)} ${CLASE[cl]}</span>`)}</div>
   <div class="card"><div id="md"></div></div>
-  <div class="card"><h2>Efecto</h2>${slider("fg",L)}<p id="fx"></p><ul class="dt">${detalles(m)}</ul></div>${pcard("Lo aprenden",ps)}`;
+  <div class="card"><h2>Efecto</h2>${slider("fg",L)}<p id="fx"></p><ul class="dt" id="dtl"></ul></div>${pcard("Lo aprenden",ps)}`;
   pbind(ps);
-  const draw=g=>{const d=mvAt(m,g);theme(d.type);$("#mt").innerHTML=tipo(d.type);
+  const draw=g=>{const d=mvAt(m,g);theme(d.type);$("#mt").innerHTML=tipo(d.type);$("#dtl").innerHTML=detalles(m,g);
     $("#md").innerHTML=`<div class="tg">${tl(d.power??"—","Potencia",d.power?Math.min(100,d.power/1.5):null)}${tl(d.accuracy??"—","Precisión",d.accuracy)}${tl(d.pp??"—","PP")}${tl(m.priority,"Prioridad")}</div><div class="hx" style="margin-top:12px"><span class="tp">Blanco · ${BLANCO[m.target.name]||pretty(m.target.name)}</span><span class="tp">Contacto · ${fl.has(m.id)?"Sí":"No"}</span></div>`;
     const ch=(m.effect_changes||[]).filter(c=>genOf(c.version_group.name)>=g).sort(sortVg)[0];
     $("#fx").textContent=ch?fix(en(ch.effect_entries)):(t(g)||fix(en(m.effect_entries,"short_effect")))};
@@ -404,7 +467,7 @@ async function habilidad(id){
   <div class="card"><h2>Efecto</h2>${slider("ag",L)}<p id="ad"></p><ul class="dt" id="adt"></ul></div>${pcard("Lo tienen",ps)}`;
   pbind(ps);
   const draw=g=>{const ch=(a.effect_changes||[]).filter(c=>genOf(c.version_group.name)>=g).sort(sortVg)[0],tx=ch?en(ch.effect_entries):en(a.effect_entries);
-    $("#ad").textContent=(ch?tx:null)||flavor(a.flavor_text_entries,g)||tx;$("#adt").innerHTML=detAb(tx)};
+    $("#ad").textContent=(ch?tx:null)||flavor(a.flavor_text_entries,g)||tx;$("#adt").innerHTML=detAb(tx,a.name,g)};
   hook("ag",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
