@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
 <style>
-:root{--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
+:root{color-scheme:dark;--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
 *{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--p2) #0a0a0a}
 body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;background:radial-gradient(circle at 50% 0,var(--g1),var(--g2) 65%) fixed}
@@ -109,18 +109,20 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .sx{position:absolute;left:6px;bottom:4px;font-size:28px;text-shadow:0 0 12px rgba(0,0,0,.8)}
 .gb{display:inline-flex;gap:12px;padding:6px 20px;border:1px solid rgba(var(--a),.55);border-radius:99px;background:rgba(var(--a),.07);font:inherit;font-size:22px;line-height:1.1;cursor:pointer;box-shadow:0 0 14px rgba(var(--a),.12);transition:border-color .3s,background .3s,box-shadow .3s,transform .25s}.gb b{font-weight:400;transition:text-shadow .3s}.gb b:first-child{color:#8fbcff}.gb b:last-child{color:#ff9fc0}
 .gb:hover{border-color:var(--p);transform:translateY(-1px);box-shadow:0 0 20px rgba(var(--a),.25)}.gb.on{border-color:var(--p);background:linear-gradient(110deg,rgba(127,176,255,.28),rgba(255,143,179,.28));box-shadow:inset 0 0 16px rgba(255,255,255,.12),0 0 26px rgba(var(--a),.4)}.gb.on b{text-shadow:0 0 12px currentColor}.gb.pop{animation:gpop .4s}@keyframes gpop{50%{transform:scale(1.12)}}
-@media(max-width:600px){.vp{width:170px;height:170px}.vp.open{width:350px}.r3{width:170px;height:170px}.ea{min-width:130px}}
+@media(max-width:600px){.vp{width:170px;height:170px}.vp.open{width:min(350px,calc(100vw - 36px))}.r3{width:min(170px,calc((100vw - 56px)/2));height:min(170px,calc((100vw - 56px)/2))}.ea{min-width:130px}}
 .sw2{display:inline-flex;padding:3px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:12px}.sw2 button{border:0;background:none;color:var(--tx);font:inherit;padding:5px 13px;border-radius:99px;cursor:pointer;transition:background .25s,color .25s}.sw2 button.on{background:var(--p);color:#0c0d06;font-weight:700}.sw2 button:hover:not(.on){color:var(--p)}
 .tp.hl{border-color:var(--p);background:rgba(var(--a),.2);box-shadow:0 0 18px rgba(var(--a),.45)}.tp.wt{border-style:dashed;border-color:var(--p)}.tag{font-size:10px;font-weight:700;color:#0c0d06;background:var(--p);border-radius:99px;padding:1px 8px}
 .mini.cur{border-color:var(--p);background:rgba(var(--a),.1)}
 .mvh{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}.mvh h2{margin:0}.mch{color:var(--p);transition:transform .3s}.mvh.open .mch{transform:rotate(180deg)}#mvb{margin-top:14px;animation:in .3s}
 .ph .pq{margin-left:auto}
+.mvf{display:flex;flex-wrap:wrap;gap:6px}.mvf .btn{padding:4px 11px;font-size:12px}
+th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--tx)}th.s.on::after{content:" ▾";font-size:10px}th.s.on.asc::after{content:" ▴"}
 @media(max-width:600px){.art{width:170px;height:170px}#q{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="top"><a id="logo" href="#/"><b>Mini</b><i>Dex</i></a><div id="sb"><input id="q" placeholder="Busca algo…" autocomplete="off" autofocus><div id="sug" hidden></div></div></div>
+<div id="top"><a id="logo" href="#/"><b>Mini</b><i>Dex</i></a><div id="sb"><input id="q" placeholder="Busca algo…" autocomplete="off"><div id="sug" hidden></div></div></div>
 <button id="more" aria-label="Seguir bajando"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <main id="v"></main>
 <footer>Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company. Pokémon y sus nombres e imágenes son © de sus propietarios. Datos: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.</footer>
@@ -157,7 +159,7 @@ const flavor=(arr,g)=>{let best=null,bg=0;for(const e of arr||[]){if(e.language.
 // Texto en español estricto: el más reciente hasta la generación g (o null)
 const ftg=(arr,g)=>{let b=null,bg=0;for(const e of arr||[]){if(e.language.name!=="es")continue;const x=genOf(e.version_group.name);if(x<=g&&x>=bg){b=(e.flavor_text||e.text).replace(/\s+/g," ").trim();bg=x}}return b};
 const sb=(a,b)=>norm(a)===norm(b)?"":b+" · ";
-const esc=t=>(t||"").replace(/"/g,"&quot;");
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const en=(arr,k="effect")=>{const e=(arr||[]).find(x=>x.language.name==="en");return e?e[k]:""};
 const nm=o=>{const f=l=>(o.names.find(n=>n.language.name===l)||{}).name;return [f("es")||pretty(o.name),f("en")||pretty(o.name)]};
 const sky=()=>V.innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
@@ -169,9 +171,12 @@ const chg=(g0,a)=>[...new Set([g0,...a.map(g=>Math.min(9,g+1))])].filter(g=>g>=g
 const slider=(id,L)=>L.length<2?"":`<div class="gpw"><div class="gp" id="${id}" data-v="${L.at(-1)}"><i class="th"></i>${L.map(k=>`<button class="gc" data-g="${k}"><span>${rom(k)}</span><em> · ${REG[k-1]}</em></button>`).join("")}</div></div>`;
 // El indicador sigue a la píldora activa mientras esta se ensancha
 const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".th"),cs=[...g.querySelectorAll(".gc")];
+  const pos=()=>{const c=cs.find(x=>x.classList.contains("on"));if(c){th.style.left=c.offsetLeft+"px";th.style.width=c.offsetWidth+"px"}};
   const set=(v,anim)=>{cs.forEach(c=>c.classList.toggle("on",+c.dataset.g===v));const t=performance.now();
-    const f=()=>{const c=cs.find(x=>x.classList.contains("on"));th.style.left=c.offsetLeft+"px";th.style.width=c.offsetWidth+"px";if(anim&&performance.now()-t<450)requestAnimationFrame(f)};f()};
-  g.onclick=e=>{const c=e.target.closest(".gc");if(!c)return;const v=+c.dataset.g;set(v,true);fn(v)};set(+g.dataset.v,true)};
+    const f=()=>{if(!g.isConnected)return;pos();if(anim&&performance.now()-t<450)requestAnimationFrame(f)};f()};
+  g.onclick=e=>{const c=e.target.closest(".gc");if(!c)return;const v=+c.dataset.g;set(v,true);fn(v)};
+  const onR=()=>{if(!g.isConnected){removeEventListener("resize",onR);return}pos()};addEventListener("resize",onR);
+  set(+g.dataset.v,true)};
 
 // ===== Índice de búsqueda bilingüe (CSV oficial de PokeAPI: ES = 7, EN = 9) =====
 const KINDS={pokemon:["🐱","Pokémon","pokemon_species_names","pokemon"],objeto:["📦","Objeto","item_names","objeto"],movimiento:["⚔️","Movimiento","move_names","movimiento"],habilidad:["⚡","Habilidad","ability_names","habilidad"]};
@@ -179,17 +184,20 @@ const IDX=[],NAMES={pokemon:{},objeto:{},movimiento:{},habilidad:{}};
 const csvLine=l=>{const o=[];let c="",q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==","&&!q){o.push(c);c=""}else c+=ch}o.push(c);return o};
 async function buildIndex(){
   await Promise.all(Object.entries(KINDS).map(async([k,[ic,lb,file]])=>{
-    try{let t=await kget(file);if(!t){t=await (await fetch(CSV+file+".csv")).text();kput(file,t)}const m=new Map();
-      for(const l of t.split("\n").slice(1)){const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
+    try{let t=await kget(file);if(!t){const r=await fetch(CSV+file+".csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput(file,t)}const m=new Map();
+      for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
         const e=m.get(id)||{k,id:+id};e[lang==="7"?"es":"en"]=name;m.set(id,e)}
+      if(!m.size)throw new Error("CSV vacío");
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
-    }catch(e){/* sin CSV: se usará la lista de la API más abajo */}}));
-  if(!IDX.length){ // Plan B: solo nombres en inglés desde la API
-    for(const k of Object.keys(KINDS)){const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
-      const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url),n=pretty(r.name),e={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=e;IDX.push(e)}}}
+    }catch(e){
+      // Plan B por categoría: si falla este CSV, usa nombres en inglés desde la API
+      try{const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
+        const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url),n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
+      }catch(_){/* sin red */}
+    }}));
 }
-let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){t=await (await fetch(CSV+"location_names.csv")).text();kput("loc",t)}
-  for(const l of t.split("\n").slice(1)){const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){}
+let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){const r=await fetch(CSV+"location_names.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("loc",t)}
+  for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){_ln=null}
   return id=>E[id]||N[id]||null})());
 const idxP=buildIndex();
 const link=(k,id,txt)=>`<a href="#/${k}/${id}">${txt}</a>`;
@@ -198,13 +206,14 @@ const nameP=id=>(NAMES.pokemon[id]||{}).es;
 // ===== Buscador con autocompletado (debounce 300 ms) =====
 let timer,sugs=[],sel=-1;
 const q=$("#q"),sug=$("#sug");
+if(matchMedia("(hover: hover) and (pointer: fine)").matches)q.focus();
 function suggest(t){const n=norm(t);if(!n){sug.hidden=true;sugs=[];return}
   sugs=IDX.filter(e=>e.n.includes(n)).sort((a,b)=>(b.n.startsWith(n)||b.n.includes("|"+n))-(a.n.startsWith(n)||a.n.includes("|"+n))).slice(0,8);sel=-1;
-  const th=e=>e.k==="pokemon"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${e.en.toLowerCase().replace(/[^a-z0-9]+/g,"-")}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
-  sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a data-i="${i}" style="--i:${i}"><span class="ic">${th(e)}</span><span class="nm"><b>${e.es}</b>${e.es!==e.en?`<small>${e.en}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
+  const th=e=>e.k==="pokemon"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${esc(e.en.toLowerCase().replace(/[^a-z0-9]+/g,"-"))}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
+  sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a data-i="${i}" style="--i:${i}"><span class="ic">${th(e)}</span><span class="nm"><b>${esc(e.es)}</b>${e.es!==e.en?`<small>${esc(e.en)}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
 q.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{await idxP;suggest(q.value)},300)};
 q.onkeydown=async e=>{const els=[...sug.querySelectorAll("a[data-i]")];
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:-1)+els.length)%els.length;els.forEach((a,i)=>a.classList.toggle("on",i===sel))}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(sug.hidden||!els.length)return;e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:-1)+els.length)%els.length;els.forEach((a,i)=>a.classList.toggle("on",i===sel))}
   if(e.key==="Enter"){await idxP;if(!sugs.length)suggest(q.value);const s=sugs[Math.max(sel,0)];if(s)go(s)}
   if(e.key==="Escape")sug.hidden=true};
 sug.onclick=e=>{const a=e.target.closest("a[data-i]");if(a)go(sugs[+a.dataset.i])};
@@ -221,18 +230,22 @@ function theme(t){const r=document.documentElement.style,K=["--a","--p","--p2","
   for(const k in v)r.setProperty(k,v[k])}
 
 // ===== Enrutador por hash =====
+let navTok=0;
+const isCur=t=>t===navTok;
+const decId=s=>{try{return decodeURIComponent(s||"")}catch(_){return s||""}};
 async function route(){
-  const [,k,id]=location.hash.split("/");theme(null);
+  const my=++navTok;
+  const [,k,rawId]=location.hash.split("/"),id=decId(rawId);theme(null);
   document.body.classList.toggle("has",!!k);window.scrollTo({top:0});
-  if(!k||!id){await idxP;return home()}
-  sky();await idxP;
-  try{await ({pokemon,movimiento,habilidad,objeto}[k]||(()=>{throw new Error(404)}))(id)}
-  catch(e){V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${k}/${id}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`}
+  if(!k||!id){document.title="MiniDex";await idxP;if(isCur(my))home();return}
+  sky();await idxP;if(!isCur(my))return;
+  try{await ({pokemon,movimiento,habilidad,objeto}[k]||(()=>{throw new Error(404)}))(id,my)}
+  catch(e){if(!isCur(my))return;document.title="No encontrado · MiniDex";V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${esc(k)}/${esc(id)}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`}
 }
 // Popup con el efecto de la habilidad al pasar el ratón
 const tip=document.createElement("div");tip.id="tip";document.body.appendChild(tip);
 document.addEventListener("mouseover",e=>{const a=e.target.closest("[data-tx]");if(!a){tip.classList.remove("on");return}
-  tip.innerHTML=`<b>${a.dataset.tn}</b><p>${a.dataset.tx}</p>`;const r=a.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.innerHTML="";const b=document.createElement("b"),p=document.createElement("p");b.textContent=a.dataset.tn;p.textContent=a.dataset.tx;tip.append(b,p);const r=a.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+"px";tip.style.top=(r.bottom+h+16>innerHeight?r.top-h-10:r.bottom+10)+"px";tip.classList.add("on")});
 window.onhashchange=route;route();
 const more=$("#more"),chk=()=>{const d=document.documentElement;more.classList.toggle("show",document.body.classList.contains("has")&&d.scrollHeight-innerHeight>80&&d.scrollTop+innerHeight<d.scrollHeight-60)};
@@ -241,20 +254,25 @@ more.onclick=()=>scrollBy({top:innerHeight*.7,behavior:"smooth"});
 function home(){V.innerHTML=""}
 
 // ===== Ficha de Pokémon =====
-async function pokemon(id){
-  if(!/^\d+$/.test(id)){await idxP;const e=IDX.find(x=>x.k==="pokemon"&&norm(x.es)===norm(id));id=e?e.id:id.toLowerCase()}
-  const p=await api("pokemon/"+id),s=await api(p.species.url);theme(p.types[0].type.name);
+async function pokemon(id,my=navTok){
+  if(!/^\d+$/.test(id)){await idxP;if(!isCur(my))return;const n=norm(id),e=IDX.find(x=>x.k==="pokemon"&&(norm(x.es)===n||norm(x.en)===n));id=e?e.id:id.toLowerCase()}
+  const p=await api("pokemon/"+id);if(!isCur(my))return;
+  const s=await api(p.species.url);if(!isCur(my))return;
+  theme(p.types[0].type.name);
   const split=s.varieties.some(v=>/-female$/.test(v.pokemon.name)),isF=/-female$/.test(p.name),ovv=split?s.varieties.find(v=>/-(male|female)$/.test(v.pokemon.name)&&v.pokemon.name!==p.name):null,ov=ovv?await api(ovv.pokemon.url):null;
+  if(!isCur(my))return;
   const sid=s.id,base=NAMES.pokemon[sid]?NAMES.pokemon[sid].es:nm(s)[0];
   const form=/-(male|female)$/.test(p.name)?"":(p.name===s.name?"":" ("+pretty(p.name.replace(s.name+"-",""))+")");
-  const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default;
+  document.title=`${base}${form} · MiniDex`;
+  const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default||"";
   const gr=s.gender_rate,gen=gr<0?"Sin género":`${100-gr*12.5}% M / ${gr*12.5}% H`;
-  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${n}</a>${a.is_hidden?' <span class="chip" style="background:var(--l1)">Oculta</span>':""}`}));
+  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?' <span class="chip" style="background:var(--l1)">Oculta</span>':""}`}));
+  if(!isCur(my))return;
   const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
   const mk=h=>({d:h.front_default,s:h.front_shiny});
   const M3=split?(isF?mk(ovh):mk(hm0)):mk(hm0),F3=split?(isF?mk(hm0):mk(ovh)):{d:hm0.front_female,s:hm0.front_shiny_female||hm0.front_shiny};
   const both=!!((split||s.has_gender_differences)&&M3.d&&F3.d);
-  const AW=`<div class="artw" id="aw"><img class="art" id="art" src="${art}"></div>`;
+  const AW=`<div class="artw" id="aw">${art?`<img class="art" id="art" src="${esc(art)}" alt="${esc(base)}" onerror="this.style.opacity=.25">`:`<div class="art" id="art" style="display:grid;place-items:center;font-size:48px;opacity:.3">?</div>`}</div>`;
   const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div><button class="gb" id="gsw" aria-label="Ver macho y hembra"><b>♂</b><b>♀</b></button>`:AW;
   // Variedades / formas especiales
   const vars=s.varieties.filter(v=>v.pokemon.name!==p.name&&!(split&&/-(male|female)$/.test(v.pokemon.name)));
@@ -271,17 +289,17 @@ async function pokemon(id){
   <div class="card"><h2>Daño recibido</h2><div id="ef" class="mu">Cargando…</div></div>
   <div class="card"><h2>Cadena evolutiva</h2><div id="ev" class="mu">Cargando…</div></div>
   ${vcards?`<div class="card"><h2>Versiones especiales</h2><div class="grid">${vcards}</div></div>`:""}${movsCard(p)}`;
-  movsBind(p);
+  movsBind(p,my);
   // Imagen principal: variocolor (easter egg) al pulsar la imagen o cualquiera de los dos renders 3D; y botón ♂♀
   {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
-   const flip=el=>{sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
+   const flip=el=>{if(im.tagName!=="IMG")return;sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
      if($("#rm")){$("#rm").src=(sh&&M3.s)||M3.d;$("#rf").src=(sh&&F3.s)||F3.d}
      [im,$("#rm"),$("#rf")].forEach(x=>{if(x){x.classList.remove("fl");void x.offsetWidth;x.classList.add("fl")}});
      if(sh){const g=gc.getBoundingClientRect(),a=(el===aw?im:el).getBoundingClientRect();for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`left:${a.left-g.left+a.width/2}px;top:${a.top-g.top+a.height/2}px;--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;gc.appendChild(st);setTimeout(()=>st.remove(),1400)}}};
-   if(sm)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
+   if(sm&&art)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
    const gb=$("#gsw");if(gb)gb.onclick=()=>{const op=$("#vp").classList.toggle("open");gb.classList.toggle("on",op);gb.classList.remove("pop");void gb.offsetWidth;gb.classList.add("pop")}}
   // Estadísticas: base, nivel 50 y nivel 100 (rangos) y pestañas de forma (Mega, sexo)
-  {let cur=p,lv=0;
+  {let cur=p,lv=0,stTok=0;
    const rng=(b,i,L)=>i===0?[(2*b*L)/100|0,((2*b+94)*L)/100|0].map(x=>x+L+10):[(((2*b*L)/100|0)+5)*9/10|0,((((2*b+94)*L)/100|0)+5)*11/10|0];
    const draw=()=>{const sc=lv===0?255:lv===50?400:720;
      $("#st").innerHTML=cur.stats.map((x,i)=>{const b=x.base_stat;let v,bar;
@@ -293,10 +311,11 @@ async function pokemon(id){
    const tabs=[[p.name,df?(isF?"♀":"♂"):"Base"],...(df?[[ov.name,isF?"♂":"♀"]]:[]),...mega.map(m=>[m.pokemon.name,pretty(m.pokemon.name.replace(s.name+"-",""))])];
    if(tabs.length>1){const bt=document.createElement("div");bt.className="row";bt.style.marginBottom="10px";
      bt.innerHTML=tabs.map(([n,l],k)=>`<button class="btn ${k?"":"on"}" data-n="${n}">${l}</button>`).join("");
-     $("#st").before(bt);bt.onclick=async e=>{const b=e.target.closest(".btn");if(!b)return;bt.querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===b));cur=await api("pokemon/"+b.dataset.n);draw()}}}
+     $("#st").before(bt);bt.onclick=async e=>{const b=e.target.closest(".btn");if(!b)return;const sTok=++stTok;bt.querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===b));const next=await api("pokemon/"+b.dataset.n);if(!isCur(my)||sTok!==stTok)return;cur=next;draw()}}}
   // Cadena evolutiva, adaptada a la forma (regional) del Pokémon que se está viendo
   api(s.evolution_chain.url).then(async c=>{
-    const LN=await locNames();
+    if(!isCur(my))return;
+    const LN=await locNames();if(!isCur(my))return;
     const itm=x=>(NAMES.objeto[idOf(x.url)]||{}).es||pretty(x.name),mvn=x=>(NAMES.movimiento[idOf(x.url)]||{}).es||pretty(x.name),pkn=x=>nameP(idOf(x.url))||pretty(x.name),loc=x=>LN(idOf(x.url))||pretty(x.name);
     const TR={"level-up":"Subir de nivel","use-item":"Usar objeto",trade:"Intercambio",shed:"Mudar",spin:"Girar","tower-of-darkness":"Torre de la Oscuridad","tower-of-waters":"Torre de las Aguas","three-critical-hits":"3 golpes críticos","take-damage":"Recibir daño",other:"Especial","agile-style-move":"Estilo ágil","strong-style-move":"Estilo fuerte","recoil-damage":"Daño por retroceso"};
     const one=d=>{const r=[],T=x=>(TIPOS[x.name]||[pretty(x.name)])[0];
@@ -321,6 +340,7 @@ async function pokemon(id){
     const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
     const ids=[],walk=n=>{ids.push(idOf(n.species.url));n.evolves_to.forEach(walk)};walk(c.chain);
     const sps={};(await Promise.all(ids.map(i=>api("pokemon-species/"+i)))).forEach(x=>sps[x.id]=x);
+    if(!isCur(my))return;
     const reg=(RG.exec(p.name)||[])[1]||RO[s.name]||null;
     const vr=sp=>{const v=reg&&sp.varieties.find(x=>x.pokemon.name.endsWith("-"+reg));return v?{id:idOf(v.pokemon.url),reg}:{id:idOf(sp.varieties.find(x=>x.is_default).pokemon.url),reg:null}};
     const build=n=>{const sp=sps[idOf(n.species.url)],v=vr(sp);
@@ -328,10 +348,11 @@ async function pokemon(id){
       return {sp,v,kids}};
     const t=build(c.chain);
     const arrow=d=>`<div class="ea"><i class="ln"></i><span>${how(d)}</span><i class="ln"><svg class="ar" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l17 9-17 9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></i></div>`;
-    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png"><br>${nameP(t.sp.id)||pretty(t.sp.name)}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
-    $("#ev").innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."});
+    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" onerror="this.style.opacity=.2"><br>${esc(nameP(t.sp.id)||pretty(t.sp.name))}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
+    const evEl=$("#ev");if(evEl)evEl.innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."}).catch(()=>{if(isCur(my)&&$("#ev"))$("#ev").textContent="No se pudo cargar la cadena evolutiva."});
   // Daño recibido: tabla por multiplicador. El tipo que cambia una habilidad se marca con su nombre
   Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
+    if(!isCur(my))return;
     const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
     ts.forEach(t=>{const r=t.damage_relations;r.double_damage_from.forEach(x=>m[x.name]*=2);r.half_damage_from.forEach(x=>m[x.name]*=.5);r.no_damage_from.forEach(x=>m[x.name]*=0)});
     const R=p.abilities.map(a=>({slug:a.ability.name,nm:(NAMES.habilidad[idOf(a.ability.url)]||{}).es||pretty(a.ability.name)})),
@@ -343,13 +364,14 @@ async function pokemon(id){
     // Con una sola habilidad el tipo se mueve a su fila; si puede tener otras, sigue en su fila y además aparece marcado en la nueva
     const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x?[tipo(t)]:[];const o=[];if(!single&&m[t]===x)o.push(tipo(t));if(k.x===x)o.push(pl(t));return o});
     const F=[[4,"4×","#ff6b5e","Superdébil"],[2,"2×","#ffb35e","Débil"],[1,"1×","#8a8766","Daño normal"],[.5,"½×","#8ec7ff","Resistente"],[.25,"¼×","#5aa5ff","Superresistente"],[.125,"⅛×","#3a87ff","Mega-resistente"],[0,"0×","#c9c6a6","Inmune"]];
-    $("#ef").innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="er${x===1?" dim":""}"><div class="em"><b style="color:${c}">${l}</b><span>${n}</span></div><div class="ec">${L.join("")}</div></div>`:""}).join("")});
+    const efEl=$("#ef");if(efEl)efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="er${x===1?" dim":""}"><div class="em"><b style="color:${c}">${l}</b><span>${n}</span></div><div class="ec">${L.join("")}</div></div>`:""}).join("")}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
 }
-// Datos de un movimiento según la generación (aplica past_values)
+// Datos de un movimiento según la generación (aplica past_values ordenados por generación)
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
-  for(const pv of m.past_values||[])if(genOf(pv.version_group.name)>=g){for(const k of["power","accuracy","pp"])if(pv[k]!=null)d[k]=pv[k];if(pv.type)d.type=pv.type.name;break}return d}
+  const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));
+  for(const pv of pvs)if(genOf(pv.version_group.name)>=g){for(const k of["power","accuracy","pp"])if(pv[k]!=null)d[k]=pv[k];if(pv.type)d.type=pv.type.name;break}return d}
 // Movimientos con contacto (CSV move_flag_map, flag 1)
-let _fm;const flagMap=()=>_fm||(_fm=fetch(CSV+"move_flag_map.csv").then(r=>r.text()).then(t=>new Set(t.split("\n").map(l=>l.split(",")).filter(r=>r[1]==="1").map(r=>+r[0]))).catch(()=>new Set()));
+let _fm;const flagMap=()=>_fm||(_fm=(async()=>{try{let t=await kget("mvflags");if(!t){const r=await fetch(CSV+"move_flag_map.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("mvflags",t)}return new Set(t.split(/\r?\n/).map(l=>l.split(",")).filter(r=>r[1]==="1").map(r=>+r[0]))}catch(e){_fm=null;return new Set()}})());
 
 // ===== Iconos y cabecera común de las fichas =====
 const ICONS={physical:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 2l2.4 5.6L20 5l-2.6 5.6L23 12l-5.6 2.4L20 19l-5.6-2.6L12 22l-2.4-5.6L4 19l2.6-5.6L1 12l5.6-2.4L4 5l5.6 2.6z" fill="#ffb35e"/></svg>',
@@ -368,20 +390,40 @@ const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"w
 // ===== Movimientos del Pokémon (apartado plegado, se carga al abrirlo) =====
 const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
 const movsCard=p=>`<div class="card"><div class="ph" style="margin-bottom:0"><button class="mvh" id="mvt" aria-expanded="false"><h2>Movimientos <span class="mu">· ${p.moves.length}</span></h2><svg class="mch" width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div id="mvb" hidden></div></div>`;
-function movsBind(p){let loaded=false;const t=$("#mvt");t.onclick=()=>{const b=$("#mvb"),op=b.hidden;b.hidden=!op;if(!op){const e=$("#mvt2");if(e)e.style.minHeight=""}t.classList.toggle("open",op);t.setAttribute("aria-expanded",op);if(op&&!loaded){loaded=true;movsLoad(p)}}}
-async function movsLoad(p){
+function movsBind(p,my=navTok){let loaded=false;const t=$("#mvt");t.onclick=()=>{const b=$("#mvb"),op=b.hidden;b.hidden=!op;if(!op){const e=$("#mvt2");if(e)e.style.minHeight=""}t.classList.toggle("open",op);t.setAttribute("aria-expanded",op);if(op&&!loaded){loaded=true;movsLoad(p,my)}}}
+async function movsLoad(p,my=navTok){
   const b=$("#mvb"),L=[1,2,3,4,5,6,7,8,9].filter(g=>p.moves.some(m=>m.version_group_details.some(d=>GENS[g-1].includes(d.version_group.name))));
   if(!L.length){b.innerHTML='<p class="mu">Sin datos de movimientos.</p>';return}
-  b.innerHTML=`<div class="ph">${slider("mg",L)}<input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div>`;const fl=await flagMap();let tok=0;const keep=()=>{const e=$("#mvt2");e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};const q=$("#mvq"),f=()=>{keep();const v=norm(q.value);let c=0;$("#mvt2").querySelectorAll("tr.r").forEach(r=>{const h=!!v&&!r.dataset.n.includes(v);r.hidden=h;if(!h)c++});const n=$("#mvn");if(n)n.hidden=c>0};q.oninput=f;
-  const draw=async g=>{const my=++tok,el=$("#mvt2"),vgs=GENS[g-1];keep();
+  b.innerHTML=`<div class="ph" style="margin-bottom:8px">${slider("mg",L)}</div><div class="ph" style="margin-bottom:10px;flex-wrap:wrap"><div class="mvf" id="mvf"><button class="btn on" data-m="">Todos</button><button class="btn" data-m="level-up">Nivel</button><button class="btn" data-m="machine">MT</button><button class="btn" data-m="egg">Huevo</button><button class="btn" data-m="tutor">Tutor</button></div><input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div>`;
+  // Carga no bloqueante: flagMap en paralelo con el primer lote de movimientos
+  const flP=flagMap();
+  let tok=0,met="",sKey="k",sDir=1,curRows=[];
+  const keep=()=>{const e=$("#mvt2");if(e)e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};
+  const q=$("#mvq");
+  const filter=()=>{keep();const v=norm(q.value);let c=0;$("#mvt2").querySelectorAll("tr.r").forEach(r=>{const ms=r.dataset.m.split(",");const h=(!!v&&!r.dataset.n.includes(v))||(!!met&&!ms.includes(met));r.hidden=h;if(!h)c++});const n=$("#mvn");if(n)n.hidden=c>0};
+  q.oninput=filter;
+  $("#mvf").onclick=e=>{const bt=e.target.closest(".btn");if(!bt)return;met=bt.dataset.m;$("#mvf").querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===bt));filter()};
+  const renderTable=()=>{const el=$("#mvt2");if(!el||!isCur(my))return;
+    const sorted=[...curRows].sort((a,c)=>{const va=a[sKey],vc=c[sKey];if(va==null&&vc==null)return 0;if(va==null)return 1;if(vc==null)return -1;return (typeof va==="string"?va.localeCompare(vc,"es"):va-vc)*sDir});
+    const th=(k,l)=>`<th class="s${sKey===k?" on"+(sDir>0?" asc":""):""}" data-s="${k}">${l}`;
+    el.innerHTML=`<div class="scroll"><table><tr>${th("k","Aprende")}${th("nm","Nombre")}${th("tp","Tipo")}${th("cl","Clase")}${th("pw","Pot.")}${th("ac","Prec.")}${th("pp","PP")}<th>Blanco${th("pr","Prio.")}<th>Contacto<th>Efecto</tr>${sorted.map(r=>r.h).join("")}</table></div><p class="mu" id="mvn" hidden>Sin resultados</p>`;
+    el.querySelectorAll("th.s").forEach(h=>h.onclick=()=>{const k=h.dataset.s;if(sKey===k)sDir*=-1;else{sKey=k;sDir=["pw","ac","pp","pr"].includes(k)?-1:1}renderTable()});
+    keep();filter()};
+  const draw=async g=>{const mtok=++tok,el=$("#mvt2"),vgs=GENS[g-1];if(!el||!isCur(my))return;keep();
     const list=p.moves.map(m=>({m,d:m.version_group_details.filter(d=>vgs.includes(d.version_group.name))})).filter(x=>x.d.length);
     el.innerHTML=`<p class="mu">Cargando ${list.length} movimientos…</p>`;
-    const ds=[];for(let i=0;i<list.length;i+=25)ds.push(...await Promise.all(list.slice(i,i+25).map(x=>api(x.m.move.url))));
-    if(my!==tok)return;
-    const rows=list.map((x,i)=>{const m=ds[i],d=mvAt(m,g),lv=x.d.filter(z=>z.move_learn_method.name==="level-up").map(z=>z.level_learned_at),
-      lr=[...new Set(x.d.map(z=>z.move_learn_method.name==="level-up"?"Nv. "+z.level_learned_at:MET[z.move_learn_method.name]||pretty(z.move_learn_method.name)))].join(" · ");
-      return {k:lv.length?Math.min(...lv):999,h:`<tr class="r" data-n="${norm(nm(m)[0])}|${norm(nm(m)[1])}"><td>${lr}<td>${link("movimiento",m.id,"<b>"+nm(m)[0]+"</b>")}<td>${tipo(d.type)}<td>${ic(m.damage_class.name,14)} ${CLASE[m.damage_class.name]}<td>${d.power??"—"}<td>${d.accuracy??"—"}<td>${d.pp??"—"}<td>${BLANCO[m.target.name]||pretty(m.target.name)}<td>${m.priority}<td>${fl.has(m.id)?"Sí":"No"}<td style="min-width:220px">${ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??"")}</tr>`}}).sort((a,c)=>a.k-c.k);
-    el.innerHTML=`<div class="scroll"><table><tr><th>Aprende<th>Nombre<th>Tipo<th>Clase<th>Pot.<th>Prec.<th>PP<th>Blanco<th>Prio.<th>Contacto<th>Efecto</tr>${rows.map(r=>r.h).join("")}</table></div><p class="mu" id="mvn" hidden>Sin resultados</p>`;keep();f()};
+    try{
+      const ds=[];for(let i=0;i<list.length;i+=25){if(!isCur(my)||mtok!==tok)return;ds.push(...await Promise.all(list.slice(i,i+25).map(x=>api(x.m.move.url))))}
+      const fl=await flP;
+      if(!isCur(my)||mtok!==tok)return;
+      curRows=list.map((x,i)=>{const m=ds[i],d=mvAt(m,g),lv=x.d.filter(z=>z.move_learn_method.name==="level-up").map(z=>z.level_learned_at),
+        ms=[...new Set(x.d.map(z=>z.move_learn_method.name))].join(","),
+        lr=[...new Set(x.d.map(z=>z.move_learn_method.name==="level-up"?"Nv. "+z.level_learned_at:MET[z.move_learn_method.name]||pretty(z.move_learn_method.name)))].join(" · "),
+        [es,eng]=nm(m);
+        return {k:lv.length?Math.min(...lv):999,nm:es,tp:(TIPOS[d.type]||[d.type])[0],cl:CLASE[m.damage_class.name]||m.damage_class.name,pw:d.power,ac:d.accuracy,pp:d.pp,pr:m.priority,
+          h:`<tr class="r" data-n="${norm(es)}|${norm(eng)}" data-m="${ms}"><td>${lr}<td>${link("movimiento",m.id,"<b>"+esc(es)+"</b>")}<td>${tipo(d.type)}<td>${ic(m.damage_class.name,14)} ${CLASE[m.damage_class.name]}<td>${d.power??"—"}<td>${d.accuracy??"—"}<td>${d.pp??"—"}<td>${BLANCO[m.target.name]||pretty(m.target.name)}<td>${m.priority}<td>${fl.has(m.id)?"Sí":"No"}<td style="min-width:220px">${esc(ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??""))}</tr>`}});
+      renderTable();
+    }catch(e){if(!isCur(my)||mtok!==tok)return;el.innerHTML='<p class="mu">No se pudieron cargar los movimientos. Intenta cambiar de generación o recargar la página.</p>'}};
   hook("mg",g=>draw(g));draw(L.at(-1))}
 
 // ===== Listas de Pokémon en chips =====
@@ -395,7 +437,7 @@ const pbind=ps=>{const pm=$("#pm"),pq=$("#pq");
 const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","special-attack":"el "};
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
 const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
-const ecAt=(m,g)=>{let e=m.effect_chance;for(const pv of m.past_values||[])if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
+const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
 function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c,cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
   if(mt.ailment&&AIL[mt.ailment.name]){const ch=fx(mt.ailment_chance)||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
   if(mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
@@ -442,8 +484,11 @@ function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
   return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
 
 // ===== Ficha de movimiento =====
-async function movimiento(id){
-  const m=await api("move/"+id),[es,e]=nm(m),fl=await flagMap(),cl=m.damage_class.name,g0=GN(m.generation.name);
+async function movimiento(id,my=navTok){
+  const m=await api("move/"+id);if(!isCur(my))return;
+  const [es,e]=nm(m),fl=await flagMap();if(!isCur(my))return;
+  document.title=`${es} · MiniDex`;
+  const cl=m.damage_class.name,g0=GN(m.generation.name);
   const t=g=>ftg(m.flavor_text_entries,g),tg=[1,2,3,4,5,6,7,8,9].filter(g=>g>g0&&t(g-1)!==null&&t(g)!==t(g-1));
   const L=[...new Set([...chg(g0,[...(m.past_values||[]),...(m.effect_changes||[])].map(c=>genOf(c.version_group.name))),...tg])].sort((x,y)=>x-y);
   const ps=m.learned_by_pokemon.map(x=>({i:idOf(x.url),n:x.name})),fix=x=>(x||"").replace(/\$effect_chance/g,m.effect_chance??"");
@@ -459,8 +504,10 @@ async function movimiento(id){
 }
 
 // ===== Ficha de habilidad =====
-async function habilidad(id){
-  const a=await api("ability/"+id),[es,e]=nm(a);
+async function habilidad(id,my=navTok){
+  const a=await api("ability/"+id);if(!isCur(my))return;
+  const [es,e]=nm(a);
+  document.title=`${es} · MiniDex`;
   const L=chg(GN(a.generation.name),(a.effect_changes||[]).map(c=>genOf(c.version_group.name)));
   const ps=a.pokemon.map(x=>({i:idOf(x.pokemon.url),n:x.pokemon.name,h:x.is_hidden}));
   V.innerHTML=`<div class="card">${head(ic("bolt",46),es,`${sb(es,e)}Generación ${roman(a.generation.name)}`)}</div>
@@ -472,8 +519,10 @@ async function habilidad(id){
 }
 
 // ===== Ficha de objeto =====
-async function objeto(id){
-  const o=await api("item/"+id),[es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
+async function objeto(id,my=navTok){
+  const o=await api("item/"+id);if(!isCur(my))return;
+  const [es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
+  document.title=`${es} · MiniDex`;
   const gens=[...new Set((o.flavor_text_entries||[]).filter(x=>x.language.name==="es").map(x=>genOf(x.version_group.name)))].sort((x,y)=>x-y);
   const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
   V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
