@@ -358,7 +358,14 @@ const hs=hex=>{const n=parseInt(hex.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,
 function placeAura(){const a=$("#aura");if(!a)return;let y=0;
   if(!document.body.classList.contains("has")){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
   a.style.setProperty("--ay",y+"px");auraSoon()}
-function cssRgb(v){const e=document.createElement("i");e.style.color=v;document.body.append(e);const c=getComputedStyle(e).color.match(/[\d.]+/g).map(Number);e.remove();return c.slice(0,3).map(x=>x/255)}
+// Lee una variable de color del tema (--g1, --g2) como [r,g,b] de 0 a 1. Se convierte con un canvas 2D
+// para no depender de cómo cada navegador resuelve var() en un elemento; si algo falla, usa el color por defecto.
+const PC=document.createElement("canvas").getContext("2d");
+function cssRgb(name,def){const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim()||def;
+  PC.fillStyle=def;PC.fillStyle=v;const f=PC.fillStyle;let c;
+  if(f[0]==="#")c=[1,3,5].map(i=>parseInt(f.slice(i,i+2),16));else c=(f.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
+  if(c.length<3||c.some(x=>!isFinite(x)))c=[1,3,5].map(i=>parseInt(def.slice(i,i+2),16));
+  return c.map(x=>x/255)}
 // Aura en WebGL. El destino (sitio, tamaño y color) sale del estado de la página; al cambiar, se anima
 // desde donde esté ahora hasta el destino en 1 s, con la misma curva que usaban las transiciones CSS.
 const AURA=(()=>{const cv=$("#auragl"),gl=cv&&cv.getContext("webgl",{alpha:false,antialias:false,depth:false});if(!gl)return null;
@@ -376,8 +383,15 @@ const AURA=(()=>{const cv=$("#auragl"),gl=cv&&cv.getContext("webgl",{alpha:false
   const lerp=(x,y,k)=>Array.isArray(x)?x.map((v,i)=>v+(y[i]-v)*k):x+(y-x)*k;
   const ease=k=>1-Math.pow(1-k,4),slow=matchMedia("(prefers-reduced-motion: reduce)");
   let cur=null,from=null,to=null,t0=0,raf=0,dpr=1;
-  const draw=()=>{const W=cv.width,H=cv.height;gl.viewport(0,0,W,H);
-    gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3)};
+  let ok=true,checked=false;
+  const off=()=>{ok=false;cancelAnimationFrame(raf);raf=0;document.documentElement.classList.remove("gl")};
+  cv.addEventListener("webglcontextlost",e=>{e.preventDefault();off()});
+  const draw=()=>{if(!ok)return;const W=cv.width,H=cv.height;gl.viewport(0,0,W,H);
+    gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
+    // La primera vez se lee el píxel del centro del aura: si no sale del color esperado, se usa el aura en CSS
+    if(!checked&&W&&H){checked=true;const px=new Uint8Array(4),yy=Math.max(0,Math.min(H-1,Math.round(H-1-cur.y*dpr)));
+      gl.readPixels(W>>1,yy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+      if([0,1,2].some(i=>Math.abs(px[i]-cur.a[i]*255)>8))off()}};
   const step=now=>{const k=Math.min(1,(now-t0)/1000),e=ease(k);cur={};for(const x in to)cur[x]=lerp(from[x],to[x],e);draw();raf=k<1?requestAnimationFrame(step):0};
   const size=()=>{dpr=Math.min(devicePixelRatio||1,2);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr)};
   size();
@@ -387,9 +401,12 @@ const AURA=(()=>{const cv=$("#auragl"),gl=cv&&cv.getContext("webgl",{alpha:false
     resize(){size();if(cur)draw()}}})();
 function auraTarget(){const has=document.body.classList.contains("has"),W=innerWidth,H=innerHeight;let y=0;
   if(!has){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
-  return{y,R:.65*Math.hypot(W/2,H)*(has?1:.55),a:cssRgb("var(--g1)"),b:cssRgb("var(--g2)")}}
+  return{y,R:.65*Math.hypot(W/2,H)*(has?1:.55),a:cssRgb("--g1","#242424"),b:cssRgb("--g2","#0a0a0a")}}
 function auraSoon(jump){if(AURA)AURA.set(auraTarget(),jump)}
 addEventListener("resize",()=>{if(AURA){AURA.resize();auraSoon(true)}});
+// Al terminar de cargar (fuentes y estilos incluidos) se recoloca sin animación, por si algo cambió de sitio
+addEventListener("load",()=>{placeAura();auraSoon(true)});
+if(document.fonts)document.fonts.ready.then(()=>{placeAura();auraSoon(true)});
 addEventListener("resize",placeAura);
 // El buscador tarda un poco en colocarse (transición de #top): se vuelve a medir al terminar
 document.addEventListener("transitionend",e=>{if(e.target.id==="top")placeAura()});
