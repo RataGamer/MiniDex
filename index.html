@@ -541,15 +541,22 @@ const durAb=(sl,g)=>TER.has(sl)?`Dura 5 turnos (8 con ${itn("Terrain Extender")}
 // ===== Detalles de habilidades (se leen del texto del efecto) =====
 const SA={attack:["el ","Ataque"],defense:["la ","Defensa"],"special attack":["el ","At. Esp."],"special defense":["la ","Def. Esp."],speed:["la ","Velocidad"],accuracy:["la ","Precisión"],evasion:["la ","Evasión"]};
 const NW={one:1,two:2,three:3};
+const AB_DET={
+  defiant:[['<b style="color:#8be28b">+2</b>',"Sube mucho el Ataque del usuario (por cada característica que baje el rival)"]],
+  competitive:[['<b style="color:#8be28b">+2</b>',"Sube mucho el At. Esp. del usuario (por cada característica que baje el rival)"]]
+};
 function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
-  const add=(seg,stat,dn,nw)=>{const n=NW[nw.toLowerCase()]||+nw,k=seg+stat+dn+n;if(seen.has(k))return;seen.add(k);
-    const who=dn?(/opponent|foe|target|adjacent|enemy/i.test(seg)||!/\b(own|user|this pok)/i.test(seg)?"rival":"usuario"):"usuario",a=SA[stat.toLowerCase()];
-    L.push([`<b style="color:${dn?"#ff8a7e":"#8be28b"}">${dn?"−":"+"}${n}</b>`,`${dn?"Baja":"Sube"}${n===2?" mucho":n>=3?" muchísimo":""} ${a[0]}${a[1]} del ${who}`])};
-  const S="(special attack|special defense|attack|defense|speed|accuracy|evasion)",N="by (one|two|three|\\d+) stages?";
-  let m;const R1=new RegExp("(lower|reduc|drop|rais|increas|boost|rise)\\w*[^.]{0,90}?\\b"+S+"\\b[^.]{0,50}?\\b"+N,"gi");
-  while((m=R1.exec(tx)))add(m[0],m[2],/^(lower|reduc|drop)/i.test(m[1]),m[3]);
-  const R2=new RegExp("\\b"+S+"\\b[^.]{0,60}?\\b(lowered|reduced|raised|increased|boosted)\\b[^.]{0,40}?\\b"+N,"gi");
-  while((m=R2.exec(tx)))add(m[0],m[1],/^(lowered|reduced)/i.test(m[2]),m[3]);
+  if(AB_DET[slug])L.push(...AB_DET[slug]);
+  else{
+    const add=(seg,stat,dn,nw)=>{const n=NW[nw.toLowerCase()]||+nw,k=stat.toLowerCase()+"|"+dn+"|"+n;if(seen.has(k))return;seen.add(k);
+      const who=dn?(/opponent|foe|target|adjacent|enemy/i.test(seg)||!/\b(own|user|this pok)/i.test(seg)?"rival":"usuario"):"usuario",a=SA[stat.toLowerCase()];
+      L.push([`<b style="color:${dn?"#ff8a7e":"#8be28b"}">${dn?"−":"+"}${n}</b>`,`${dn?"Baja":"Sube"}${n===2?" mucho":n>=3?" muchísimo":""} ${a[0]}${a[1]} del ${who}`])};
+    const S="(special attack|special defense|attack|defense|speed|accuracy|evasion)",N="(?:by )?(one|two|three|\\d+) stages?",V="lower|reduc|drop|rais|increas|boost|rise|fall",GAP="(?:(?!\\b(?:"+V+")\\w*\\b)[^.,;])";
+    let m;const R1=new RegExp("\\b("+V+")\\w*"+GAP+"{0,60}?\\b"+S+"\\b"+GAP+"{0,30}?\\b"+N,"gi");
+    while((m=R1.exec(tx)))add(m[0],m[2],/^(lower|reduc|drop|fall)/i.test(m[1]),m[3]);
+    const R2=new RegExp("\\b"+S+"\\b"+GAP+"{0,35}?\\b(lowered|reduced|dropped|falls?|raised|increased|boosted|rises?|rose|increases?|drops?)\\b[^.,;]{0,25}?\\b"+N,"gi");
+    while((m=R2.exec(tx)))add(m[0],m[1],/^(lowered|reduced|drop|fall)/i.test(m[2]),m[3]);
+  }
   const pc=/(\d+)% chance/i.exec(tx),used=new Set();
   if(pc){used.add(pc[1]);const V={paralyz:"paralizar",burn:"quemar",poison:"envenenar",sleep:"dormir",infatuat:"enamorar",confus:"confundir",flinch:"amedrentar",freez:"congelar"};
     const k=Object.keys(V).find(x=>tx.toLowerCase().includes(x));L.push([pc[1]+" %",k?`Puede ${V[k]}${/contact/i.test(tx)?" al atacante si hace contacto":""}`:"Probabilidad de que ocurra el efecto"])}
