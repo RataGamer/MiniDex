@@ -11,7 +11,7 @@ Proyecto de fans, sin ánimo de lucro, para consultar datos de Pokémon, objetos
 ## Origen de los datos
 
 - Datos, nombres e imágenes: [PokéAPI](https://pokeapi.co) y sus repositorios públicos ([datos](https://github.com/PokeAPI/pokeapi) y [sprites](https://github.com/PokeAPI/sprites)). PokéAPI es un proyecto independiente y no está afiliado con los propietarios de Pokémon.
-- Tipografía del logo: DM Serif Display (SIL Open Font License), servida por Google Fonts.
+- Tipografía del logo: Inter (SIL Open Font License), servida por Google Fonts.
 
 ## Retirada de contenido
 
