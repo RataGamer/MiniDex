@@ -439,7 +439,17 @@ const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
 const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
+const OHKO=new Set(["guillotine","horn-drill","fissure","sheer-cold"]);
 function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c,cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
+  if(cat==="ohko"||OHKO.has(m.name)){
+    L.push(["KO directo","Debilita al objetivo de un solo golpe si acierta"]);
+    L.push(["Nivel","Falla siempre si el objetivo tiene más nivel que el usuario"]);
+    if(m.name==="sheer-cold"&&g>=7){
+      L.push(["Precisión",'<b>30 %</b> si es tipo Hielo, <b>20 %</b> si no, <b style="color:#8be28b">+1 %</b> por nivel de ventaja']);
+      L.push(["Inmune","No afecta a Pokémon de tipo Hielo"]);
+    }else L.push(["Precisión",'<b>30 %</b>, <b style="color:#8be28b">+1 %</b> por cada nivel de ventaja sobre el rival']);
+    L.push(["Ignora","Los cambios de Precisión y Evasión"]);
+    return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
   if(mt.ailment&&AIL[mt.ailment.name]){const ch=fx(mt.ailment_chance)||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
   if(mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
   for(const c of m.stat_changes||[]){const n=c.change,a=Math.abs(n),who=cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
