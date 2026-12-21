@@ -6,12 +6,20 @@
 <title>MiniDex</title>
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="apple-touch-icon" href="logo.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap">
 <style>
 :root{color-scheme:dark;--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
 *{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--p2) #0a0a0a}
-body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;background:radial-gradient(circle at 50% 0,var(--g1),var(--g2) 65%) fixed}
+body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;background-color:var(--g2);transition:background-color .9s}
+/* Aura del fondo: mismo tamaño que el degradado de antes. En el inicio va centrada en el buscador;
+   al abrir algo sube hasta arriba, se expande y cambia de color con el tema (--ag es un color animable) */
+@property --ag{syntax:'<color>';inherits:false;initial-value:#242424}
+#aura{--ar:calc(.65 * hypot(50vw,100vh));--ag:var(--g1);position:fixed;left:50%;top:var(--ay,0px);width:calc(2 * var(--ar));height:calc(2 * var(--ar));border-radius:50%;transform:translate(-50%,-50%) scale(.55);background:radial-gradient(circle closest-side,var(--ag) 0%,color-mix(in srgb,var(--ag) 96%,transparent) 12%,color-mix(in srgb,var(--ag) 83%,transparent) 26%,color-mix(in srgb,var(--ag) 62%,transparent) 42%,color-mix(in srgb,var(--ag) 38%,transparent) 58%,color-mix(in srgb,var(--ag) 17%,transparent) 74%,color-mix(in srgb,var(--ag) 4%,transparent) 88%,transparent 100%);pointer-events:none;z-index:-1;transition:top 1s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.2,.8,.2,1),--ag 1s ease}
+/* Aura dibujada con WebGL: en cada fotograma se suma un ruido de ±1 tono por píxel, así el degradado
+   no forma anillos ni en reposo ni durante la animación. Si el navegador no tiene WebGL se usa #aura (CSS) */
+#auragl{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:none}
+html.gl #auragl{display:block}html.gl #aura{display:none}
+body.has #aura{transform:translate(-50%,-50%) scale(1)}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
 a{color:inherit;text-decoration:none}
 #top{max-width:680px;margin:0 auto;padding:28px 16px 20px;display:flex;flex-direction:column;transition:padding .4s}
@@ -34,8 +42,9 @@ h1{font-size:28px;font-weight:700}h2{font-size:17px;margin-bottom:12px;color:var
 .art{width:230px;height:230px;object-fit:contain;filter:drop-shadow(0 6px 24px rgba(var(--a),.35))}
 .sp{width:110px;height:110px;object-fit:contain}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.mini{border:1px solid transparent;border-radius:8px;padding:10px;text-align:center;transition:.2s;display:block}
-.mini:hover{border-color:var(--p);transform:translateY(-3px);background:rgba(var(--a),.1)}
+.mini{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:124px;padding:10px 12px;border:1px solid var(--l1);border-radius:14px;background:rgba(255,255,255,.03);text-align:center;transition:.2s}
+.mini .sp{width:88px;height:88px}.mini b{font-size:13px;font-weight:600;margin-top:4px}.mini small{font-size:11px;color:var(--mu)}
+.mini:hover{border-color:rgba(var(--a),.6);transform:translateY(-2px)}
 .bar{display:grid;grid-template-columns:90px 84px 1fr;gap:10px;align-items:center;margin:5px 0}
 .bar i{display:block;height:9px;border-radius:9px;background:linear-gradient(90deg,var(--p2),var(--p));transition:width .8s}
 .bar div{background:rgba(255,255,255,.06);border-radius:9px}
@@ -46,15 +55,20 @@ tr.r:hover{background:rgba(var(--a),.12)}
 .scroll{max-height:460px;overflow:auto;border-radius:8px}
 .sk{height:120px;border-radius:16px;margin-bottom:18px;background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(var(--a),.12),rgba(255,255,255,.03));background-size:200%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200%}}
-.evo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.br{display:flex;flex-direction:column;gap:8px}
+.evo{display:flex;align-items:center;gap:0;flex-wrap:wrap}.br{display:flex;flex-direction:column;gap:10px}
+.br>.evo{flex-wrap:nowrap}.br>.evo>.ea{flex:1 1 auto;min-width:170px}
+#ev>.evo{justify-content:center}.evo>.mini{flex:none;width:132px;min-width:0}
 .arrow{font-size:12px;color:var(--mu);text-align:center}
 .eff{display:flex;flex-wrap:wrap;gap:8px}.eff span{padding:5px 10px;border-radius:8px;font-size:13px}
 input[type=range]{accent-color:var(--p);width:220px}
-#logo{display:flex;justify-content:center;align-items:baseline;gap:0;margin-bottom:24px;font:38px/1 'DM Serif Display',Georgia,serif}
-#logo b{font-weight:400;color:var(--p);transition:color .4s}
+/* Inter solo para el logo, con un nombre propio para no cambiar la fuente del resto de la página */
+@font-face{font-family:'Inter Logo';font-style:normal;font-weight:100 900;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v21/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuDyYAZ9hiA.woff2) format('woff2')}
+#logo{display:flex;justify-content:center;align-items:baseline;gap:0;margin-bottom:24px;font:800 40px/1 'Inter Logo',Inter,system-ui,sans-serif;letter-spacing:-.04em}
+#logo b{font-weight:inherit;color:var(--p);transition:color .4s}
 #logo i{font-style:normal;color:#f0f0f0}
 .tp{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:13px;transition:.2s}
-.tp:hover{transform:translateY(-2px);border-color:var(--p);background:rgba(var(--a),.14);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}
+/* Al pasar el ratón, cada tipo se ilumina con su propio color (--tc); si no lo tiene, con el del tema */
+.tp:hover{transform:translateY(-2px);border-color:var(--tc,var(--p));background:color-mix(in srgb,var(--tc,rgb(var(--a))) 16%,transparent);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}
 .er{display:flex;gap:16px;align-items:center;padding:12px 4px;border-top:1px solid var(--l2);transition:background .2s}.er:first-child{border:0}.er:hover{background:rgba(var(--a),.06)}
 .em{width:170px;flex:none;display:flex;align-items:baseline;gap:12px}.em b{font-size:24px;width:40px}.em span{font-size:13px;color:var(--mu)}
 .ec{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.er.dim .tp{opacity:.6}.ec>.tag{font-size:12px;padding:4px 12px;line-height:1.2}
@@ -72,18 +86,20 @@ input[type=range]{accent-color:var(--p);width:220px}
 #sug .ic img{width:36px;height:36px;object-fit:contain}
 #sug .nm{display:flex;flex-direction:column;line-height:1.25}#sug small{color:var(--mu);font-size:12px}
 #sug .kd{margin-left:auto;font-size:12px;color:var(--mu);border:1px solid var(--l1);border-radius:99px;padding:2px 10px}
-.ea{display:flex;align-items:center;min-width:210px;padding:0 6px;color:var(--p)}
-.ea .ln{position:relative;flex:1;min-width:36px;height:5px;border-radius:4px;background:var(--p)}
-.ea .ar{position:absolute;right:-6px;top:50%;margin-top:-11px}
+/* Flecha de evolución: línea de luz que se desvanece por los extremos y pastilla sin fondo */
+.ea{display:flex;align-items:center;min-width:160px;padding:0 4px}
+.ea>i{flex:1;min-width:14px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(var(--a),.7))}.ea>i:last-child{background:linear-gradient(90deg,rgba(var(--a),.7),transparent)}
 @keyframes draw{from{transform:scaleX(0)}}
-.ea span{position:relative;flex:none;max-width:230px;font-size:12px;font-weight:700;line-height:1.4;color:var(--tx);padding:7px 14px;border:2px solid var(--p);border-radius:16px;background:var(--bg2);text-align:center;transition:background .25s,color .25s,box-shadow .25s}
-.evo:hover>.ea span{background:var(--p);color:#0c0d06;box-shadow:0 0 22px rgba(var(--a),.4)}
+.ea span{display:inline-flex;align-items:center;gap:7px;flex:0 1 auto;min-width:0;max-width:240px;padding:5px 10px;border:1px solid rgba(var(--a),.35);border-radius:8px;font-size:12px;font-weight:600;line-height:1.35;color:var(--tx);transition:border-color .2s}
+.ea span svg{width:14px;height:14px;flex:none;color:var(--p)}.ea em{font-style:normal;text-align:left}
+.evo:hover>.ea span{border-color:rgba(var(--a),.7)}
 #more{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:1px solid var(--l1);background:rgba(10,10,10,.6);backdrop-filter:blur(6px);color:var(--p);cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .3s,background .2s;z-index:8}
 #more.show{opacity:1;pointer-events:auto;animation:bob 1.8s ease-in-out infinite}#more:hover{background:rgba(var(--a),.15)}
 @keyframes bob{50%{transform:translate(-50%,5px)}}
 footer{width:100%;box-sizing:border-box;margin:0;padding:0 16px 22px;text-align:center;font-size:11px;line-height:1.4;color:var(--mu);opacity:.55;transition:opacity .2s}footer:hover{opacity:.9}footer a{text-decoration:underline}
 body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
-.hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.ht{width:88px;height:88px;border-radius:22px;border:1px solid var(--l1);background:rgba(255,255,255,.05);display:grid;place-items:center;flex:none}.ht img{width:64px;height:64px;image-rendering:pixelated}.hx{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hd{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.ht{width:88px;height:88px;border-radius:22px;border:1px solid var(--l1);background:rgba(255,255,255,.05);display:grid;place-items:center;flex:none;transition:transform .2s,border-color .2s,background .2s}
+.ht:hover{transform:translateY(-2px);border-color:var(--p);background:rgba(var(--a),.1)}.ht img{width:64px;height:64px;image-rendering:pixelated}.hx{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .tg{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.tg.t3{grid-template-columns:repeat(3,1fr)}
 .tl{padding:14px 16px;border:1px solid var(--l1);border-radius:14px;background:rgba(255,255,255,.03);transition:transform .2s,border-color .2s}.tl:hover{transform:translateY(-2px);border-color:var(--p)}.tl .v{font-size:26px;font-weight:700}.tl .l{font-size:12px;color:var(--mu)}.bb{height:5px;border-radius:5px;background:var(--p);margin-top:8px;transition:width .6s}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.pk{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font:inherit;font-size:13px;color:var(--tx);cursor:pointer;transition:transform .2s,border-color .2s,background .2s}.pk[hidden]{display:none}
@@ -97,6 +113,104 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 #tip.on{opacity:1;transform:none}#tip b{color:var(--p)}#tip p{margin:4px 0 0}
 .dt{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:9px}.dt li{display:flex;gap:12px;align-items:center;font-size:14px}
 .pc{flex:none;min-width:66px;text-align:center;padding:2px 10px;border-radius:99px;background:rgba(var(--a),.14);border:1px solid var(--l1);font-size:12px}
+/* Ficha de efecto «Cristal»: mismo relleno que .tl y borde degradado con el color del tipo */
+.cr{position:relative;border-radius:14px;padding:18px 22px 20px;background:rgba(255,255,255,.03)}
+.cr::before{content:"";position:absolute;inset:0;border-radius:14px;padding:1px;background:linear-gradient(135deg,rgba(var(--a),.45),var(--l1) 40%,var(--l1) 60%,rgba(var(--a),.28));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.crh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;min-height:28px}
+.eyb{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.crh .gpw{padding:6px;margin:-6px}.crh .gp{padding:2px;background:rgba(255,255,255,.03)}.crh .gc{padding:3px 10px;font-size:12px}.crh .gc:not(.on){color:var(--mu)}.crh .th{top:2px;bottom:2px}
+.cr>p{line-height:1.7;max-width:68ch;opacity:.88}
+.cr .dt{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.cr .dt:empty{display:none}
+.cr .dt li{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:5px 12px 5px 5px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid rgba(var(--a),.14);font-size:13px;transition:transform .2s,border-color .2s,background .2s}
+.cr .dt li:hover{transform:translateY(-2px);border-color:var(--c,var(--p));background:color-mix(in srgb,var(--c,var(--p)) 10%,transparent)}
+/* Ficha de efecto: al pasar el ratón se ilumina el borde como las tarjetas de Potencia, Precisión… */
+.cr:has(>.dt){transition:transform .2s}
+.cr:has(>.dt)::after{content:"";position:absolute;inset:0;border-radius:14px;border:1px solid var(--p);opacity:0;transition:opacity .2s;pointer-events:none}
+.cr:has(>.dt):hover{transform:translateY(-2px)}.cr:has(>.dt):hover::after{opacity:1}
+.cr .dt .pc{min-width:0;padding:2px 9px;font-weight:700;border:0;color:var(--c,var(--p));background:color-mix(in srgb,var(--c,var(--p)) 18%,transparent)}
+.crh .gpw,.ctl .gpw{padding:6px;margin:-6px}.ctl .gp{padding:2px;background:rgba(255,255,255,.03)}.ctl .gc{padding:3px 10px;font-size:12px}.ctl .gc:not(.on){color:var(--mu)}.ctl .th{top:2px;bottom:2px}
+/* Tabla de movimientos «Cristal» */
+.mvc{padding:1px}.mvhd{padding:18px 18px 0;margin-bottom:0}.mvhd+.ctl{padding-top:8px}.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid rgba(var(--a),.12)}
+.ctl .mvf{gap:0;border:1px solid var(--l1);border-radius:99px;padding:2px;background:rgba(255,255,255,.03)}.ctl .mvf .btn{border:0;background:none;border-radius:99px;padding:3px 10px;color:var(--mu)}.ctl .mvf .btn:hover{color:var(--p)}.ctl .mvf .btn.on{background:var(--p);color:#0c0d06;font-weight:700}
+.ctl .grow{flex:1}.ctl .cnt{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
+.ctl .pq{width:170px;padding:4px 14px;font-size:12px}.ctl .pq:focus{width:210px}
+.t1{max-height:460px;overflow:hidden auto;border-radius:0 0 13px 13px;scrollbar-width:thin;scrollbar-color:rgba(var(--a),.35) transparent}
+.t1::-webkit-scrollbar{width:4px;height:4px}.t1::-webkit-scrollbar-track{background:transparent}.t1::-webkit-scrollbar-thumb{background:rgba(var(--a),.35);border-radius:4px}.t1::-webkit-scrollbar-thumb:hover{background:var(--p)}
+@media(max-width:700px){.t1{overflow-x:auto}}
+/* La cabecera pinta el mismo degradado fijo de la página + el velo de la ficha: al bajar no cambia de tono */
+.t1.sc th{background:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),radial-gradient(circle calc(.65 * hypot(50vw,100vh)) at 50% 0,var(--g1) 0%,color-mix(in srgb,var(--g1) 96%,var(--g2)) 12%,color-mix(in srgb,var(--g1) 83%,var(--g2)) 26%,color-mix(in srgb,var(--g1) 62%,var(--g2)) 42%,color-mix(in srgb,var(--g1) 38%,var(--g2)) 58%,color-mix(in srgb,var(--g1) 17%,var(--g2)) 74%,color-mix(in srgb,var(--g1) 4%,var(--g2)) 88%,var(--g2) 100%) fixed}
+.t1 table{border-collapse:separate;border-spacing:0}
+.t1 th{padding:10px 12px;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);background:transparent;border-bottom:1px solid rgba(var(--a),.14);z-index:1;text-align:left;transition:background .2s}
+.t1 th.s:hover{color:var(--tx)}.t1 th.s.on{color:var(--p)}.t1 th.s.on::after{content:" ↓";font-size:inherit}.t1 th.s.on.asc::after{content:" ↑"}
+.t1 th.n,.t1 td.n{text-align:right;font-variant-numeric:tabular-nums}
+.t1 td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.045);vertical-align:middle}
+.t1 tr.r:hover{background:rgba(var(--a),.07)}
+.t1 .nm{white-space:nowrap}.t1 .nm a{font-weight:600}.t1 .nm small{display:flex;align-items:center;gap:5px;color:var(--mu);font-size:11px;margin-top:1px}
+.t1 .tp{padding:3px 10px;font-size:12px;white-space:nowrap}
+.mbar{display:block;height:3px;border-radius:3px;background:rgba(255,255,255,.07);margin:4px 0 0 auto;overflow:hidden;width:44px}.mbar i{display:block;height:100%;background:var(--p);border-radius:3px}
+.t1 .dim{color:var(--mu);opacity:.6}
+.lvs{display:flex;gap:4px;flex-wrap:wrap}
+.lv{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-width:52px;height:24px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--l1);background:rgba(255,255,255,.03)}
+.lv small{font-weight:500;color:var(--mu);margin-right:3px;font-size:10px}
+.lv.mt{color:#8fc3ff;border-color:rgba(143,195,255,.3);background:rgba(143,195,255,.07)}.lv.eg{color:#f6c98b;border-color:rgba(246,201,139,.3);background:rgba(246,201,139,.07)}.lv.tu{color:#c9b6ff;border-color:rgba(201,182,255,.3);background:rgba(201,182,255,.07)}
+/* Ficha de Pokémon: cabecera editorial + fichas Cristal */
+.phd{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px}
+.phd .gcol{isolation:isolate}
+.phd .gcol::before{content:"";position:absolute;left:50%;top:50%;width:320px;height:320px;transform:translate(-50%,-50%);background:radial-gradient(circle closest-side,rgba(var(--a),.24),transparent 94%);pointer-events:none;z-index:-1}
+.phd .art{width:280px;height:280px}.phd .vp{height:280px}.phd .vp:not(.open){width:280px}
+.phi,.phd .gcol{position:relative}
+.pno{font-size:13px;font-weight:500;letter-spacing:.3em;color:var(--p);margin-bottom:6px}
+.pcat{color:var(--k);font-weight:700;text-shadow:0 0 12px color-mix(in srgb,var(--k) 60%,transparent);cursor:help;white-space:nowrap}
+.pcat svg{width:12px;height:12px;vertical-align:-1px;margin:0 4px 0 2px}
+.phd h1{font-size:34px;line-height:1.15}
+/* Botón ♂♀ junto al nombre: al activarlo la ficha se estira sobre los dos símbolos y se ven macho y hembra */
+.nmr{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0 12px}
+/* Recorta el título a la altura de las mayúsculas para que el botón quede centrado con las letras, no con el hueco de la línea */
+.nmr h1{line-height:1;text-box:trim-both cap alphabetic}
+.gsl{position:relative;display:inline-flex;padding:3px;border-radius:99px;border:1px solid var(--l1);background:rgba(255,255,255,.04);cursor:pointer;transition:border-color .25s}
+.gsl:hover{border-color:rgba(var(--a),.6)}
+.gsl .k{position:absolute;top:3px;left:3px;width:30px;height:26px;border-radius:99px;opacity:0;background:linear-gradient(90deg,rgba(143,188,255,.28),rgba(255,159,192,.28));box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);transition:width .4s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.gsl.on .k{opacity:1;width:calc(100% - 6px)}
+.gsl b{position:relative;z-index:1;width:30px;height:26px;display:grid;place-items:center;font-size:19px;font-weight:400;transition:text-shadow .3s}
+.gsl b:first-of-type{color:#8fbcff}.gsl b:last-of-type{color:#ff9fc0}
+.gsl.on b{text-shadow:0 0 10px currentColor}
+.phd .hx{margin-top:14px}
+.pfx{display:flex;gap:28px;flex-wrap:wrap;margin-top:20px}
+.pfx span{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}.pfx b{font-size:18px;font-weight:600}
+.pabw{margin-top:16px}
+.abp{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:13px;transition:.2s}
+.abp:hover{border-color:var(--p);background:rgba(var(--a),.1);transform:translateY(-2px)}
+.abp .ab{text-decoration:none}
+.pabl{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);margin-bottom:6px}.abp.hid{border-style:dashed}
+.abp .eo{width:14px;height:14px;flex:none;color:#c9b6ff}
+.pg2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.pg2{align-items:stretch}
+.sb{display:grid;grid-template-columns:84px 70px 1fr;gap:14px;align-items:center;padding:7px 0}
+.sb span{font-size:14px;color:var(--mu)}.sb b{font-variant-numeric:tabular-nums;font-size:16px}
+.sb .tr{position:relative;height:10px;border-radius:10px;background:rgba(255,255,255,.06);overflow:hidden}
+.sb .tr i{position:absolute;top:0;bottom:0;border-radius:8px;background:linear-gradient(90deg,var(--p2),var(--p));transition:left .6s cubic-bezier(.2,.8,.2,1),width .6s cubic-bezier(.2,.8,.2,1)}
+.sb.hi b{color:#8be28b}.sb.lo b{color:#ff8a7e}
+.sth{display:flex;align-items:center;gap:12px}
+.tcp{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:12px;color:var(--mu);cursor:help;transition:border-color .2s,transform .2s}
+.tcp b{color:var(--tx);font-variant-numeric:tabular-nums}
+.tcp:hover{border-color:var(--p);transform:translateY(-2px)}
+.stt{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(var(--a),.12);font-size:13px;color:var(--mu)}.stt b{color:var(--tx);font-size:15px;font-variant-numeric:tabular-nums}
+.pg2>.cr{display:flex;flex-direction:column}.pg2 #ef{flex:1}.pg2 #st{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
+.dm{display:flex;flex-direction:column;justify-content:center;gap:8px;height:100%}
+.vgr{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}.vgr>.mini{width:190px}.vgr>.mini small{line-height:1.35;margin-top:2px}
+/* Con formas (Mega, ♂/♀): las formas y los niveles bajan a una fila propia, del mismo tamaño */
+.frow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.sw2.fms{display:flex;flex-wrap:wrap}
+/* Bandas de daño: cada multiplicador es una banda de su color, todas de la misma altura y centradas en la ficha */
+.dr{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;min-height:46px;padding:6px 12px 6px 6px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c) 22%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),transparent 70%)}
+.dr .xb{align-self:stretch;height:auto;min-height:32px;border:1px solid transparent;background:color-mix(in srgb,var(--c) 18%,transparent);font-size:16px;transition:transform .2s,border-color .2s,background .2s,box-shadow .2s}
+.dr .xb:hover{transform:translateY(-2px);border-color:var(--c);background:color-mix(in srgb,var(--c) 30%,transparent);box-shadow:0 0 14px -4px var(--c)}
+.xb{display:inline-grid;place-items:center;height:30px;border-radius:9px;font-size:14px;font-weight:800;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent);cursor:help}
+.dr .ts{display:flex;flex-wrap:wrap;gap:6px}.dr .tp{padding:4px 11px;font-size:13px}.dr .tp i{width:8px;height:8px}
+.crh .sw2,.frow .sw2{font-size:12px;padding:2px}.crh .sw2 button,.frow .sw2 button{padding:3px 11px}
+@media(max-width:760px){.phd{grid-template-columns:1fr}.phd .gcol{order:-1}.pg2{grid-template-columns:1fr}}
+.t1 .dt{margin:0;gap:6px;min-width:160px}.t1 .dt li{font-size:12px;padding:2px 9px 2px 2px}.t1 .dt .pc{font-size:11px;padding:1px 7px}
+.t1+.mu{padding:14px 18px}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.ph h2{margin:0;min-width:0}
 .pq{flex:none;width:190px;padding:8px 18px;border-radius:99px;border:1px solid rgba(var(--a),.35);background:rgba(255,255,255,.03);color:var(--tx);font:inherit;font-size:13px;outline:0;transition:.3s}
 .pq:focus{width:240px;border-color:var(--p);background:rgba(var(--a),.05);box-shadow:0 0 28px rgba(var(--a),.16)}.pq::placeholder{color:var(--mu)}
@@ -112,7 +226,7 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 @media(max-width:600px){.vp{width:170px;height:170px}.vp.open{width:min(350px,calc(100vw - 36px))}.r3{width:min(170px,calc((100vw - 56px)/2));height:min(170px,calc((100vw - 56px)/2))}.ea{min-width:130px}}
 .sw2{display:inline-flex;padding:3px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:12px}.sw2 button{border:0;background:none;color:var(--tx);font:inherit;padding:5px 13px;border-radius:99px;cursor:pointer;transition:background .25s,color .25s}.sw2 button.on{background:var(--p);color:#0c0d06;font-weight:700}.sw2 button:hover:not(.on){color:var(--p)}
 .tp.hl{border-color:var(--p);background:rgba(var(--a),.2);box-shadow:0 0 18px rgba(var(--a),.45)}.tp.wt{border-style:dashed;border-color:var(--p)}.tag{display:inline-flex;align-items:center;font-size:10px;font-weight:700;color:#0c0d06;background:var(--p);border-radius:99px;padding:1px 8px;line-height:1.4}
-.mini.cur{border-color:var(--p);background:rgba(var(--a),.1)}
+.mini.cur{border-color:rgba(var(--a),.6);box-shadow:0 0 30px -8px rgba(var(--a),.6)}
 .mvh{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}.mvh h2{margin:0}.mch{color:var(--p);transition:transform .3s}.mvh.open .mch{transform:rotate(180deg)}#mvb{margin-top:14px;animation:in .3s}
 .ph .pq{margin-left:auto}
 .mvf{display:flex;flex-wrap:wrap;gap:6px}.mvf .btn{padding:4px 11px;font-size:12px}
@@ -122,6 +236,7 @@ th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--t
 </style>
 </head>
 <body>
+<div id="aura"></div><canvas id="auragl"></canvas>
 <div id="top"><a id="logo" href="#/"><b>Mini</b><i>Dex</i></a><div id="sb"><input id="q" placeholder="Busca algo…" autocomplete="off"><div id="sug" hidden></div></div></div>
 <button id="more" aria-label="Seguir bajando"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <main id="v"></main>
@@ -144,8 +259,23 @@ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").re
 const idOf=u=>+u.split("/").filter(Boolean).pop();
 const pretty=s=>s.replace(/-/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 const roman=s=>s.split("-")[1].toUpperCase();
+// Categorías especiales: legendario, singular y bebé vienen de PokéAPI; el resto, de estas listas (ids de especie)
+const PSEUDO=new Set([149,248,373,376,445,635,706,784,887,998]);
+const ULTRA=new Set([793,794,795,796,797,798,799,803,804,805,806]);
+const PARADOJA=new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,1006,1009,1010,1020,1021,1022,1023]);
+const CATS={
+  singular:["Singular","#ff8fd6",'<path d="M12 2l2.9 6.6 7.1.7-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.3l7.1-.7z" fill="currentColor"/>',"Pokémon singular: normalmente solo se consigue en eventos especiales"],
+  legendario:["Legendario","#f2c94c",'<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z" fill="currentColor"/>',"Pokémon legendario: muy poco común y ligado a la historia del mundo Pokémon"],
+  ultra:["Ultraente","#5fe0ff",'<ellipse cx="12" cy="12" rx="9" ry="6" fill="none" stroke="currentColor" stroke-width="2.4"/><ellipse cx="12" cy="12" rx="4" ry="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>',"Criatura de otra dimensión que llega a través de los ultraumbrales"],
+  paradoja:["Paradoja","#b18cff",'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',"Pokémon del pasado o del futuro lejano de una especie actual"],
+  pseudo:["Pseudo","#7fb2ff",'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>',"Pseudolegendario: tres fases, crecimiento lento y 600 de estadísticas base en su última forma"],
+  bebe:["Bebé","#ffb3c7",'<path d="M12 2c-4 0-7 7-7 12a7 7 0 0 0 14 0c0-5-3-12-7-12z" fill="currentColor"/>',"Forma bebé: solo se obtiene de un Huevo"]};
+const catOf=s=>s.is_mythical?"singular":s.is_legendary?"legendario":ULTRA.has(s.id)?"ultra":PARADOJA.has(s.id)?"paradoja":PSEUDO.has(s.id)?"pseudo":s.is_baby?"bebe":null;
+const catTag=s=>{const k=catOf(s);if(!k)return"";const [n,c,ic,d]=CATS[k];return ` <span class="pcat" style="--k:${c}" title="${d}">· <svg viewBox="0 0 24 24">${ic}</svg>${n.toUpperCase()}</span>`};
+// Ojo tachado que marca la habilidad oculta
+const EYE_OFF='<svg class="eo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Oculta"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const TIPOS={normal:["Normal","#a8a77a"],fire:["Fuego","#ee8130"],water:["Agua","#6390f0"],electric:["Eléctrico","#c9a10f"],grass:["Planta","#4fa83d"],ice:["Hielo","#5fbfb8"],fighting:["Lucha","#c22e28"],poison:["Veneno","#a33ea1"],ground:["Tierra","#b08a3c"],flying:["Volador","#8a74d8"],psychic:["Psíquico","#f95587"],bug:["Bicho","#8c9a12"],rock:["Roca","#9c8a2a"],ghost:["Fantasma","#735797"],dragon:["Dragón","#6f35fc"],dark:["Siniestro","#705746"],steel:["Acero","#8a8aa8"],fairy:["Hada","#d685ad"]};
-const tipo=t=>{const x=TIPOS[t]||[pretty(t),"#888"];return `<span class="tp"><i style="background:${x[1]}"></i>${x[0]}</span>`};
+const tipo=t=>{const x=TIPOS[t]||[pretty(t),"#888"];return `<span class="tp" style="--tc:${x[1]}"><i style="background:${x[1]}"></i>${x[0]}</span>`};
 const STAT={hp:"PS",attack:"Ataque",defense:"Defensa","special-attack":"At. Esp.","special-defense":"Def. Esp.",speed:"Velocidad"};
 const CLASE={physical:"Físico",special:"Especial",status:"Cambio"};
 const BLANCO={"specific-move":"Movimiento concreto","selected-pokemon-me-first":"Elegido (Yo Primero)","ally":"Aliado","users-field":"Campo propio","user-or-ally":"Usuario o aliado","opponents-field":"Campo rival","user":"Usuario","random-opponent":"Rival al azar","all-other-pokemon":"Todos los demás","selected-pokemon":"Elegido","all-opponents":"Todos los enemigos","entire-field":"Todo el campo","user-and-allies":"Usuario y aliados","all-pokemon":"Todos","all-allies":"Todos los aliados","fainting-pokemon":"Debilitado"};
@@ -224,11 +354,50 @@ function go(e){sug.hidden=true;q.value="";location.hash=`#/${e.k}/${e.id}`}
 // ===== Tema: gris por defecto; en un Pokémon, la gama del tipo principal =====
 const hsl2rgb=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return [f(0),f(8),f(4)].map(x=>Math.round(x*255))};
 const hs=hex=>{const n=parseInt(hex.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=Math.round(h*60);if(h<0)h+=360}const l=(mx+mn)/2;return [h,Math.round((d?d/(1-Math.abs(2*l-1)):0)*100)]};
+// Coloca el aura: arriba del todo con algo abierto, o en el centro del buscador en el inicio
+function placeAura(){const a=$("#aura");if(!a)return;let y=0;
+  if(!document.body.classList.contains("has")){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
+  a.style.setProperty("--ay",y+"px");auraSoon()}
+function cssRgb(v){const e=document.createElement("i");e.style.color=v;document.body.append(e);const c=getComputedStyle(e).color.match(/[\d.]+/g).map(Number);e.remove();return c.slice(0,3).map(x=>x/255)}
+// Aura en WebGL. El destino (sitio, tamaño y color) sale del estado de la página; al cambiar, se anima
+// desde donde esté ahora hasta el destino en 1 s, con la misma curva que usaban las transiciones CSS.
+const AURA=(()=>{const cv=$("#auragl"),gl=cv&&cv.getContext("webgl",{alpha:false,antialias:false,depth:false});if(!gl)return null;
+  const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);return o},pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}"));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision highp float;uniform vec2 c;uniform float r,h;uniform vec3 a,b;
+    float n(vec2 q){return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453);}
+    void main(){vec2 q=vec2(gl_FragCoord.x,h-gl_FragCoord.y);float t=clamp(distance(q,c)/r,0.,1.);float f=(1.-t)*(1.-t)*(1.+2.*t);
+      vec3 col=b+(a-b)*f+(n(gl_FragCoord.xy)+n(gl_FragCoord.xy+vec2(17.3,5.1))-1.)/255.;gl_FragColor=vec4(col,1.);}`));
+  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return null;gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const lp=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
+  const U={};["c","r","h","a","b"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
+  document.documentElement.classList.add("gl");
+  const lerp=(x,y,k)=>Array.isArray(x)?x.map((v,i)=>v+(y[i]-v)*k):x+(y-x)*k;
+  const ease=k=>1-Math.pow(1-k,4),slow=matchMedia("(prefers-reduced-motion: reduce)");
+  let cur=null,from=null,to=null,t0=0,raf=0,dpr=1;
+  const draw=()=>{const W=cv.width,H=cv.height;gl.viewport(0,0,W,H);
+    gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3)};
+  const step=now=>{const k=Math.min(1,(now-t0)/1000),e=ease(k);cur={};for(const x in to)cur[x]=lerp(from[x],to[x],e);draw();raf=k<1?requestAnimationFrame(step):0};
+  const size=()=>{dpr=Math.min(devicePixelRatio||1,2);cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr)};
+  size();
+  return{set(t,jump){const same=to&&JSON.stringify(t)===JSON.stringify(to);to=t;
+      if(!cur||jump||slow.matches){cancelAnimationFrame(raf);raf=0;cur=t;draw();return}
+      if(same)return;from=cur;t0=performance.now();if(!raf)raf=requestAnimationFrame(step)},
+    resize(){size();if(cur)draw()}}})();
+function auraTarget(){const has=document.body.classList.contains("has"),W=innerWidth,H=innerHeight;let y=0;
+  if(!has){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
+  return{y,R:.65*Math.hypot(W/2,H)*(has?1:.55),a:cssRgb("var(--g1)"),b:cssRgb("var(--g2)")}}
+function auraSoon(jump){if(AURA)AURA.set(auraTarget(),jump)}
+addEventListener("resize",()=>{if(AURA){AURA.resize();auraSoon(true)}});
+addEventListener("resize",placeAura);
+// El buscador tarda un poco en colocarse (transición de #top): se vuelve a medir al terminar
+document.addEventListener("transitionend",e=>{if(e.target.id==="top")placeAura()});
 function theme(t){const r=document.documentElement.style,K=["--a","--p","--p2","--l1","--l2","--bg2","--g1","--g2","--mu","--tx"];
-  if(!t){K.forEach(k=>r.removeProperty(k));return}
+  if(!t){K.forEach(k=>r.removeProperty(k));auraSoon();return}
   const [h,x]=hs(TIPOS[t][1]),S=Math.max(30,Math.min(x,85));
   const v={"--a":hsl2rgb(h,S,62).join(","),"--p":`hsl(${h} ${S}% 62%)`,"--p2":`hsl(${h} ${S}% 48%)`,"--l1":`hsl(${h} 35% 20%)`,"--l2":`hsl(${h} 30% 15%)`,"--bg2":`hsl(${h} 35% 8%)`,"--g1":`hsl(${h} 45% 15%)`,"--g2":`hsl(${h} 40% 4%)`,"--mu":`hsl(${h} 15% 65%)`,"--tx":`hsl(${h} 30% 94%)`};
-  for(const k in v)r.setProperty(k,v[k])}
+  for(const k in v)r.setProperty(k,v[k]);auraSoon()}
 
 // ===== Enrutador por hash =====
 let navTok=0;
@@ -237,7 +406,7 @@ const decId=s=>{try{return decodeURIComponent(s||"")}catch(_){return s||""}};
 async function route(){
   const my=++navTok;
   const [,k,rawId]=location.hash.split("/"),id=decId(rawId);theme(null);
-  document.body.classList.toggle("has",!!k);window.scrollTo({top:0});
+  document.body.classList.toggle("has",!!k);placeAura();window.scrollTo({top:0});
   if(!k||!id){document.title="MiniDex";await idxP;if(isCur(my))home();return}
   sky();await idxP;if(!isCur(my))return;
   try{await ({pokemon,movimiento,habilidad,objeto}[k]||(()=>{throw new Error(404)}))(id,my)}
@@ -266,30 +435,31 @@ async function pokemon(id,my=navTok){
   const form=/-(male|female)$/.test(p.name)?"":(p.name===s.name?"":" ("+pretty(p.name.replace(s.name+"-",""))+")");
   document.title=`${base}${form} · MiniDex`;
   const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default||"";
-  const gr=s.gender_rate,gen=gr<0?"Sin género":`${100-gr*12.5}% M / ${gr*12.5}% H`;
-  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?' <span class="chip" style="background:var(--l1)">Oculta</span>':""}`}));
+  const gr=s.gender_rate,dc=n=>String(n).replace(".",","),gen=gr<0?"Sin género":gr===0?"100 % ♂":gr===8?"100 % ♀":`${dc(100-gr*12.5)} % ♂ · ${dc(gr*12.5)} % ♀`;
+  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
   if(!isCur(my))return;
   const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
   const mk=h=>({d:h.front_default,s:h.front_shiny});
   const M3=split?(isF?mk(ovh):mk(hm0)):mk(hm0),F3=split?(isF?mk(hm0):mk(ovh)):{d:hm0.front_female,s:hm0.front_shiny_female||hm0.front_shiny};
   const both=!!((split||s.has_gender_differences)&&M3.d&&F3.d);
   const AW=`<div class="artw" id="aw">${art?`<img class="art" id="art" src="${esc(art)}" alt="${esc(base)}" onerror="this.style.opacity=.25">`:`<div class="art" id="art" style="display:grid;place-items:center;font-size:48px;opacity:.3">?</div>`}</div>`;
-  const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div><button class="gb" id="gsw" aria-label="Ver macho y hembra"><b>♂</b><b>♀</b></button>`:AW;
+  const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div>`:AW;
   // Variedades / formas especiales
   const vars=s.varieties.filter(v=>v.pokemon.name!==p.name&&!(split&&/-(male|female)$/.test(v.pokemon.name)));
   const vcards=vars.map(v=>{const n=v.pokemon.name,i=idOf(v.pokemon.url);
     const how=/-mega/.test(n)?"Megaevolución: con la Megapiedra correspondiente":/-gmax/.test(n)?"Gigamax: en la Zona Dinámica (Dinamax)":/-(alola|galar|hisui|paldea)/.test(n)?"Forma regional: nace en esa región":"Forma alternativa (condición: objeto, nivel, lugar o cambio de forma)";
-    return `<a class="mini" href="#/pokemon/${i}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${i}.png" onerror="this.style.opacity=.2"><br><b>${pretty(n)}</b><div class="mu" style="font-size:12px">${how}</div></a>`}).join("");
+    return `<a class="mini" href="#/pokemon/${i}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${i}.png" onerror="this.style.opacity=.2"><b>${pretty(n)}</b><small>${how}</small></a>`}).join("");
   const mega=vars.filter(v=>/-mega/.test(v.pokemon.name));
-  V.innerHTML=`<div class="card"><div class="row"><div class="gcol">${gmain}</div><div style="flex:1;min-width:240px">
-    <h1>${base}${form}<span id="shn"></span> <span class="mu">#${String(sid).padStart(4,"0")}</span></h1><p class="mu">${sb(base,nm(s)[1])}Generación ${roman(s.generation.name)}</p>
-    <p style="margin:10px 0">${p.types.map(t=>tipo(t.type.name)).join("")}</p>
-    <p><b>Habilidades:</b> ${ab.join(" · ")}</p><p><b>Peso:</b> ${p.weight/10} kg · <b>Altura:</b> ${p.height/10} m</p><p><b>Género:</b> ${gen}</p></div></div></div>
-  <div class="card"><div class="ph"><h2>Estadísticas</h2><div class="sw2" id="lvs"><button class="on" data-l="0">Base</button><button data-l="50">Nv. 50</button><button data-l="100">Nv. 100</button></div></div><div id="st"></div></div>
-  
-  <div class="card"><h2>Daño recibido</h2><div id="ef" class="mu">Cargando…</div></div>
-  <div class="card"><h2>Cadena evolutiva</h2><div id="ev" class="mu">Cargando…</div></div>
-  ${vcards?`<div class="card"><h2>Versiones especiales</h2><div class="grid">${vcards}</div></div>`:""}${movsCard(p)}`;
+  V.innerHTML=`<div class="card"><div class="phd"><div class="phi">
+    <div class="pno">Nº ${String(sid).padStart(4,"0")}${catTag(s)}</div><div class="nmr"><h1>${base}${form}<span id="shn"></span></h1>${both?`<button class="gsl" id="gsw" aria-label="Ver macho y hembra" title="Ver macho y hembra"><span class="k"></span><b>♂</b><b>♀</b></button>`:""}</div>
+    <div class="hx">${p.types.map(t=>tipo(t.type.name)).join("")}</div>
+    <div class="pfx"><div><span>Peso</span><b>${dc(p.weight/10)} kg</b></div><div><span>Altura</span><b>${dc(p.height/10)} m</b></div><div><span>Género</span><b>${gen}</b></div></div>
+    <div class="pabw"><span class="pabl">Habilidades</span><div class="hx pab">${ab.join("")}</div></div></div><div class="gcol">${gmain}</div></div></div>
+  <div class="card"><div class="pg2">
+    <div class="cr"><div class="crh"><div class="sth"><span class="eyb">Estadísticas</span><span class="tcp" title="Suma de las estadísticas base">Total <b id="stot"></b></span></div><div class="sw2" id="lvs"><button class="on" data-l="0">Base</button><button data-l="50">Nv. 50</button><button data-l="100">Nv. 100</button></div></div><div id="st"></div></div>
+    <div class="cr"><div class="crh"><span class="eyb">Daño recibido</span></div><div id="ef" class="mu">Cargando…</div></div></div></div>
+  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Cadena evolutiva</span></div><div id="ev" class="mu">Cargando…</div></div></div>
+  ${vcards?`<div class="card"><div class="cr"><div class="crh"><span class="eyb">Versiones especiales</span></div><div class="vgr">${vcards}</div></div></div>`:""}${movsCard(p)}`;
   movsBind(p,my);
   // Imagen principal: variocolor (easter egg) al pulsar la imagen o cualquiera de los dos renders 3D; y botón ♂♀
   {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
@@ -302,17 +472,18 @@ async function pokemon(id,my=navTok){
   // Estadísticas: base, nivel 50 y nivel 100 (rangos) y pestañas de forma (Mega, sexo)
   {let cur=p,lv=0,stTok=0;
    const rng=(b,i,L)=>i===0?[(2*b*L)/100|0,((2*b+94)*L)/100|0].map(x=>x+L+10):[(((2*b*L)/100|0)+5)*9/10|0,((((2*b+94)*L)/100|0)+5)*11/10|0];
-   const draw=()=>{const sc=lv===0?255:lv===50?400:720;
-     $("#st").innerHTML=cur.stats.map((x,i)=>{const b=x.base_stat;let v,bar;
-       if(!lv){v=b;bar=`<i style="width:${Math.min(100,b/2.55)}%"></i>`}else{const [a,c]=rng(b,i,lv);v=a+" – "+c;bar=`<i style="margin-left:${a/sc*100}%;width:${(c-a)/sc*100}%"></i>`}
-       return `<div class="bar"><span>${STAT[x.stat.name]}</span><b>${v}</b><div>${bar}</div></div>`}).join("")+(lv?'<p class="mu" style="font-size:12px;margin-top:8px">Rango: mínimo (IV 0, EV 0, naturaleza desfavorable) a máximo (IV 31, EV 252, naturaleza favorable).</p>':`<p class="mu">Total: ${cur.stats.reduce((a,x)=>a+x.base_stat,0)}</p>`)};
+   const draw=()=>{const sc=lv===0?200:lv===50?400:720;
+     $("#st").innerHTML=cur.stats.map((x,i)=>{const b=x.base_stat;let v,l=0,w;
+       if(!lv){v=b;w=b/sc*100}else{const [a,c]=rng(b,i,lv);v=a+"–"+c;l=a/sc*100;w=(c-a)/sc*100}
+       return `<div class="sb${b>=100?" hi":b<60?" lo":""}"><span>${STAT[x.stat.name]}</span><b>${v}</b><div class="tr"><i style="left:${Math.min(100,l)}%;width:${Math.min(100-l,w)}%"></i></div></div>`}).join("")+
+       (lv?'<div class="stt"><span>Mínimo: IV 0, EV 0 y naturaleza desfavorable · Máximo: IV 31, EV 252 y naturaleza favorable</span></div>':"");$("#stot").textContent=cur.stats.reduce((a,x)=>a+x.base_stat,0)};
    draw();
    $("#lvs").onclick=e=>{const b=e.target.closest("button");if(!b)return;lv=+b.dataset.l;$("#lvs").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()};
    const df=ov&&JSON.stringify(ov.stats.map(x=>x.base_stat))!==JSON.stringify(p.stats.map(x=>x.base_stat));
    const tabs=[[p.name,df?(isF?"♀":"♂"):"Base"],...(df?[[ov.name,isF?"♂":"♀"]]:[]),...mega.map(m=>[m.pokemon.name,pretty(m.pokemon.name.replace(s.name+"-",""))])];
-   if(tabs.length>1){const bt=document.createElement("div");bt.className="row";bt.style.marginBottom="10px";
-     bt.innerHTML=tabs.map(([n,l],k)=>`<button class="btn ${k?"":"on"}" data-n="${n}">${l}</button>`).join("");
-     $("#st").before(bt);bt.onclick=async e=>{const b=e.target.closest(".btn");if(!b)return;const sTok=++stTok;bt.querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===b));const next=await api("pokemon/"+b.dataset.n);if(!isCur(my)||sTok!==stTok)return;cur=next;draw()}}}
+   if(tabs.length>1){const bt=document.createElement("div");bt.className="sw2 fms";
+     bt.innerHTML=tabs.map(([n,l],k)=>`<button class="fb ${k?"":"on"}" data-n="${n}">${l}</button>`).join("");
+     const fr=document.createElement("div");fr.className="frow";fr.append(bt,$("#lvs"));$("#st").before(fr);bt.onclick=async e=>{const b=e.target.closest(".fb");if(!b)return;const sTok=++stTok;bt.querySelectorAll(".fb").forEach(x=>x.classList.toggle("on",x===b));const next=await api("pokemon/"+b.dataset.n);if(!isCur(my)||sTok!==stTok)return;cur=next;draw()}}}
   // Cadena evolutiva, adaptada a la forma (regional) del Pokémon que se está viendo
   api(s.evolution_chain.url).then(async c=>{
     if(!isCur(my))return;
@@ -348,8 +519,11 @@ async function pokemon(id,my=navTok){
       const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(ks.varieties.some(x=>x.pokemon.name.endsWith("-"+reg))||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
       return {sp,v,kids}};
     const t=build(c.chain);
-    const arrow=d=>`<div class="ea"><i class="ln"></i><span>${how(d)}</span><i class="ln"><svg class="ar" width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l17 9-17 9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></i></div>`;
-    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" onerror="this.style.opacity=.2"><br>${esc(nameP(t.sp.id)||pretty(t.sp.name))}${t.v.reg?`<div class="mu" style="font-size:12px">${RL[t.v.reg]}</div>`:""}</a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
+    // Icono según la condición principal de la evolución
+    const EVI={lv:'<path d="M12 19V5M6 11l6-6 6 6"/>',item:'<path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14"/>',trade:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'};
+    const evIc=ds=>{const d=(ds||[])[0];if(!d)return"lv";if(d.trigger.name==="trade")return"trade";if(d.item||d.held_item)return"item";if(d.time_of_day==="day")return"sun";if(d.time_of_day==="night")return"moon";if(d.min_happiness||d.min_affection)return"heart";return"lv"};
+    const arrow=d=>`<div class="ea"><i></i><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EVI[evIc(d)]}</svg><em>${how(d)}</em></span><i></i></div>`;
+    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" onerror="this.style.opacity=.2"><b>${esc(nameP(t.sp.id)||pretty(t.sp.name))}</b>${t.v.reg?`<small>${RL[t.v.reg]}</small>`:""}<small>#${String(t.sp.id).padStart(4,"0")}</small></a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
     const evEl=$("#ev");if(evEl)evEl.innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."}).catch(()=>{if(isCur(my)&&$("#ev"))$("#ev").textContent="No se pudo cargar la cadena evolutiva."});
   // Daño recibido: tabla por multiplicador. El tipo que cambia una habilidad se marca con su nombre
   Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
@@ -361,11 +535,11 @@ async function pokemon(id,my=navTok){
     for(const a of RM){const e=ABM[a.slug];
       if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
       else for(const t in e)mark[t]=mark[t]||{a:a.nm,x:m[t]*e[t]}}
-    const pl=t=>`<span class="tp hl"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag">${mark[t].a}</span></span>`;
+    const pl=t=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag">${mark[t].a}</span></span>`;
     // Con una sola habilidad el tipo se mueve a su fila; si puede tener otras, sigue en su fila y además aparece marcado en la nueva
     const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x?[tipo(t)]:[];const o=[];if(!single&&m[t]===x)o.push(tipo(t));if(k.x===x)o.push(pl(t));return o});
-    const F=[[4,"4×","#ff6b5e","Superdébil"],[2,"2×","#ffb35e","Débil"],[1,"1×","#8a8766","Daño normal"],[.5,"½×","#8ec7ff","Resistente"],[.25,"¼×","#5aa5ff","Superresistente"],[.125,"⅛×","#3a87ff","Mega-resistente"],[0,"0×","#c9c6a6","Inmune"]];
-    const efEl=$("#ef");if(efEl)efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="er${x===1?" dim":""}"><div class="em"><b style="color:${c}">${l}</b><span>${n}</span></div><div class="ec">${L.join("")}</div></div>`:""}).join("")}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
+    const F=[[4,"×4","#ff6b5e","Superdébil"],[2,"×2","#ff9a7e","Débil"],[.5,"×½","#8be28b","Resistente"],[.25,"×¼","#5fd68a","Superresistente"],[.125,"×⅛","#3fcf7a","Mega-resistente"],[0,"×0","#9aa8d8","Inmune"]];
+    const efEl=$("#ef");if(efEl){efEl.className="dm";efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${n}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>'}}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
 }
 // Datos de un movimiento según la generación (aplica past_values ordenados por generación)
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
@@ -390,25 +564,27 @@ const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"w
 
 // ===== Movimientos del Pokémon (apartado plegado, se carga al abrirlo) =====
 const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
-const movsCard=p=>`<div class="card"><div class="ph" style="margin-bottom:0"><button class="mvh" id="mvt" aria-expanded="false"><h2>Movimientos <span class="mu">· ${p.moves.length}</span></h2><svg class="mch" width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div id="mvb" hidden></div></div>`;
-function movsBind(p,my=navTok){let loaded=false;const t=$("#mvt");t.onclick=()=>{const b=$("#mvb"),op=b.hidden;b.hidden=!op;if(!op){const e=$("#mvt2");if(e)e.style.minHeight=""}t.classList.toggle("open",op);t.setAttribute("aria-expanded",op);if(op&&!loaded){loaded=true;movsLoad(p,my)}}}
+const movsCard=p=>`<div class="card"><div id="mvb"><div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Cargando…</p></div></div></div>`;
+// Los movimientos se cargan solos al abrir la página (antes había que desplegarlos)
+function movsBind(p,my=navTok){movsLoad(p,my)}
 async function movsLoad(p,my=navTok){
   const b=$("#mvb"),L=[1,2,3,4,5,6,7,8,9].filter(g=>p.moves.some(m=>m.version_group_details.some(d=>GENS[g-1].includes(d.version_group.name))));
-  if(!L.length){b.innerHTML='<p class="mu">Sin datos de movimientos.</p>';return}
-  b.innerHTML=`<div class="ph" style="margin-bottom:8px">${slider("mg",L)}</div><div class="ph" style="margin-bottom:10px;flex-wrap:wrap"><div class="mvf" id="mvf"><button class="btn on" data-m="">Todos</button><button class="btn" data-m="level-up">Nivel</button><button class="btn" data-m="machine">MT</button><button class="btn" data-m="egg">Huevo</button><button class="btn" data-m="tutor">Tutor</button></div><input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div>`;
+  if(!L.length){b.innerHTML='<div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Sin datos de movimientos.</p></div>';return}
+  b.innerHTML=`<div class="cr mvc"><div class="crh mvhd"><span class="eyb">Movimientos</span></div><div class="ctl">${slider("mg",L)}<div class="mvf" id="mvf"><button class="btn on" data-m="">Todos</button><button class="btn" data-m="level-up">Nivel</button><button class="btn" data-m="machine">MT</button><button class="btn" data-m="egg">Huevo</button><button class="btn" data-m="tutor">Tutor</button></div><span class="grow"></span><span class="cnt" id="mvcn"></span><input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div></div>`;
   // Carga no bloqueante: flagMap en paralelo con el primer lote de movimientos
   const flP=flagMap();
   let tok=0,met="",sKey="k",sDir=1,curRows=[];
   const keep=()=>{const e=$("#mvt2");if(e)e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};
   const q=$("#mvq");
-  const filter=()=>{keep();const v=norm(q.value);let c=0;$("#mvt2").querySelectorAll("tr.r").forEach(r=>{const ms=r.dataset.m.split(",");const h=(!!v&&!r.dataset.n.includes(v))||(!!met&&!ms.includes(met));r.hidden=h;if(!h)c++});const n=$("#mvn");if(n)n.hidden=c>0};
+  const filter=()=>{keep();const v=norm(q.value);let c=0;$("#mvt2").querySelectorAll("tr.r").forEach(r=>{const ms=r.dataset.m.split(",");const h=(!!v&&!r.dataset.n.includes(v))||(!!met&&!ms.includes(met));r.hidden=h;if(!h)c++});const n=$("#mvn");if(n)n.hidden=c>0;const cn=$("#mvcn");if(cn)cn.textContent=c+" movs."};
   q.oninput=filter;
   $("#mvf").onclick=e=>{const bt=e.target.closest(".btn");if(!bt)return;met=bt.dataset.m;$("#mvf").querySelectorAll(".btn").forEach(x=>x.classList.toggle("on",x===bt));filter()};
   const renderTable=()=>{const el=$("#mvt2");if(!el||!isCur(my))return;
     const sorted=[...curRows].sort((a,c)=>{const va=a[sKey],vc=c[sKey];if(va==null&&vc==null)return 0;if(va==null)return 1;if(vc==null)return -1;return (typeof va==="string"?va.localeCompare(vc,"es"):va-vc)*sDir});
-    const th=(k,l)=>`<th class="s${sKey===k?" on"+(sDir>0?" asc":""):""}" data-s="${k}">${l}`;
-    el.innerHTML=`<div class="scroll"><table><tr>${th("k","Aprende")}${th("nm","Nombre")}${th("tp","Tipo")}${th("cl","Clase")}${th("pw","Pot.")}${th("ac","Prec.")}${th("pp","PP")}<th>Blanco${th("pr","Prio.")}<th>Contacto<th>Efecto</tr>${sorted.map(r=>r.h).join("")}</table></div><p class="mu" id="mvn" hidden>Sin resultados</p>`;
-    el.querySelectorAll("th.s").forEach(h=>h.onclick=()=>{const k=h.dataset.s;if(sKey===k)sDir*=-1;else{sKey=k;sDir=["pw","ac","pp","pr"].includes(k)?-1:1}renderTable()});
+    const th=(k,l,c="")=>`<th class="s${c}${sKey===k?" on"+(sDir>0?" asc":""):""}" data-s="${k}">${l}`;
+    el.innerHTML=`<div class="t1"><table><tr>${th("k","Aprende")}${th("nm","Nombre")}${th("tp","Tipo")}${th("pw","Pot."," n")}${th("ac","Prec."," n")}${th("pp","PP"," n")}<th>Efecto</tr>${sorted.map(r=>r.h).join("")}</table></div><p class="mu" id="mvn" hidden>Sin resultados</p>`;
+    const tw=el.querySelector(".t1");tw.onscroll=()=>tw.classList.toggle("sc",tw.scrollTop>0);
+    el.querySelectorAll("th.s").forEach(h=>h.onclick=()=>{const k=h.dataset.s;if(sKey===k)sDir*=-1;else{sKey=k;sDir=["pw","ac","pp"].includes(k)?-1:1}renderTable()});
     keep();filter()};
   const draw=async g=>{const mtok=++tok,el=$("#mvt2"),vgs=GENS[g-1];if(!el||!isCur(my))return;keep();
     const list=p.moves.map(m=>({m,d:m.version_group_details.filter(d=>vgs.includes(d.version_group.name))})).filter(x=>x.d.length);
@@ -419,10 +595,12 @@ async function movsLoad(p,my=navTok){
       if(!isCur(my)||mtok!==tok)return;
       curRows=list.map((x,i)=>{const m=ds[i],d=mvAt(m,g),lv=x.d.filter(z=>z.move_learn_method.name==="level-up").map(z=>z.level_learned_at),
         ms=[...new Set(x.d.map(z=>z.move_learn_method.name))].join(","),
-        lr=[...new Set(x.d.map(z=>z.move_learn_method.name==="level-up"?"Nv. "+z.level_learned_at:MET[z.move_learn_method.name]||pretty(z.move_learn_method.name)))].join(" · "),
-        [es,eng]=nm(m);
-        return {k:lv.length?Math.min(...lv):999,nm:es,tp:(TIPOS[d.type]||[d.type])[0],cl:CLASE[m.damage_class.name]||m.damage_class.name,pw:d.power,ac:d.accuracy,pp:d.pp,pr:m.priority,
-          h:`<tr class="r" data-n="${norm(es)}|${norm(eng)}" data-m="${ms}"><td>${lr}<td>${link("movimiento",m.id,"<b>"+esc(es)+"</b>")}<td>${tipo(d.type)}<td>${ic(m.damage_class.name,14)} ${CLASE[m.damage_class.name]}<td>${d.power??"—"}<td>${d.accuracy??"—"}<td>${d.pp??"—"}<td>${BLANCO[m.target.name]||pretty(m.target.name)}<td>${m.priority}<td>${fl.has(m.id)?"Sí":"No"}<td style="min-width:220px">${esc(ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??""))}</tr>`}});
+        LVC={machine:"mt",egg:"eg",tutor:"tu"},
+        lr=[...new Set(x.d.map(z=>z.move_learn_method.name==="level-up"?`<span class="lv"><small>Nv.</small>${z.level_learned_at}</span>`:`<span class="lv ${LVC[z.move_learn_method.name]||""}">${MET[z.move_learn_method.name]||pretty(z.move_learn_method.name)}</span>`))].join(""),
+        [es,eng]=nm(m),fx=detalles(m,g),dash='<span class="dim">—</span>',bar=(v,mx)=>v==null?"":`<span class="mbar"><i style="width:${Math.min(100,v/mx*100)}%"></i></span>`,
+        ft=(ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??"")).replace(/\s+/g," ");
+        return {k:lv.length?Math.min(...lv):999,nm:es,tp:(TIPOS[d.type]||[d.type])[0],pw:d.power,ac:d.accuracy,pp:d.pp,
+          h:`<tr class="r" data-n="${norm(es)}|${norm(eng)}" data-m="${ms}" title="${esc(ft)}"><td><div class="lvs">${lr}</div><td class="nm">${link("movimiento",m.id,esc(es))}<small>${ic(m.damage_class.name,12)} ${CLASE[m.damage_class.name]}${fl.has(m.id)?" · Contacto":""}</small><td>${tipo(d.type)}<td class="n">${d.power??dash}${bar(d.power,150)}<td class="n">${d.accuracy??dash}${bar(d.accuracy,100)}<td class="n">${d.pp??dash}<td>${fx?`<ul class="dt">${fx}</ul>`:dash}</tr>`}});
       renderTable();
     }catch(e){if(!isCur(my)||mtok!==tok)return;el.innerHTML='<p class="mu">No se pudieron cargar los movimientos. Intenta cambiar de generación o recargar la página.</p>'}};
   hook("mg",g=>draw(g));draw(L.at(-1))}
@@ -439,6 +617,10 @@ const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
 const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
+// Etiqueta de efecto: el porcentaje toma el color del estado o del sentido del cambio
+const FXC=[[/^Quema/,"#ff8a4c"],[/^Paraliza/,"#f2d14b"],[/^Congela/,"#7fd6f0"],[/^Envenena/,"#c27ee0"],[/^Duerme|^Provoca pesadillas/,"#9aa8d8"],[/^Confunde/,"#f08cc0"],[/^Enamora/,"#ff8fb1"],[/^Amedrenta/,"#c9b6ff"],[/^Baja/,"#ff8a7e"],[/^(Sube|Recupera)/,"#8be28b"]];
+const fxCol=(a,b)=>{const t=String(b).replace(/<[^>]*>/g,""),x=FXC.find(([r])=>r.test(t));if(x)return x[1];if(/^[+]/.test(a)||["Cura","Absorbe"].includes(a))return "#8be28b";if(/^[−-]/.test(a)||["Retroceso","Coste"].includes(a))return "#ff8a7e";return ""};
+const fxLi=([a,b])=>{const c=fxCol(a,b);return `<li${c?` style="--c:${c}"`:""}><span class="pc">${a}</span><span>${b}</span></li>`};
 const OHKO=new Set(["guillotine","horn-drill","fissure","sheer-cold"]);
 function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c,cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
   if(cat==="ohko"||OHKO.has(m.name)){
@@ -449,7 +631,7 @@ function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.e
       L.push(["Inmune","No afecta a Pokémon de tipo Hielo"]);
     }else L.push(["Precisión",'<b>30 %</b>, <b style="color:#8be28b">+1 %</b> por cada nivel de ventaja sobre el rival']);
     L.push(["Ignora","Los cambios de Precisión y Evasión"]);
-    return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
+    return L.map(fxLi).join("")}
   if(mt.ailment&&AIL[mt.ailment.name]){const ch=fx(mt.ailment_chance)||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
   if(mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
   for(const c of m.stat_changes||[]){const n=c.change,a=Math.abs(n),who=cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
@@ -467,7 +649,7 @@ function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.e
     if(/held item|berry/i.test(tx)&&/remov|knock|steal|swap|trade|destroy|consum|burn/i.test(tx))L.push(["Objeto","Afecta al objeto que lleva el objetivo"])}
   const used=new Set();[mt.drain,mt.healing,mt.ailment_chance,mt.flinch_chance,mt.stat_chance].forEach(v=>{if(v){used.add(String(Math.abs(v)))}});
   L.push(...detNum(tx,used));
-  return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
+  return L.map(fxLi).join("")}
 
 // Extrae porcentajes, multiplicadores y fracciones exactas del texto de PokéAPI (objetos, habilidades, movimientos)
 const FRAC={"1/2":50,"1/3":33.3,"1/4":25,"1/6":16.7,"1/8":12.5,"1/10":10,"1/16":6.25};
@@ -537,7 +719,7 @@ const OBJ_DET={
   "flame-orb":[["−6,25 %","Quema al portador (1/16 de PS máx. por turno)"]]
 };
 const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"");
-  return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")};
+  return L.map(fxLi).join("")};
 
 // Se quedan solo las frases que hablan de combate (fuera: efectos en el mapa, encuentros, crianza…)
 const batalla=t=>(t||"").split(/(?<=[.!?])\s+/).filter(x=>!/overworld|wild pok|encounter|outside (of )?battle|out of battle|lead pok|first in (the|your) party|while walking|each step|breeding|egg/i.test(x)).join(" ");
@@ -572,7 +754,7 @@ function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
     const k=Object.keys(V).find(x=>tx.toLowerCase().includes(x));L.push([pc[1]+" %",k?`Puede ${V[k]}${/contact/i.test(tx)?" al atacante si hace contacto":""}`:"Probabilidad de que ocurra el efecto"])}
   {const d=turnos(tx)||(slug?durAb(slug,g):null);if(d)L.push(["Turnos",d])}
   L.push(...detNum(tx,used));
-  return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
+  return L.map(fxLi).join("")}
 
 // ===== Ficha de movimiento =====
 async function movimiento(id,my=navTok){
@@ -585,7 +767,7 @@ async function movimiento(id,my=navTok){
   const ps=m.learned_by_pokemon.map(x=>({i:idOf(x.url),n:x.name})),fix=x=>(x||"").replace(/\$effect_chance/g,m.effect_chance??"");
   V.innerHTML=`<div class="card">${head(ic(cl,52),es,`${sb(es,e)}Generación ${roman(m.generation.name)}`,`<span id="mt"></span><span class="tp">${ic(cl,14)} ${CLASE[cl]}</span>`)}</div>
   <div class="card"><div id="md"></div></div>
-  <div class="card"><h2>Efecto</h2>${slider("fg",L)}<p id="fx"></p><ul class="dt" id="dtl"></ul></div>${pcard("Lo aprenden",ps)}`;
+  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("fg",L)}</div><p id="fx"></p><ul class="dt" id="dtl"></ul></div></div>${pcard("Lo aprenden",ps)}`;
   pbind(ps);
   const draw=g=>{const d=mvAt(m,g);theme(d.type);$("#mt").innerHTML=tipo(d.type);$("#dtl").innerHTML=detalles(m,g);
     $("#md").innerHTML=`<div class="tg">${tl(d.power??"—","Potencia",d.power?Math.min(100,d.power/1.5):null)}${tl(d.accuracy??"—","Precisión",d.accuracy)}${tl(d.pp??"—","PP")}${tl(m.priority,"Prioridad")}</div><div class="hx" style="margin-top:12px"><span class="tp">Blanco · ${BLANCO[m.target.name]||pretty(m.target.name)}</span><span class="tp">Contacto · ${fl.has(m.id)?"Sí":"No"}</span></div>`;
@@ -602,7 +784,7 @@ async function habilidad(id,my=navTok){
   const L=chg(GN(a.generation.name),(a.effect_changes||[]).map(c=>genOf(c.version_group.name)));
   const ps=a.pokemon.map(x=>({i:idOf(x.pokemon.url),n:x.pokemon.name,h:x.is_hidden}));
   V.innerHTML=`<div class="card">${head(ic("bolt",46),es,`${sb(es,e)}Generación ${roman(a.generation.name)}`)}</div>
-  <div class="card"><h2>Efecto</h2>${slider("ag",L)}<p id="ad"></p><ul class="dt" id="adt"></ul></div>${pcard("Lo tienen",ps)}`;
+  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ag",L)}</div><p id="ad"></p><ul class="dt" id="adt"></ul></div></div>${pcard("Lo tienen",ps)}`;
   pbind(ps);
   const draw=g=>{const ch=(a.effect_changes||[]).filter(c=>genOf(c.version_group.name)>=g).sort(sortVg)[0],tx=ch?en(ch.effect_entries):en(a.effect_entries);
     $("#ad").textContent=(ch?tx:null)||flavor(a.flavor_text_entries,g)||tx;$("#adt").innerHTML=detAb(tx,a.name,g)};
@@ -618,7 +800,7 @@ async function objeto(id,my=navTok){
   const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
   V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
-  <div class="card"><h2>Efecto</h2>${slider("ig",L)}<p id="ie"></p><ul class="dt" id="idt"></ul></div>`;
+  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ig",L)}</div><p id="ie"></p><ul class="dt" id="idt"></ul></div></div>`;
   const draw=g=>{$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";$("#idt").innerHTML=detObj(o)};
   hook("ig",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
