@@ -186,13 +186,14 @@ async function buildIndex(){
   await Promise.all(Object.entries(KINDS).map(async([k,[ic,lb,file]])=>{
     try{let t=await kget(file);if(!t){const r=await fetch(CSV+file+".csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput(file,t)}const m=new Map();
       for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
+        if(k==="habilidad"&&+id>=10000)continue;
         const e=m.get(id)||{k,id:+id};e[lang==="7"?"es":"en"]=name;m.set(id,e)}
       if(!m.size)throw new Error("CSV vacío");
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
     }catch(e){
       // Plan B por categoría: si falla este CSV, usa nombres en inglés desde la API
       try{const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
-        const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url),n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
+        const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url);if(k==="habilidad"&&id>=10000)continue;const n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
       }catch(_){/* sin red */}
     }}));
 }
@@ -454,7 +455,79 @@ function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.e
     else if(/(1\.5|50%).{0,40}(power|damage)|(power|damage).{0,40}(1\.5|50%)/i.test(tx)&&!mt.drain)L.push(["Condición","Su potencia aumenta en ciertas condiciones"]);
     else if(/power.{0,30}(varies|depends|based)|(based|depends).{0,30}power/i.test(tx))L.push(["Condición","Su potencia depende de la situación"]);
     if(/held item|berry/i.test(tx)&&/remov|knock|steal|swap|trade|destroy|consum|burn/i.test(tx))L.push(["Objeto","Afecta al objeto que lleva el objetivo"])}
+  const used=new Set();[mt.drain,mt.healing,mt.ailment_chance,mt.flinch_chance,mt.stat_chance].forEach(v=>{if(v){used.add(String(Math.abs(v)))}});
+  L.push(...detNum(tx,used));
   return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
+
+// Extrae porcentajes, multiplicadores y fracciones exactas del texto de PokéAPI (objetos, habilidades, movimientos)
+const FRAC={"1/2":50,"1/3":33.3,"1/4":25,"1/6":16.7,"1/8":12.5,"1/10":10,"1/16":6.25};
+const STAT_ES=[[/special attack/i,"el At. Esp."],[/special defense/i,"la Def. Esp."],[/\battack\b/i,"el Ataque"],[/\bdefense\b/i,"la Defensa"],[/\bspeed\b/i,"la Velocidad"],[/accuracy/i,"la Precisión"],[/evasion/i,"la Evasión"],[/critical/i,"la prob. de crítico"]];
+const fmtPct=n=>String(n).replace(".",",")+" %";
+function detNum(tx,used=new Set()){
+  const out=[],seen=new Set(used);
+  const sents=batalla(tx).split(/(?<=[.!?])\s+/).filter(Boolean);
+  for(const s of sents){
+    const low=s.toLowerCase();
+    const stat=(STAT_ES.find(([r])=>r.test(s))||[])[1]||"";
+    const isHeal=/restor|heal|recover|regain/.test(low);
+    const isCost=/\b(cost|lose|loses|lost|take|takes|recoil|drain|damage equal to)\b/.test(low)&&/\bhp\b/.test(low);
+    const isRed=/reduc|less damage|halv|quarter|weaken|resist|decreas/.test(low);
+    const isDmg=/damage|power|stronger|boost/.test(low);
+    const isMaxHp=/max(imum)?\s+hp/.test(low);
+    const labelFor=(val,raw)=>{
+      if(isHeal)return ["+"+fmtPct(val),`Recupera ${fmtPct(val)}${raw?" ("+raw+")":""}${isMaxHp?" de los PS máx.":" de PS"}`];
+      if(isCost)return ["−"+fmtPct(val),`Resta ${fmtPct(val)}${raw?" ("+raw+")":""}${isMaxHp?" de los PS máx.":" de PS"}`];
+      if(isRed)return ["−"+fmtPct(val),stat?`Reduce ${stat} un ${fmtPct(val)}${raw?" ("+raw+")":""}`:`Reduce el daño en un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
+      if(stat)return [(isRed?"−":"+")+fmtPct(val),`Aumenta ${stat} un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
+      if(isDmg)return ["+"+fmtPct(val),`Aumenta el daño/potencia un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
+      return [fmtPct(val),raw?`Efecto del ${fmtPct(val)} (${raw})`:`Efecto del ${fmtPct(val)}`];
+    };
+    // 1. Porcentajes explícitos (ej. 30%, 10%, 12.5%)
+    for(const m of s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)){
+      const v=m[1];
+      if(/chance/i.test(s.slice(Math.max(0,m.index-10),m.index+m[0].length+12)))continue;
+      if(seen.has(v))continue;seen.add(v);
+      out.push(labelFor(v,null));
+    }
+    // 2. Fracciones (ej. 1/16, 1/10, 1/8, 1/4, 1/3, 1/2)
+    for(const m of s.matchAll(/\b(1\/(?:2|3|4|6|8|10|16))\b/g)){
+      const raw=m[1],v=String(FRAC[raw]);
+      if(seen.has(raw)||seen.has(v))continue;seen.add(raw);seen.add(v);
+      out.push(labelFor(v,raw));
+    }
+    // 3. Multiplicadores (ej. 1.3×, 1.5x, 2×)
+    for(const m of s.matchAll(/\b(1\.\d+|[23])\s*[×x]\b/gi)){
+      const mult=+m[1],pct=String(Math.round((mult-1)*100));
+      if(seen.has(m[1]+"x")||seen.has(pct))continue;seen.add(m[1]+"x");seen.add(pct);
+      const disp=String(mult).replace(".",",");
+      out.push(["×"+disp,stat?`Multiplica ${stat} ×${disp} (+${pct} %)`:isDmg?`Multiplica el daño/potencia ×${disp} (+${pct} %)`:`Multiplicador ×${disp}`]);
+    }
+    // 4. Palabras clave: doubles / halves
+    if(/\bdoubles?\b/i.test(low)&&!seen.has("x2")&&(isDmg||stat)){seen.add("x2");out.push(["×2",stat?`Duplica ${stat}`:"Duplica el daño/potencia"])}
+    if(/\bhalves?\b/i.test(low)&&!seen.has("/2")&&(isDmg||stat)){seen.add("/2");out.push(["−50 %",stat?`Reduce ${stat} a la mitad`:"Reduce el daño a la mitad"])}
+  }
+  return out;
+}
+const OBJ_DET={
+  "life-orb":[["+30 %","Aumenta el daño de los ataques del portador"],["−10 %","El portador pierde el 10 % de sus PS máx. al atacar"]],
+  "choice-band":[["+50 %","Aumenta el Ataque (solo permite usar un movimiento)"]],
+  "choice-specs":[["+50 %","Aumenta el At. Esp. (solo permite usar un movimiento)"]],
+  "choice-scarf":[["+50 %","Aumenta la Velocidad (solo permite usar un movimiento)"]],
+  "assault-vest":[["+50 %","Aumenta la Def. Esp. (impide usar mov. de estado)"]],
+  "eviolite":[["+50 %","Aumenta Defensa y Def. Esp. (si puede evolucionar)"]],
+  "leftovers":[["+6,25 %","Recupera 1/16 de los PS máx. al final de cada turno"]],
+  "black-sludge":[["+6,25 %","Recupera 1/16 de los PS máx. si es tipo Veneno"],["−12,5 %","Pierde 1/8 de los PS máx. si no es tipo Veneno"]],
+  "rocky-helmet":[["−16,7 %","Quita 1/6 de los PS máx. al atacante que hace contacto"]],
+  "sitrus-berry":[["+25 %","Recupera 1/4 de los PS máx. al bajar del 50 % de PS"]],
+  "expert-belt":[["+20 %","Aumenta el daño de los ataques supereficaces"]],
+  "muscle-band":[["+10 %","Aumenta la potencia de los ataques físicos"]],
+  "wise-glasses":[["+10 %","Aumenta la potencia de los ataques especiales"]],
+  "shell-bell":[["+12,5 %","Recupera 1/8 del daño causado"]],
+  "big-root":[["+30 %","Aumenta los PS recuperados por drenaje"]],
+  "flame-orb":[["−6,25 %","Quema al portador (1/16 de PS máx. por turno)"]]
+};
+const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"");
+  return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")};
 
 // Se quedan solo las frases que hablan de combate (fuera: efectos en el mapa, encuentros, crianza…)
 const batalla=t=>(t||"").split(/(?<=[.!?])\s+/).filter(x=>!/overworld|wild pok|encounter|outside (of )?battle|out of battle|lead pok|first in (the|your) party|while walking|each step|breeding|egg/i.test(x)).join(" ");
@@ -477,10 +550,11 @@ function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
   while((m=R1.exec(tx)))add(m[0],m[2],/^(lower|reduc|drop)/i.test(m[1]),m[3]);
   const R2=new RegExp("\\b"+S+"\\b[^.]{0,60}?\\b(lowered|reduced|raised|increased|boosted)\\b[^.]{0,40}?\\b"+N,"gi");
   while((m=R2.exec(tx)))add(m[0],m[1],/^(lowered|reduced)/i.test(m[2]),m[3]);
-  const pc=/(\d+)% chance/i.exec(tx);
-  if(pc){const V={paralyz:"paralizar",burn:"quemar",poison:"envenenar",sleep:"dormir",infatuat:"enamorar",confus:"confundir",flinch:"amedrentar",freez:"congelar"};
+  const pc=/(\d+)% chance/i.exec(tx),used=new Set();
+  if(pc){used.add(pc[1]);const V={paralyz:"paralizar",burn:"quemar",poison:"envenenar",sleep:"dormir",infatuat:"enamorar",confus:"confundir",flinch:"amedrentar",freez:"congelar"};
     const k=Object.keys(V).find(x=>tx.toLowerCase().includes(x));L.push([pc[1]+" %",k?`Puede ${V[k]}${/contact/i.test(tx)?" al atacante si hace contacto":""}`:"Probabilidad de que ocurra el efecto"])}
   {const d=turnos(tx)||(slug?durAb(slug,g):null);if(d)L.push(["Turnos",d])}
+  L.push(...detNum(tx,used));
   return L.map(([a,b])=>`<li><span class="pc">${a}</span><span>${b}</span></li>`).join("")}
 
 // ===== Ficha de movimiento =====
@@ -527,8 +601,8 @@ async function objeto(id,my=navTok){
   const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
   V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
-  <div class="card"><h2>Efecto</h2>${slider("ig",L)}<p id="ie"></p></div>`;
-  const draw=g=>$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";
+  <div class="card"><h2>Efecto</h2>${slider("ig",L)}<p id="ie"></p><ul class="dt" id="idt"></ul></div>`;
+  const draw=g=>{$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";$("#idt").innerHTML=detObj(o)};
   hook("ig",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 </script>
