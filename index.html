@@ -664,14 +664,94 @@ const pbind=ps=>{const pm=$("#pm"),pq=$("#pq");
 
 const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","special-attack":"el "};
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
-const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
+const COND={
+  "knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",
+  venoshock:"Potencia ×2 si el objetivo está envenenado",
+  hex:"Potencia ×2 si el objetivo tiene un estado alterado",
+  acrobatics:"Potencia ×2 si el usuario no lleva objeto",
+  facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",
+  brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos",
+  "smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)",
+  "wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",
+  assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",
+  payback:"Potencia ×2 si el usuario se mueve después del objetivo",
+  revenge:"Potencia ×2 si el usuario recibió daño en el turno",
+  avalanche:"Potencia ×2 si el usuario recibió daño en el turno",
+  "bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo",
+  "fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo",
+  "weather-ball":"Cambia de tipo y duplica su potencia bajo clima (salvo despejado)",
+  "terrain-pulse":"Cambia de tipo y duplica su potencia en un campo",
+  "expanding-force":"Potencia ×1,5 y golpea a todos los rivales en Campo Psíquico",
+  "rising-voltage":"Potencia ×2 si el objetivo toca el suelo en Campo Eléctrico",
+  "lash-out":"Potencia ×2 si el usuario sufrió bajada de estadísticas en el turno",
+  "poltergeist":"Falla si el objetivo no lleva objeto; potencia según el objeto",
+  "gyro-ball":"Mayor potencia cuanto menor sea la Velocidad del usuario frente al rival",
+  "electro-ball":"Mayor potencia cuanto mayor sea la Velocidad del usuario frente al rival",
+  "heavy-slam":"Mayor potencia cuanto más pese el usuario que el objetivo",
+  "heat-crash":"Mayor potencia cuanto más pese el usuario que el objetivo",
+  "stored-power":"Gana +20 de potencia por cada mejora de estadística del usuario",
+  "power-trip":"Gana +20 de potencia por cada mejora de estadística del usuario",
+  "eruption":"Menor potencia cuantos menos PS le queden al usuario",
+  "water-spout":"Menor potencia cuantos menos PS le queden al usuario",
+  "flail":"Mayor potencia cuantos menos PS le queden al usuario",
+  "reversal":"Mayor potencia cuantos menos PS le queden al usuario"
+};
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
 
 const FXC=[[/^Quema/,"#ff8a4c"],[/^Paraliza/,"#f2d14b"],[/^Congela/,"#7fd6f0"],[/^Envenena/,"#c27ee0"],[/^Duerme|^Provoca pesadillas/,"#9aa8d8"],[/^Confunde/,"#f08cc0"],[/^Enamora/,"#ff8fb1"],[/^Amedrenta/,"#c9b6ff"],[/^Baja/,"#ff8a7e"],[/^(Sube|Recupera)/,"#8be28b"]];
 const fxCol=(a,b)=>{const t=String(b).replace(/<[^>]*>/g,""),x=FXC.find(([r])=>r.test(t));if(x)return x[1];if(/^[+]/.test(a)||["Cura","Absorbe"].includes(a))return "#8be28b";if(/^[−-]/.test(a)||["Retroceso","Coste"].includes(a))return "#ff8a7e";return ""};
 const fxLi=([a,b])=>{const c=fxCol(a,b);return `<li${c?` style="--c:${c}"`:""}><span class="pc">${a}</span><span>${b}</span></li>`};
 const OHKO=new Set(["guillotine","horn-drill","fissure","sheer-cold"]);
-function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c,cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
+const FIELD_DET={
+  "sunny-day":g=>[
+    ["+50 %","Potencia de movimientos de tipo Fuego"],
+    ["−50 %","Potencia de movimientos de tipo Agua"],
+    ["Efecto","Impide la congelación; Rayo Solar no requiere turno de carga"]
+  ],
+  "rain-dance":g=>[
+    ["+50 %","Potencia de movimientos de tipo Agua"],
+    ["−50 %","Potencia de movimientos de tipo Fuego"],
+    ["Efecto","Trueno y Vendaval no fallan; Rayo Solar reduce su potencia a la mitad"]
+  ],
+  "sandstorm":g=>[
+    ["−6,25 %","Daña 1/16 de PS máx. por turno (salvo Roca, Tierra y Acero)"],
+    ["+50 %","Aumenta la Def. Esp. de los Pokémon de tipo Roca"]
+  ],
+  "snowscape":g=>[
+    ["+50 %","Aumenta la Defensa de los Pokémon de tipo Hielo"],
+    ["Efecto","Ventisca no falla"]
+  ],
+  "hail":g=>[
+    ["−6,25 %","Daña 1/16 de PS máx. por turno (salvo tipo Hielo)"],
+    ["Efecto","Ventisca no falla"]
+  ],
+  "electric-terrain":g=>[
+    [g>=8?"+30 %":"+50 %","Potencia de tipo Eléctrico (Pokémon en el suelo)"],
+    ["Efecto","Evita que los Pokémon en el suelo se duerman"]
+  ],
+  "grassy-terrain":g=>[
+    [g>=8?"+30 %":"+50 %","Potencia de tipo Planta (Pokémon en el suelo)"],
+    ["+6,25 %","Recupera 1/16 de PS máx. por turno (en el suelo)"],
+    ["−50 %","Reduce el daño de Terremoto, Magnitud y Terratemblor"]
+  ],
+  "psychic-terrain":g=>[
+    [g>=8?"+30 %":"+50 %","Potencia de tipo Psíquico (Pokémon en el suelo)"],
+    ["Efecto","Bloquea movimientos con prioridad contra Pokémon en el suelo"]
+  ],
+  "misty-terrain":g=>[
+    ["−50 %","Reduce el daño de tipo Dragón (Pokémon en el suelo)"],
+    ["Efecto","Evita cambios de estado en Pokémon en el suelo"]
+  ],
+  "tailwind":()=>[["×2","Duplica la Velocidad de los aliados"]],
+  "reflect":()=>[["−50 %","Reduce el daño de ataques físicos (en dobles: −33 %)"]],
+  "light-screen":()=>[["−50 %","Reduce el daño de ataques especiales (en dobles: −33 %)"]],
+  "aurora-veil":()=>[["−50 %","Reduce el daño físico y especial (en dobles: −33 %)"]]
+};
+function detalles(m,g=9){
+  const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c;
+  const cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
+  const isStatus=m.damage_class?.name==="status";
+
   if(cat==="ohko"||OHKO.has(m.name)){
     L.push(["KO directo","Debilita al objetivo de un solo golpe si acierta"]);
     L.push(["Nivel","Falla siempre si el objetivo tiene más nivel que el usuario"]);
@@ -680,40 +760,65 @@ function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.e
       L.push(["Inmune","No afecta a Pokémon de tipo Hielo"]);
     }else L.push(["Precisión",'<b>30 %</b>, <b style="color:#8be28b">+1 %</b> por cada nivel de ventaja sobre el rival']);
     L.push(["Ignora","Los cambios de Precisión y Evasión"]);
-    return L.map(fxLi).join("")}
-  if(mt.ailment&&AIL[mt.ailment.name]){const ch=fx(mt.ailment_chance)||100;L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`])}
-  if(mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
-  for(const c of m.stat_changes||[]){const n=c.change,a=Math.abs(n),who=cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
-    L.push([mt.stat_chance?fx(mt.stat_chance)+" %":"Siempre",`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`])}
-  if(mt.crit_rate>0)L.push(["Crítico","Alta probabilidad de golpe crítico"]);
-  if(mt.drain>0)L.push(["Absorbe",`Recupera el ${mt.drain} % del daño causado`]);if(mt.drain<0)L.push(["Retroceso",`El usuario pierde el ${-mt.drain} % del daño causado`]);
-  if(mt.healing>0)L.push(["Cura",`Recupera el ${mt.healing} % de los PS máximos`]);if(mt.healing<0)L.push(["Coste",`El usuario pierde el ${-mt.healing} % de sus PS máximos`]);
+    return L.map(fxLi).join("");
+  }
+
+  if(mt.ailment&&AIL[mt.ailment.name]){
+    const ch=fx(mt.ailment_chance)||100;
+    L.push([ch===100?"Siempre":ch+" %",`${AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`]);
+  }
+  if(!isStatus&&mt.flinch_chance>0)L.push([fx(mt.flinch_chance)+" %","Amedrenta al objetivo"]);
+
+  for(const c of m.stat_changes||[]){
+    const n=c.change,a=Math.abs(n);
+    const who=cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
+    L.push([mt.stat_chance?fx(mt.stat_chance)+" %":"Siempre",`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`]);
+  }
+
+  if(!isStatus&&mt.crit_rate>0)L.push(["Crítico","Alta probabilidad de golpe crítico"]);
+  if(!isStatus&&mt.drain>0)L.push(["Absorbe",`Recupera el ${mt.drain} % del daño causado`]);
+  if(!isStatus&&mt.drain<0)L.push(["Retroceso",`El usuario pierde el ${-mt.drain} % del daño causado`]);
+  if(mt.healing>0)L.push(["Cura",`Recupera el ${mt.healing} % de los PS máximos`]);
+  if(mt.healing<0)L.push(["Coste",`El usuario pierde el ${-mt.healing} % de sus PS máximos`]);
   if(mt.min_hits)L.push(["Golpes",mt.min_hits===mt.max_hits?`Golpea ${mt.min_hits} veces`:`Golpea de ${mt.min_hits} a ${mt.max_hits} veces`]);
   if(mt.min_turns)L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${mt.min_turns} turnos`:`Dura de ${mt.min_turns} a ${mt.max_turns} turnos`]);
-  const tx=batalla(en(m.effect_entries)||"");const tm=turnos(tx);if(!mt.min_turns&&tm)L.push(["Turnos",tm]);
-  if(COND[m.name])L.push(["Condición",COND[m.name]]);
-  else{if(/doubl/i.test(tx)&&/power|damage/i.test(tx))L.push(["Condición","Su potencia se duplica en ciertas condiciones"]);
-    else if(/(1\.5|50%).{0,40}(power|damage)|(power|damage).{0,40}(1\.5|50%)/i.test(tx)&&!mt.drain)L.push(["Condición","Su potencia aumenta en ciertas condiciones"]);
-    else if(/power.{0,30}(varies|depends|based)|(based|depends).{0,30}power/i.test(tx))L.push(["Condición","Su potencia depende de la situación"]);
-    if(/held item|berry/i.test(tx)&&/remov|knock|steal|swap|trade|destroy|consum|burn/i.test(tx))L.push(["Objeto","Afecta al objeto que lleva el objetivo"])}
-  const used=new Set();[mt.drain,mt.healing,mt.ailment_chance,mt.flinch_chance,mt.stat_chance].forEach(v=>{if(v){used.add(String(Math.abs(v)))}});
-  L.push(...detNum(tx,used));
-  return L.map(fxLi).join("")}
+
+  const tx=batalla(en(m.effect_entries)||"");
+  const tm=turnos(tx);
+  if(!mt.min_turns&&tm)L.push(["Turnos",tm]);
+  if(FIELD_DET[m.name])L.push(...FIELD_DET[m.name](g));
+
+  if(!isStatus){
+    if(COND[m.name])L.push(["Condición",COND[m.name]]);
+    else if(/power.{0,30}(varies|depends|based)|(based|depends).{0,30}power/i.test(tx)){
+      L.push(["Condición","Su potencia depende de la situación"]);
+    }
+    if(/held item|berry/i.test(tx)&&/remov|knock|steal|swap|trade|destroy|consum|burn/i.test(tx)){
+      L.push(["Objeto","Afecta al objeto que lleva el objetivo"]);
+    }
+    const used=new Set();
+    [mt.drain,mt.healing,mt.ailment_chance,mt.flinch_chance,mt.stat_chance].forEach(v=>{if(v)used.add(String(Math.abs(v)))});
+    L.push(...detNum(tx,used,{allowPower:true}));
+  }
+  return L.map(fxLi).join("");
+}
 
 
 const FRAC={"1/2":50,"1/3":33.3,"1/4":25,"1/6":16.7,"1/8":12.5,"1/10":10,"1/16":6.25};
 const STAT_ES=[[/special attack/i,"el At. Esp."],[/special defense/i,"la Def. Esp."],[/\battack\b/i,"el Ataque"],[/\bdefense\b/i,"la Defensa"],[/\bspeed\b/i,"la Velocidad"],[/accuracy/i,"la Precisión"],[/evasion/i,"la Evasión"],[/critical/i,"la prob. de crítico"]];
 const fmtPct=n=>String(n).replace(".",",")+" %";
-function detNum(tx,used=new Set()){
+function detNum(tx,used=new Set(),opts={}){
+  const {allowPower=false,allowAbPower=false}=opts;
   const out=[],seen=new Set(used);
   const sents=batalla(tx).split(/(?<=[.!?])\s+/).filter(Boolean);
   for(const s of sents){
     const low=s.toLowerCase();
+    if(/\b(castform|forecast|solar ?beam|weather ball|berry|berries)\b/.test(low)&&!opts.isItem)continue;
     const stat=(STAT_ES.find(([r])=>r.test(s))||[])[1]||"";
     const isHeal=/restor|heal|recover|regain/.test(low);
     const isCost=/\b(cost|lose|loses|lost|take|takes|recoil|drain|damage equal to)\b/.test(low)&&/\bhp\b/.test(low);
     const isRed=/reduc|less damage|halv|quarter|weaken|resist|decreas/.test(low);
-    const isDmg=/damage|power|stronger|boost/.test(low);
+    const isDmg=(allowPower||allowAbPower)&&/\b(base power|attack power|inflicts? .*damage|deals? .*damage)\b/.test(low)&&!/weather|sunlight|rain|sandstorm|hail|snow/.test(low);
     const isMaxHp=/max(imum)?\s+hp/.test(low);
     const labelFor=(val,raw)=>{
       if(isHeal)return ["+"+fmtPct(val),`Recupera ${fmtPct(val)}${raw?" ("+raw+")":""}${isMaxHp?" de los PS máx.":" de PS"}`];
@@ -721,31 +826,28 @@ function detNum(tx,used=new Set()){
       if(isRed)return ["−"+fmtPct(val),stat?`Reduce ${stat} un ${fmtPct(val)}${raw?" ("+raw+")":""}`:`Reduce el daño en un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
       if(stat)return [(isRed?"−":"+")+fmtPct(val),`Aumenta ${stat} un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
       if(isDmg)return ["+"+fmtPct(val),`Aumenta el daño/potencia un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
-      return [fmtPct(val),raw?`Efecto del ${fmtPct(val)} (${raw})`:`Efecto del ${fmtPct(val)}`];
+      return null;
     };
-    
     for(const m of s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)){
       const v=m[1];
       if(/chance/i.test(s.slice(Math.max(0,m.index-10),m.index+m[0].length+12)))continue;
-      if(seen.has(v))continue;seen.add(v);
-      out.push(labelFor(v,null));
+      if(seen.has(v))continue;
+      const lbl=labelFor(v,null);if(!lbl)continue;
+      seen.add(v);out.push(lbl);
     }
-    
     for(const m of s.matchAll(/\b(1\/(?:2|3|4|6|8|10|16))\b/g)){
       const raw=m[1],v=String(FRAC[raw]);
-      if(seen.has(raw)||seen.has(v))continue;seen.add(raw);seen.add(v);
-      out.push(labelFor(v,raw));
+      if(seen.has(raw)||seen.has(v))continue;
+      const lbl=labelFor(v,raw);if(!lbl)continue;
+      seen.add(raw);seen.add(v);out.push(lbl);
     }
-    
     for(const m of s.matchAll(/\b(1\.\d+|[23])\s*[×x]\b/gi)){
       const mult=+m[1],pct=String(Math.round((mult-1)*100));
-      if(seen.has(m[1]+"x")||seen.has(pct))continue;seen.add(m[1]+"x");seen.add(pct);
+      if(seen.has(m[1]+"x")||seen.has(pct))continue;
       const disp=String(mult).replace(".",",");
-      out.push(["×"+disp,stat?`Multiplica ${stat} ×${disp} (+${pct} %)`:isDmg?`Multiplica el daño/potencia ×${disp} (+${pct} %)`:`Multiplicador ×${disp}`]);
+      if(stat){seen.add(m[1]+"x");out.push(["×"+disp,`Multiplica ${stat} ×${disp} (+${pct} %)`])}
+      else if(isDmg){seen.add(m[1]+"x");out.push(["×"+disp,`Multiplica el daño/potencia ×${disp} (+${pct} %)`])}
     }
-    
-    if(/\bdoubles?\b/i.test(low)&&!seen.has("x2")&&(isDmg||stat)){seen.add("x2");out.push(["×2",stat?`Duplica ${stat}`:"Duplica el daño/potencia"])}
-    if(/\bhalves?\b/i.test(low)&&!seen.has("/2")&&(isDmg||stat)){seen.add("/2");out.push(["−50 %",stat?`Reduce ${stat} a la mitad`:"Reduce el daño a la mitad"])}
   }
   return out;
 }
@@ -780,7 +882,7 @@ const OBJ_DET={
   "big-root":[["+30 %","Aumenta los PS recuperados por drenaje"]],
   "flame-orb":[["−6,25 %","Quema al portador (1/16 de PS máx. por turno)"]]
 };
-const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"");
+const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"",new Set(),{allowPower:true,isItem:true});
   return L.map(fxLi).join("")};
 
 
@@ -816,7 +918,18 @@ function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
   if(pc){used.add(pc[1]);const V={paralyz:"paralizar",burn:"quemar",poison:"envenenar",sleep:"dormir",infatuat:"enamorar",confus:"confundir",flinch:"amedrentar",freez:"congelar"};
     const k=Object.keys(V).find(x=>tx.toLowerCase().includes(x));L.push([pc[1]+" %",k?`Puede ${V[k]}${/contact/i.test(tx)?" al atacante si hace contacto":""}`:"Probabilidad de que ocurra el efecto"])}
   {const d=turnos(tx)||(slug?durAb(slug,g):null);if(d)L.push(["Turnos",d])}
-  L.push(...detNum(tx,used));
+  const AB_FIELD={
+    drought:"sunny-day","orichalcum-pulse":"sunny-day","desolate-land":"sunny-day",
+    drizzle:"rain-dance","primordial-sea":"rain-dance",
+    "sand-stream":"sandstorm","sand-spit":"sandstorm",
+    "snow-warning":"snowscape",
+    "electric-surge":"electric-terrain","hadron-engine":"electric-terrain",
+    "grassy-surge":"grassy-terrain","seed-sower":"grassy-terrain",
+    "psychic-surge":"psychic-terrain",
+    "misty-surge":"misty-terrain"
+  };
+  if(slug&&AB_FIELD[slug]&&FIELD_DET[AB_FIELD[slug]])L.push(...FIELD_DET[AB_FIELD[slug]](g));
+  L.push(...detNum(tx,used,{allowAbPower:false}));
   return L.map(fxLi).join("")}
 
 
