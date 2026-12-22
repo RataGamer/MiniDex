@@ -718,6 +718,19 @@ function detNum(tx,used=new Set()){
   return out;
 }
 const OBJ_DET={
+  "quick-claw":[["20 %","El portador puede atacar el primero dentro de su nivel de prioridad"]],
+  "focus-band":[["10 %","El portador aguanta con 1 PS un golpe que lo debilitaría"]],
+  "kings-rock":[["10 %","Los ataques que hacen daño pueden amedrentar al objetivo"]],
+  "razor-fang":[["10 %","Los ataques que hacen daño pueden amedrentar al objetivo"]],
+  "bright-powder":[["−10 %","Reduce la precisión de los movimientos rivales contra el portador"]],
+  "lax-incense":[["−10 %","Reduce la precisión de los movimientos rivales contra el portador"]],
+  "wide-lens":[["+10 %","Aumenta la precisión de los movimientos del portador"]],
+  "zoom-lens":[["+20 %","Aumenta la precisión si el portador ataca después que el objetivo"]],
+  "scope-lens":[["12,5 %","Probabilidad de golpe crítico (sube un nivel)"]],
+  "razor-claw":[["12,5 %","Probabilidad de golpe crítico (sube un nivel)"]],
+  "lucky-punch":[["50 %","Probabilidad de golpe crítico, solo si lo lleva Chansey"]],
+  "stick":[["50 %","Probabilidad de golpe crítico, solo si lo lleva Farfetch’d o Sirfetch’d"]],
+  "leek":[["50 %","Probabilidad de golpe crítico, solo si lo lleva Farfetch’d o Sirfetch’d"]],
   "life-orb":[["+30 %","Aumenta el daño de los ataques del portador"],["−10 %","El portador pierde el 10 % de sus PS máx. al atacar"]],
   "choice-band":[["+50 %","Aumenta el Ataque (solo permite usar un movimiento)"]],
   "choice-specs":[["+50 %","Aumenta el At. Esp. (solo permite usar un movimiento)"]],
@@ -751,6 +764,7 @@ const durAb=(sl,g)=>TER.has(sl)?`Dura 5 turnos (8 con ${itn("Terrain Extender")}
 const SA={attack:["el ","Ataque"],defense:["la ","Defensa"],"special attack":["el ","At. Esp."],"special defense":["la ","Def. Esp."],speed:["la ","Velocidad"],accuracy:["la ","Precisión"],evasion:["la ","Evasión"]};
 const NW={one:1,two:2,three:3};
 const AB_DET={
+  moody:[['<b style="color:#8be28b">+2</b>',"Sube mucho una característica al azar del usuario (al final de cada turno)"],['<b style="color:#ff8a7e">−1</b>',"Baja otra característica al azar del usuario (al final de cada turno)"]],
   defiant:[['<b style="color:#8be28b">+2</b>',"Sube mucho el Ataque del usuario (por cada característica que baje el rival)"]],
   competitive:[['<b style="color:#8be28b">+2</b>',"Sube mucho el At. Esp. del usuario (por cada característica que baje el rival)"]]
 };
