@@ -769,6 +769,13 @@ const FIELD_DET={
   "light-screen":()=>[["−50 %","Reduce el daño de ataques especiales (en dobles: −33 %)"]],
   "aurora-veil":()=>[["−50 %","Reduce el daño físico y especial (en dobles: −33 %)"]]
 };
+const LLUVIA=[["Lluvia","Nunca falla"],["50 %","Precisión con sol"]];
+const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o granizo nunca falla"]],
+  psywave:[["Daño","Entre el 50 % y el 150 % del nivel del usuario"]],
+  struggle:[],"freezing-glare":[],
+  present:[["40 %","Potencia 40"],["30 %","Potencia 80"],["10 %","Potencia 120"],["20 %","Cura 1/4 de los PS máx. al objetivo"]],
+  "pollen-puff":[["+50 %","Si apunta a un aliado, le recupera la mitad de sus PS máx."]],
+  "grass-pledge":[["Combo","Combinado con otro Voto activa un efecto especial"]]};
 function detalles(m,g=9){
   const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c;
   const cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
@@ -820,7 +827,7 @@ function detalles(m,g=9){
     }
     const used=new Set();
     [mt.drain,mt.healing,mt.ailment_chance,mt.flinch_chance,mt.stat_chance].forEach(v=>{if(v)used.add(String(Math.abs(v)))});
-    L.push(...detNum(tx,used,{allowPower:true}));
+    L.push(...(MV_NUM[m.name]||(m.name.startsWith("max-")?[]:detNum(tx,used,{allowPower:true}))));
   }
   return L.map(fxLi).join("");
 }
@@ -946,8 +953,114 @@ const AB_FULL={
   filter:filtro,"solid-rock":filtro,"prism-armor":filtro,
   "rain-dish":()=>[[UP("+6,25 %"),"Con lluvia recupera 1/16 de los PS máx. al final de cada turno"]],
   "ice-body":g=>[[UP("+6,25 %"),`Con ${g>=9?"nieve":"granizo"} recupera 1/16 de los PS máx. al final de cada turno`]],
+  "wonder-skin":()=>[["50 %","Los movimientos de estado que le apunten se quedan con un 50 % de precisión (si tenían más)"]],
+  "rough-skin":g=>[[DN(g<=3?"−6,25 %":"−12,5 %"),`El atacante que hace contacto pierde ${g<=3?"1/16":"1/8"} de sus PS máx.`]],
+  "iron-barbs":()=>[[DN("−12,5 %"),"El atacante que hace contacto pierde 1/8 de sus PS máx."]],
+  aftermath:()=>[[DN("−25 %"),"Si lo debilitan con un ataque de contacto, el atacante pierde 1/4 de sus PS máx."]],
+  "bad-dreams":()=>[[DN("−12,5 %"),"Los rivales dormidos pierden 1/8 de sus PS máx. al final de cada turno"]],
+  "weak-armor":g=>[[DN("−1"),"Al recibir un ataque físico baja su Defensa"],[UP(g>=7?"+2":"+1"),`Al recibir un ataque físico sube ${g>=7?"mucho ":""}su Velocidad`]],
+  berserk:()=>[[UP("+1"),"Sube su At. Esp. cuando un ataque le deja con la mitad de PS o menos"]],
+  "effect-spore":()=>[["30 %","Al recibir contacto puede envenenar, paralizar o dormir al atacante"]],
+  "cursed-body":()=>[["30 %","Al recibir un ataque puede anular ese movimiento del rival"]],
+  healer:()=>[["30 %","Puede curar el problema de estado de un aliado al final de cada turno"]],
+  harvest:()=>[["50 %","Puede recuperar la baya consumida al final del turno"],["100 %","Con sol la recupera siempre"]],
+  pickup:()=>[["Recoge","Al final del turno puede recoger un objeto que otro haya gastado"]],
+  "quick-draw":()=>[["30 %","Puede atacar el primero dentro de su nivel de prioridad"]],
+  regenerator:()=>[[UP("+33,3 %"),"Al retirarse del combate recupera 1/3 de los PS máx."]],
+  "poison-heal":()=>[[UP("+12,5 %"),"Si está envenenado recupera 1/8 de los PS máx. por turno en vez de perderlos"]],
+  "speed-boost":()=>[[UP("+1"),"Sube su Velocidad al final de cada turno"]],
+  moxie:()=>[[UP("+1"),"Sube su Ataque al debilitar a un Pokémon"]],
+  "soul-heart":()=>[[UP("+1"),"Sube su At. Esp. cuando se debilita cualquier Pokémon"]],
+  justified:()=>[[UP("+1"),"Sube su Ataque al recibir un ataque Siniestro"]],
+  rattled:()=>[[UP("+1"),"Sube su Velocidad al recibir un ataque Bicho, Fantasma o Siniestro"]],
+  steadfast:()=>[[UP("+1"),"Sube su Velocidad cada vez que se amedrenta"]],
+  "anger-point":()=>[[UP("Máx."),"Al recibir un golpe crítico sube su Ataque al máximo"]],
+  stamina:()=>[[UP("+1"),"Sube su Defensa al recibir un ataque"]],
+  "water-compaction":()=>[[UP("+2"),"Sube mucho su Defensa al recibir un ataque de Agua"]],
+  "steam-engine":()=>[[UP("+6"),"Sube su Velocidad al máximo al recibir un ataque de Fuego o Agua"]],
+  gooey:()=>[[DN("−1"),"Baja la Velocidad del atacante que hace contacto"]],
   "solar-power":()=>[[UP("+50 %"),"Con sol aumenta su At. Esp. un 50 %"],[DN("−12,5 %"),"Con sol pierde 1/8 de los PS máx. al final de cada turno"]]
 };
+const AB_POW={};
+`iron-fist|+20 %|Los puñetazos tienen un 20 % más de potencia
+reckless|+20 %|Los movimientos con retroceso tienen un 20 % más de potencia
+technician|+50 %|Los movimientos de potencia 60 o menos tienen un 50 % más
+sheer-force|+30 %|Más potencia en movimientos con efecto secundario, que se anula
+tough-claws|+30 %|Los movimientos de contacto tienen un 30 % más de potencia
+strong-jaw|+50 %|Los mordiscos tienen un 50 % más de potencia
+mega-launcher|+50 %|Los movimientos de aura y pulso tienen un 50 % más de potencia
+sharpness|+50 %|Los movimientos cortantes tienen un 50 % más de potencia
+sand-force|+30 %|En tormenta de arena, más potencia en Roca, Tierra y Acero
+analytic|+30 %|Más potencia si ataca después que el objetivo
+flare-boost|+50 %|Si está quemado, sus ataques especiales ganan potencia
+toxic-boost|+50 %|Si está envenenado, sus ataques físicos ganan potencia
+overgrow|+50 %|Ataques de Planta con 1/3 de PS o menos
+blaze|+50 %|Ataques de Fuego con 1/3 de PS o menos
+torrent|+50 %|Ataques de Agua con 1/3 de PS o menos
+swarm|+50 %|Ataques Bicho con 1/3 de PS o menos
+huge-power|×2|Duplica su Ataque
+pure-power|×2|Duplica su Ataque
+hustle|+50 %|Aumenta el Ataque
+hustle|−20 %|Baja la precisión de sus ataques físicos
+guts|+50 %|Aumenta el Ataque si tiene un problema de estado
+marvel-scale|+50 %|Aumenta la Defensa si tiene un problema de estado
+quick-feet|+50 %|Aumenta la Velocidad si tiene un problema de estado
+adaptability|×2|La bonificación por mismo tipo pasa de ×1,5 a ×2
+tinted-lens|×2|Sus ataques poco eficaces hacen el doble de daño
+neuroforce|+25 %|Sus ataques supereficaces hacen más daño
+steelworker|+50 %|Los ataques de Acero tienen más potencia
+steely-spirit|+50 %|Ataques de Acero propios y de aliados
+dragons-maw|+50 %|Los ataques Dragón tienen más potencia
+rocky-payload|+50 %|Los ataques de Roca tienen más potencia
+dark-aura|+33 %|Ataques Siniestros de todos los Pokémon en combate
+fairy-aura|+33 %|Ataques Hada de todos los Pokémon en combate
+gorilla-tactics|+50 %|Aumenta el Ataque, pero solo puede usar un movimiento
+supreme-overlord|+10 %|Más potencia por cada aliado debilitado (máximo +50 %)
+rivalry|±25 %|+25 % contra el mismo género y −25 % contra el opuesto
+stakeout|×2|Doble daño a un rival que acaba de entrar
+sniper|+50 %|Sus golpes críticos hacen más daño
+battery|+30 %|Ataques especiales de los aliados
+power-spot|+30 %|Potencia de los ataques de los aliados
+compound-eyes|+30 %|Aumenta la precisión
+victory-star|+10 %|Aumenta su precisión y la de sus aliados
+swift-swim|×2|Velocidad con lluvia
+chlorophyll|×2|Velocidad con sol
+sand-rush|×2|Velocidad en tormenta de arena
+slush-rush|×2|Velocidad con nieve o granizo
+surge-surfer|×2|Velocidad en campo eléctrico
+unburden|×2|Velocidad tras perder o gastar su objeto
+sand-veil|+20 %|Más evasión en tormenta de arena
+snow-cloak|+20 %|Más evasión con nieve o granizo
+multiscale|−50 %|Recibe la mitad de daño con los PS al máximo
+shadow-shield|−50 %|Recibe la mitad de daño con los PS al máximo
+ice-scales|−50 %|Recibe la mitad de daño de los ataques especiales
+fur-coat|×2|Duplica su Defensa frente a ataques físicos
+punk-rock|+30 %|Sus movimientos de sonido tienen más potencia
+punk-rock|−50 %|Recibe la mitad de daño de movimientos de sonido
+friend-guard|−25 %|Reduce el daño que reciben sus aliados
+grass-pelt|+50 %|Aumenta la Defensa en campo de hierba
+flower-gift|+50 %|Con sol, Ataque y Def. Esp. propios y de aliados
+serene-grace|×2|Duplica la probabilidad de los efectos secundarios
+plus|+50 %|At. Esp. si un aliado tiene Más o Menos
+minus|+50 %|At. Esp. si un aliado tiene Más o Menos
+fire-mane|+50 %|Los ataques de Fuego tienen más potencia
+defeatist|−50 %|Ataque y At. Esp. con la mitad de PS o menos
+sword-of-ruin|−25 %|Baja la Defensa de los demás Pokémon
+beads-of-ruin|−25 %|Baja la Def. Esp. de los demás Pokémon
+tablets-of-ruin|−25 %|Baja el Ataque de los demás Pokémon
+vessel-of-ruin|−25 %|Baja el At. Esp. de los demás Pokémon
+protosynthesis|+30 %|Con sol sube su mejor característica (+50 % si es la Velocidad)
+quark-drive|+30 %|En campo eléctrico sube su mejor característica (+50 % si es la Velocidad)
+orichalcum-pulse|+33 %|Aumenta su Ataque con sol
+hadron-engine|+33 %|Aumenta su At. Esp. en campo eléctrico
+slow-start|−50 %|Ataque y Velocidad reducidos a la mitad al entrar`.split("\n").forEach(r=>{const[k,v,t]=r.split("|");(AB_POW[k]=AB_POW[k]||[]).push([v,t])});
+const PIEL={refrigerate:"Hielo",pixilate:"Hada",aerilate:"Volador",galvanize:"Eléctrico",dragonize:"Dragón"};
+function potencia(slug,g){const pct=g<=6?30:20;
+  if(PIEL[slug])return [["+"+pct+" %",`Sus movimientos Normales pasan a ser de tipo ${PIEL[slug]} y ganan un ${pct} % de potencia`]];
+  if(slug==="normalize")return [["Normal","Todos sus movimientos pasan a ser de tipo Normal"],...(g>=7?[["+20 %","Esos movimientos ganan un 20 % de potencia"]]:[])];
+  if(slug==="transistor")return [[g>=9?"+30 %":"+50 %","Los ataques Eléctricos tienen más potencia"]];
+  if(slug==="parental-bond")return [["2 golpes",`El segundo golpe hace el ${g<=6?50:25} % del daño`]];
+  return AB_POW[slug]||[]}
 function detAb(tx,slug,g=9){if(AB_FULL[slug])return AB_FULL[slug](g).map(fxLi).join("");tx=batalla(tx);const L=[],seen=new Set();
   if(AB_DET[slug])L.push(...AB_DET[slug]);
   else{
@@ -975,7 +1088,8 @@ function detAb(tx,slug,g=9){if(AB_FULL[slug])return AB_FULL[slug](g).map(fxLi).j
     "misty-surge":"misty-terrain"
   };
   if(slug&&AB_FIELD[slug]&&FIELD_DET[AB_FIELD[slug]])L.push(...FIELD_DET[AB_FIELD[slug]](g));
-  L.push(...detNum(tx,used,{allowAbPower:false}));
+  const pw=potencia(slug,g);
+  L.push(...(pw.length?pw:detNum(tx,used,{allowAbPower:false})));
   return L.map(fxLi).join("")}
 
 
