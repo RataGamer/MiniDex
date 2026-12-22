@@ -11,23 +11,21 @@
 *{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--p2) #0a0a0a}
 body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;background-color:var(--g2);transition:background-color .9s}
-/* Aura del fondo: mismo tamaño que el degradado de antes. En el inicio va centrada en el buscador;
-   al abrir algo sube hasta arriba, se expande y cambia de color con el tema (--ag es un color animable) */
 @property --ag{syntax:'<color>';inherits:false;initial-value:#242424}
 #aura{--ar:calc(.65 * hypot(50vw,100vh));--ag:var(--g1);position:fixed;left:50%;top:var(--ay,0px);width:calc(2 * var(--ar));height:calc(2 * var(--ar));border-radius:50%;transform:translate(-50%,-50%) scale(.55);background:radial-gradient(ellipse at center,var(--ag) 0%,color-mix(in srgb,var(--ag) 92%,var(--g2)) 24%,color-mix(in srgb,var(--ag) 65%,var(--g2)) 48%,color-mix(in srgb,var(--ag) 30%,var(--g2)) 72%,var(--g2) 100%);filter:blur(34px);pointer-events:none;z-index:-1;transition:top 1s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.2,.8,.2,1),--ag 1s ease}
-/* Aura dibujada con WebGL: en cada fotograma se suma un ruido de ±1 tono por píxel, así el degradado
-   no forma anillos ni en reposo ni durante la animación. Si el navegador no tiene WebGL se usa #aura (CSS) */
 #auragl{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:none}
 html.gl #auragl{display:block}html.gl #aura{display:none}
-/* Fallback sin WebGL: reproduce el mismo radio y centro que el shader WebGL,
-   pero queda completamente estático. Solo cambia la interpolación de color. */
 html.no-gl body{background-color:var(--g2);background-image:radial-gradient(circle var(--fallback-r, 50vmax) at 50% var(--fallback-y, 0px),var(--g1) 0%,color-mix(in srgb,var(--g1) 89.6%,var(--g2)) 20%,color-mix(in srgb,var(--g1) 64.8%,var(--g2)) 40%,color-mix(in srgb,var(--g1) 35.2%,var(--g2)) 60%,color-mix(in srgb,var(--g1) 10.4%,var(--g2)) 80%,var(--g2) 100%);background-attachment:fixed;transition:none!important}
 html.no-gl #aura,html.no-gl #auragl{display:none!important}
+html.no-gl #top{transition:none!important}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
 a{color:inherit;text-decoration:none}
 #top{max-width:680px;margin:0 auto;padding:28px 16px 20px;display:flex;flex-direction:column;transition:padding .4s}
 #sb{position:relative}
-body:not(.has) #top{min-height:88vh;justify-content:center;padding-top:0}
+body:not(.has){min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+body:not(.has) #top{flex:1 1 auto;min-height:0;justify-content:center;padding-top:0;padding-bottom:20px}
+body:not(.has) #v:empty{display:none}
+body:not(.has) footer{flex:0 0 auto;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 body:not(.has) #logo{font-size:48px;margin-bottom:34px}
 #q{width:100%;padding:19px 30px;font-size:19px;color:var(--tx);background:rgba(255,255,255,.03);border:1px solid rgba(var(--a),.35);border-radius:99px;outline:0;transition:.3s}
 #q:focus{border-color:var(--p);background:rgba(var(--a),.05);box-shadow:0 0 34px rgba(var(--a),.14)}
@@ -64,13 +62,11 @@ tr.r:hover{background:rgba(var(--a),.12)}
 .arrow{font-size:12px;color:var(--mu);text-align:center}
 .eff{display:flex;flex-wrap:wrap;gap:8px}.eff span{padding:5px 10px;border-radius:8px;font-size:13px}
 input[type=range]{accent-color:var(--p);width:220px}
-/* Inter solo para el logo, con un nombre propio para no cambiar la fuente del resto de la página */
 @font-face{font-family:'Inter Logo';font-style:normal;font-weight:100 900;font-display:swap;src:url(https://fonts.gstatic.com/s/inter/v21/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuDyYAZ9hiA.woff2) format('woff2')}
 #logo{display:flex;justify-content:center;align-items:baseline;gap:0;margin-bottom:24px;font:800 40px/1 'Inter Logo',Inter,system-ui,sans-serif;letter-spacing:-.04em}
 #logo b{font-weight:inherit;color:var(--p);transition:color .4s}
 #logo i{font-style:normal;color:#f0f0f0}
 .tp{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:13px;transition:.2s}
-/* Al pasar el ratón, cada tipo se ilumina con su propio color (--tc); si no lo tiene, con el del tema */
 .tp:hover{transform:translateY(-2px);border-color:var(--tc,var(--p));background:color-mix(in srgb,var(--tc,rgb(var(--a))) 16%,transparent);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}
 .er{display:flex;gap:16px;align-items:center;padding:12px 4px;border-top:1px solid var(--l2);transition:background .2s}.er:first-child{border:0}.er:hover{background:rgba(var(--a),.06)}
 .em{width:170px;flex:none;display:flex;align-items:baseline;gap:12px}.em b{font-size:24px;width:40px}.em span{font-size:13px;color:var(--mu)}
@@ -89,7 +85,6 @@ input[type=range]{accent-color:var(--p);width:220px}
 #sug .ic img{width:36px;height:36px;object-fit:contain}
 #sug .nm{display:flex;flex-direction:column;line-height:1.25}#sug small{color:var(--mu);font-size:12px}
 #sug .kd{margin-left:auto;font-size:12px;color:var(--mu);border:1px solid var(--l1);border-radius:99px;padding:2px 10px}
-/* Flecha de evolución: línea de luz que se desvanece por los extremos y pastilla sin fondo */
 .ea{display:flex;align-items:center;min-width:160px;padding:0 4px}
 .ea>i{flex:1;min-width:14px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(var(--a),.7))}.ea>i:last-child{background:linear-gradient(90deg,rgba(var(--a),.7),transparent)}
 @keyframes draw{from{transform:scaleX(0)}}
@@ -116,7 +111,6 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 #tip.on{opacity:1;transform:none}#tip b{color:var(--p)}#tip p{margin:4px 0 0}
 .dt{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:9px}.dt li{display:flex;gap:12px;align-items:center;font-size:14px}
 .pc{flex:none;min-width:66px;text-align:center;padding:2px 10px;border-radius:99px;background:rgba(var(--a),.14);border:1px solid var(--l1);font-size:12px}
-/* Ficha de efecto «Cristal»: mismo relleno que .tl y borde degradado con el color del tipo */
 .cr{position:relative;border-radius:14px;padding:18px 22px 20px;background:rgba(255,255,255,.03)}
 .cr::before{content:"";position:absolute;inset:0;border-radius:14px;padding:1px;background:linear-gradient(135deg,rgba(var(--a),.45),var(--l1) 40%,var(--l1) 60%,rgba(var(--a),.28));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 .crh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;min-height:28px}
@@ -126,13 +120,11 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .cr .dt{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.cr .dt:empty{display:none}
 .cr .dt li{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:5px 12px 5px 5px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid rgba(var(--a),.14);font-size:13px;transition:transform .2s,border-color .2s,background .2s}
 .cr .dt li:hover{transform:translateY(-2px);border-color:var(--c,var(--p));background:color-mix(in srgb,var(--c,var(--p)) 10%,transparent)}
-/* Ficha de efecto: al pasar el ratón se ilumina el borde como las tarjetas de Potencia, Precisión… */
 .cr:has(>.dt){transition:transform .2s}
 .cr:has(>.dt)::after{content:"";position:absolute;inset:0;border-radius:14px;border:1px solid var(--p);opacity:0;transition:opacity .2s;pointer-events:none}
 .cr:has(>.dt):hover{transform:translateY(-2px)}.cr:has(>.dt):hover::after{opacity:1}
 .cr .dt .pc{min-width:0;padding:2px 9px;font-weight:700;border:0;color:var(--c,var(--p));background:color-mix(in srgb,var(--c,var(--p)) 18%,transparent)}
 .crh .gpw,.ctl .gpw{padding:6px;margin:-6px}.ctl .gp{padding:2px;background:rgba(255,255,255,.03)}.ctl .gc{padding:3px 10px;font-size:12px}.ctl .gc:not(.on){color:var(--mu)}.ctl .th{top:2px;bottom:2px}
-/* Tabla de movimientos «Cristal» */
 .mvc{padding:1px}.mvhd{padding:18px 18px 0;margin-bottom:0}.mvhd+.ctl{padding-top:8px}.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid rgba(var(--a),.12)}
 .ctl .mvf{gap:0;border:1px solid var(--l1);border-radius:99px;padding:2px;background:rgba(255,255,255,.03)}.ctl .mvf .btn{border:0;background:none;border-radius:99px;padding:3px 10px;color:var(--mu)}.ctl .mvf .btn:hover{color:var(--p)}.ctl .mvf .btn.on{background:var(--p);color:#0c0d06;font-weight:700}
 .ctl .grow{flex:1}.ctl .cnt{font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
@@ -140,7 +132,6 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .t1{max-height:460px;overflow:hidden auto;border-radius:0 0 13px 13px;scrollbar-width:thin;scrollbar-color:rgba(var(--a),.35) transparent}
 .t1::-webkit-scrollbar{width:4px;height:4px}.t1::-webkit-scrollbar-track{background:transparent}.t1::-webkit-scrollbar-thumb{background:rgba(var(--a),.35);border-radius:4px}.t1::-webkit-scrollbar-thumb:hover{background:var(--p)}
 @media(max-width:700px){.t1{overflow-x:auto}}
-/* La cabecera pinta el mismo degradado fijo de la página + el velo de la ficha: al bajar no cambia de tono */
 .t1.sc th{background:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),radial-gradient(circle calc(.65 * hypot(50vw,100vh)) at 50% 0,var(--g1) 0%,color-mix(in srgb,var(--g1) 96%,var(--g2)) 12%,color-mix(in srgb,var(--g1) 83%,var(--g2)) 26%,color-mix(in srgb,var(--g1) 62%,var(--g2)) 42%,color-mix(in srgb,var(--g1) 38%,var(--g2)) 58%,color-mix(in srgb,var(--g1) 17%,var(--g2)) 74%,color-mix(in srgb,var(--g1) 4%,var(--g2)) 88%,var(--g2) 100%) fixed}
 .t1 table{border-collapse:separate;border-spacing:0}
 .t1 th{padding:10px 12px;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);background:transparent;border-bottom:1px solid rgba(var(--a),.14);z-index:1;text-align:left;transition:background .2s}
@@ -156,7 +147,6 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .lv{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-width:52px;height:24px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--l1);background:rgba(255,255,255,.03)}
 .lv small{font-weight:500;color:var(--mu);margin-right:3px;font-size:10px}
 .lv.mt{color:#8fc3ff;border-color:rgba(143,195,255,.3);background:rgba(143,195,255,.07)}.lv.eg{color:#f6c98b;border-color:rgba(246,201,139,.3);background:rgba(246,201,139,.07)}.lv.tu{color:#c9b6ff;border-color:rgba(201,182,255,.3);background:rgba(201,182,255,.07)}
-/* Ficha de Pokémon: cabecera editorial + fichas Cristal */
 .phd{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px}
 .phd .gcol{isolation:isolate}
 .phd .gcol::before{content:"";position:absolute;left:50%;top:50%;width:320px;height:320px;transform:translate(-50%,-50%);background:radial-gradient(circle closest-side,rgba(var(--a),.24),transparent 94%);pointer-events:none;z-index:-1}
@@ -166,9 +156,7 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .pcat{color:var(--k);font-weight:700;text-shadow:0 0 12px color-mix(in srgb,var(--k) 60%,transparent);cursor:help;white-space:nowrap}
 .pcat svg{width:12px;height:12px;vertical-align:-1px;margin:0 4px 0 2px}
 .phd h1{font-size:34px;line-height:1.15}
-/* Botón ♂♀ junto al nombre: al activarlo la ficha se estira sobre los dos símbolos y se ven macho y hembra */
 .nmr{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:10px 0 12px}
-/* Recorta el título a la altura de las mayúsculas para que el botón quede centrado con las letras, no con el hueco de la línea */
 .nmr h1{line-height:1;text-box:trim-both cap alphabetic}
 .gsl{position:relative;display:inline-flex;padding:3px;border-radius:99px;border:1px solid var(--l1);background:rgba(255,255,255,.04);cursor:pointer;transition:border-color .25s}
 .gsl:hover{border-color:rgba(var(--a),.6)}
@@ -201,10 +189,8 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .pg2>.cr{display:flex;flex-direction:column}.pg2 #ef{flex:1}.pg2 #st{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
 .dm{display:flex;flex-direction:column;justify-content:center;gap:8px;height:100%}
 .vgr{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}.vgr>.mini{width:190px}.vgr>.mini small{line-height:1.35;margin-top:2px}
-/* Con formas (Mega, ♂/♀): las formas y los niveles bajan a una fila propia, del mismo tamaño */
 .frow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .sw2.fms{display:flex;flex-wrap:wrap}
-/* Bandas de daño: cada multiplicador es una banda de su color, todas de la misma altura y centradas en la ficha */
 .dr{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;min-height:46px;padding:6px 12px 6px 6px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c) 22%,transparent);background:linear-gradient(90deg,color-mix(in srgb,var(--c) 14%,transparent),transparent 70%)}
 .dr .xb{align-self:stretch;height:auto;min-height:32px;border:1px solid transparent;background:color-mix(in srgb,var(--c) 18%,transparent);font-size:16px;transition:transform .2s,border-color .2s,background .2s,box-shadow .2s}
 .dr .xb:hover{transform:translateY(-2px);border-color:var(--c);background:color-mix(in srgb,var(--c) 30%,transparent);box-shadow:0 0 14px -4px var(--c)}
@@ -246,11 +232,11 @@ th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--t
 <footer>Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company. Pokémon y sus nombres e imágenes son © de sus propietarios. Datos: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.</footer>
 <script>
 "use strict";
-// ===== Utilidades y caché =====
+
 const API="https://pokeapi.co/api/v2/";
 const CSV="https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/";
-const cache=new Map(); // caché en memoria (guarda promesas)
-// Caché persistente (IndexedDB): lo ya consultado no se vuelve a pedir a internet
+const cache=new Map(); 
+
 const DBV="v2",TTL=30*864e5;
 const idb=new Promise(ok=>{try{const r=indexedDB.open("minidex",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}});
 const kv=async(m,k,v)=>{const d=await idb;if(!d)return;return new Promise(ok=>{try{const st=d.transaction("kv",m==="get"?"readonly":"readwrite").objectStore("kv");const q=m==="get"?st.get(k):st.put(v,k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok()}catch(e){ok()}})};
@@ -262,7 +248,7 @@ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").re
 const idOf=u=>+u.split("/").filter(Boolean).pop();
 const pretty=s=>s.replace(/-/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 const roman=s=>s.split("-")[1].toUpperCase();
-// Categorías especiales: legendario, singular y bebé vienen de PokéAPI; el resto, de estas listas (ids de especie)
+
 const PSEUDO=new Set([149,248,373,376,445,635,706,784,887,998]);
 const ULTRA=new Set([793,794,795,796,797,798,799,803,804,805,806]);
 const PARADOJA=new Set([984,985,986,987,988,989,990,991,992,993,994,995,1005,1006,1009,1010,1020,1021,1022,1023]);
@@ -275,21 +261,21 @@ const CATS={
   bebe:["Bebé","#ffb3c7",'<path d="M12 2c-4 0-7 7-7 12a7 7 0 0 0 14 0c0-5-3-12-7-12z" fill="currentColor"/>',"Forma bebé: solo se obtiene de un Huevo"]};
 const catOf=s=>s.is_mythical?"singular":s.is_legendary?"legendario":ULTRA.has(s.id)?"ultra":PARADOJA.has(s.id)?"paradoja":PSEUDO.has(s.id)?"pseudo":s.is_baby?"bebe":null;
 const catTag=s=>{const k=catOf(s);if(!k)return"";const [n,c,ic,d]=CATS[k];return ` <span class="pcat" style="--k:${c}" title="${d}">· <svg viewBox="0 0 24 24">${ic}</svg>${n.toUpperCase()}</span>`};
-// Ojo tachado que marca la habilidad oculta
+
 const EYE_OFF='<svg class="eo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Oculta"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const TIPOS={normal:["Normal","#a8a77a"],fire:["Fuego","#ee8130"],water:["Agua","#6390f0"],electric:["Eléctrico","#c9a10f"],grass:["Planta","#4fa83d"],ice:["Hielo","#5fbfb8"],fighting:["Lucha","#c22e28"],poison:["Veneno","#a33ea1"],ground:["Tierra","#b08a3c"],flying:["Volador","#8a74d8"],psychic:["Psíquico","#f95587"],bug:["Bicho","#8c9a12"],rock:["Roca","#9c8a2a"],ghost:["Fantasma","#735797"],dragon:["Dragón","#6f35fc"],dark:["Siniestro","#705746"],steel:["Acero","#8a8aa8"],fairy:["Hada","#d685ad"]};
 const tipo=t=>{const x=TIPOS[t]||[pretty(t),"#888"];return `<span class="tp" style="--tc:${x[1]}"><i style="background:${x[1]}"></i>${x[0]}</span>`};
 const STAT={hp:"PS",attack:"Ataque",defense:"Defensa","special-attack":"At. Esp.","special-defense":"Def. Esp.",speed:"Velocidad"};
 const CLASE={physical:"Físico",special:"Especial",status:"Cambio"};
 const BLANCO={"specific-move":"Movimiento concreto","selected-pokemon-me-first":"Elegido (Yo Primero)","ally":"Aliado","users-field":"Campo propio","user-or-ally":"Usuario o aliado","opponents-field":"Campo rival","user":"Usuario","random-opponent":"Rival al azar","all-other-pokemon":"Todos los demás","selected-pokemon":"Elegido","all-opponents":"Todos los enemigos","entire-field":"Todo el campo","user-and-allies":"Usuario y aliados","all-pokemon":"Todos","all-allies":"Todos los aliados","fainting-pokemon":"Debilitado"};
-// Orden de grupos de versiones → generación
+
 const GENS=[["red-blue","yellow"],["gold-silver","crystal"],["ruby-sapphire","emerald","firered-leafgreen","colosseum","xd"],["diamond-pearl","platinum","heartgold-soulsilver"],["black-white","black-2-white-2"],["x-y","omega-ruby-alpha-sapphire"],["sun-moon","ultra-sun-ultra-moon","lets-go-pikachu-lets-go-eevee"],["sword-shield","the-isle-of-armor","the-crown-tundra","brilliant-diamond-and-shining-pearl","legends-arceus"],["scarlet-violet","the-teal-mask","the-indigo-disk"]];
 const genOf=vg=>{const i=GENS.findIndex(g=>g.includes(vg));return i<0?9:i+1};
 const rom=n=>["","I","II","III","IV","V","VI","VII","VIII","IX"][n];
-// Texto en español (o inglés) para la generación elegida
+
 const flavor=(arr,g)=>{let best=null,bg=0;for(const e of arr||[]){if(e.language.name!=="es")continue;const x=genOf(e.version_group.name);if(x<=g&&x>=bg){best=e;bg=x}}
   if(!best)for(const e of arr||[])if(e.language.name==="es")best=e;return best?(best.text||best.flavor_text).replace(/[\n\f]/g," "):null};
-// Texto en español estricto: el más reciente hasta la generación g (o null)
+
 const ftg=(arr,g)=>{let b=null,bg=0;for(const e of arr||[]){if(e.language.name!=="es")continue;const x=genOf(e.version_group.name);if(x<=g&&x>=bg){b=(e.flavor_text||e.text).replace(/\s+/g," ").trim();bg=x}}return b};
 const sb=(a,b)=>norm(a)===norm(b)?"":b+" · ";
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -299,10 +285,10 @@ const sky=()=>V.innerHTML='<div class="sk"></div><div class="sk"></div><div clas
 const REG=["Kanto","Johto","Hoenn","Sinnoh","Teselia","Kalos","Alola","Galar","Paldea"];
 const RN=["I","II","III","IV","V","VI","VII","VIII","IX"];
 const GN=n=>RN.indexOf(roman(n))+1||1;
-// Generaciones en las que cambia algo: la de origen y la siguiente a cada cambio registrado
+
 const chg=(g0,a)=>[...new Set([g0,...a.map(g=>Math.min(9,g+1))])].filter(g=>g>=g0).sort((x,y)=>x-y);
 const slider=(id,L)=>L.length<2?"":`<div class="gpw"><div class="gp" id="${id}" data-v="${L.at(-1)}"><i class="th"></i>${L.map(k=>`<button class="gc" data-g="${k}"><span>${rom(k)}</span><em> · ${REG[k-1]}</em></button>`).join("")}</div></div>`;
-// El indicador sigue a la píldora activa mientras esta se ensancha
+
 const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".th"),cs=[...g.querySelectorAll(".gc")];
   const pos=()=>{const c=cs.find(x=>x.classList.contains("on"));if(c){th.style.left=c.offsetLeft+"px";th.style.width=c.offsetWidth+"px"}};
   const set=(v,anim)=>{cs.forEach(c=>c.classList.toggle("on",+c.dataset.g===v));const t=performance.now();
@@ -311,7 +297,7 @@ const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".t
   const onR=()=>{if(!g.isConnected){removeEventListener("resize",onR);return}pos()};addEventListener("resize",onR);
   set(+g.dataset.v,true)};
 
-// ===== Índice de búsqueda bilingüe (CSV oficial de PokeAPI: ES = 7, EN = 9) =====
+
 const KINDS={pokemon:["🐱","Pokémon","pokemon_species_names","pokemon"],objeto:["📦","Objeto","item_names","objeto"],movimiento:["⚔️","Movimiento","move_names","movimiento"],habilidad:["⚡","Habilidad","ability_names","habilidad"]};
 const IDX=[],NAMES={pokemon:{},objeto:{},movimiento:{},habilidad:{}};
 const csvLine=l=>{const o=[];let c="",q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==","&&!q){o.push(c);c=""}else c+=ch}o.push(c);return o};
@@ -324,10 +310,10 @@ async function buildIndex(){
       if(!m.size)throw new Error("CSV vacío");
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
     }catch(e){
-      // Plan B por categoría: si falla este CSV, usa nombres en inglés desde la API
+      
       try{const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
         const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url);if(k==="habilidad"&&id>=10000)continue;const n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
-      }catch(_){/* sin red */}
+      }catch(_){}
     }}));
 }
 let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){const r=await fetch(CSV+"location_names.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("loc",t)}
@@ -337,7 +323,7 @@ const idxP=buildIndex();
 const link=(k,id,txt)=>`<a href="#/${k}/${id}">${txt}</a>`;
 const nameP=id=>(NAMES.pokemon[id]||{}).es;
 
-// ===== Buscador con autocompletado (debounce 300 ms) =====
+
 let timer,sugs=[],sel=-1;
 const q=$("#q"),sug=$("#sug");
 if(matchMedia("(hover: hover) and (pointer: fine)").matches)q.focus();
@@ -354,39 +340,37 @@ sug.onclick=e=>{const a=e.target.closest("a[data-i]");if(a)go(sugs[+a.dataset.i]
 document.addEventListener("click",e=>{if(!e.target.closest("#top"))sug.hidden=true});
 function go(e){sug.hidden=true;q.value="";location.hash=`#/${e.k}/${e.id}`}
 
-// ===== Tema: gris por defecto; en un Pokémon, la gama del tipo principal =====
+
 const hsl2rgb=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return [f(0),f(8),f(4)].map(x=>Math.round(x*255))};
 const hs=hex=>{const n=parseInt(hex.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=Math.round(h*60);if(h<0)h+=360}const l=(mx+mn)/2;return [h,Math.round((d?d/(1-Math.abs(2*l-1)):0)*100)]};
-// Coloca el aura: arriba del todo con algo abierto, o en el centro del buscador en el inicio
+
 function placeAura(){const a=$("#aura");let y=0;
   if(!document.body.classList.contains("has")){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
   if(a)a.style.setProperty("--ay",y+"px");auraSoon()}
-// Lee una variable de color del tema (--g1, --g2) como [r,g,b] de 0 a 1. Se convierte con un canvas 2D
-// para no depender de cómo cada navegador resuelve var() en un elemento; si algo falla, usa el color por defecto.
 const PC=document.createElement("canvas").getContext("2d");
 function cssRgb(name,def){const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim()||def;
   PC.fillStyle=def;PC.fillStyle=v;const f=PC.fillStyle;let c;
   if(f[0]==="#")c=[1,3,5].map(i=>parseInt(f.slice(i,i+2),16));else c=(f.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
   if(c.length<3||c.some(x=>!isFinite(x)))c=[1,3,5].map(i=>parseInt(def.slice(i,i+2),16));
   return c.map(x=>x/255)}
-// Aura en WebGL. El destino (sitio, tamaño y color) sale del estado de la página; al cambiar, se anima
-// desde donde esté ahora hasta el destino en 1 s, con la misma curva que usaban las transiciones CSS.
+
+
 const AURA=(()=>{
   const cv=$("#auragl");if(!cv)return null;
-  // failIfMajorPerformanceCaveat pide al navegador que rechace WebGL si solo puede
-  // ofrecer un renderer de software o una ruta con una penalización importante.
+  
+  
   let gl=null;
   try{gl=cv.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"high-performance",failIfMajorPerformanceCaveat:true})}catch(_){gl=null}
   if(!gl){document.documentElement.classList.add("no-gl");return null}
-  // Algunos navegadores no aplican el indicador anterior; si revelan el renderer,
-  // descartamos explícitamente SwiftShader, llvmpipe y otros renderers por software.
+  
+  
   try{
     const dbg=gl.getExtension("WEBGL_debug_renderer_info");
     const renderer=(dbg&&gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)||gl.getParameter(gl.RENDERER)||"").toLowerCase();
     if(/swiftshader|llvmpipe|softpipe|software rasterizer|software renderer|warp|microsoft basic render/.test(renderer)){
       gl.getExtension("WEBGL_lose_context")?.loseContext();document.documentElement.classList.add("no-gl");return null;
     }
-  }catch(_){/* El navegador puede ocultar los datos del renderer; se mantiene la comprobación de rendimiento del contexto. */}
+  }catch(_){}
   const sh=(t,src)=>{const o=gl.createShader(t);if(!o)return null;gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){gl.deleteShader(o);return null}return o};
   const vs=sh(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}");
   const fs=sh(gl.FRAGMENT_SHADER,`precision highp float;uniform vec2 c;uniform float r,h;uniform vec3 a,b;
@@ -413,8 +397,8 @@ const AURA=(()=>{
   const draw=()=>{if(!ok||gl.isContextLost())return false;const W=cv.width,H=cv.height;if(!W||!H)return true;gl.viewport(0,0,W,H);
     gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
     if(gl.getError()!==gl.NO_ERROR){off();return false}
-    // Verificación real de salida: si el píxel leído no coincide con el color central esperado,
-    // el contexto no está dibujando correctamente y se activa el degradado CSS.
+    
+    
     if(!checked){const px=new Uint8Array(4),yy=Math.max(0,Math.min(H-1,Math.round(H-1-cur.y*dpr)));
       gl.readPixels(W>>1,yy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
       if(gl.getError()!==gl.NO_ERROR||[0,1,2].some(i=>Math.abs(px[i]-cur.a[i]*255)>12)){off();return false}checked=true}
@@ -430,37 +414,54 @@ function auraTarget(){const has=document.body.classList.contains("has"),W=innerW
   if(!has){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
   return{y,R:.65*Math.hypot(W/2,H)*(has?1:.55),a:cssRgb("--g1","#242424"),b:cssRgb("--g2","#0a0a0a")}}
 function auraSoon(jump){const t=auraTarget();
-  // El CSS usa exactamente el mismo centro y radio que WebGL, sin interpolar ni animar.
-  document.documentElement.style.setProperty("--fallback-y",t.y+"px");
-  document.documentElement.style.setProperty("--fallback-r",t.R+"px");
-  if(AURA&&!document.documentElement.classList.contains("no-gl"))AURA.set(t,jump)}
+  if(document.documentElement.classList.contains("no-gl")){
+    document.documentElement.style.setProperty("--fallback-y",t.y+"px");
+    document.documentElement.style.setProperty("--fallback-r",t.R+"px");
+    return;
+  }
+  if(AURA)AURA.set(t,jump)}
 addEventListener("resize",()=>{if(AURA){AURA.resize();auraSoon(true)}});
-// Al terminar de cargar (fuentes y estilos incluidos) se recoloca sin animación, por si algo cambió de sitio
+
 addEventListener("load",()=>{placeAura();auraSoon(true)});
 if(document.fonts)document.fonts.ready.then(()=>{placeAura();auraSoon(true)});
 addEventListener("resize",placeAura);
-// El buscador tarda un poco en colocarse (transición de #top): se vuelve a medir al terminar
-document.addEventListener("transitionend",e=>{if(e.target.id==="top")placeAura()});
-function theme(t){const r=document.documentElement.style,K=["--a","--p","--p2","--l1","--l2","--bg2","--g1","--g2","--mu","--tx"];
-  if(!t){K.forEach(k=>r.removeProperty(k));auraSoon();return}
+
+function theme(t,syncAura=true){const r=document.documentElement.style,K=["--a","--p","--p2","--l1","--l2","--bg2","--g1","--g2","--mu","--tx"];
+  if(!t){K.forEach(k=>r.removeProperty(k));if(syncAura)auraSoon();return}
   const [h,x]=hs(TIPOS[t][1]),S=Math.max(30,Math.min(x,85));
   const v={"--a":hsl2rgb(h,S,62).join(","),"--p":`hsl(${h} ${S}% 62%)`,"--p2":`hsl(${h} ${S}% 48%)`,"--l1":`hsl(${h} 35% 20%)`,"--l2":`hsl(${h} 30% 15%)`,"--bg2":`hsl(${h} 35% 8%)`,"--g1":`hsl(${h} 45% 15%)`,"--g2":`hsl(${h} 40% 4%)`,"--mu":`hsl(${h} 15% 65%)`,"--tx":`hsl(${h} 30% 94%)`};
-  for(const k in v)r.setProperty(k,v[k]);auraSoon()}
+  for(const k in v)r.setProperty(k,v[k]);if(syncAura)auraSoon()}
 
-// ===== Enrutador por hash =====
-let navTok=0;
+
+let navTok=0,fallbackLayoutTimer=0,fallbackLayoutTop=null,fallbackLayoutHandler=null;
+function snapFallbackAfterLayout(){
+  const top=$("#top");
+  if(fallbackLayoutTop&&fallbackLayoutHandler)fallbackLayoutTop.removeEventListener("transitionend",fallbackLayoutHandler);
+  clearTimeout(fallbackLayoutTimer);
+  fallbackLayoutTop=top;
+  fallbackLayoutHandler=e=>{if(e.target===top&&e.propertyName==="padding-top")finish()};
+  const finish=()=>{clearTimeout(fallbackLayoutTimer);top.removeEventListener("transitionend",fallbackLayoutHandler);fallbackLayoutTop=null;fallbackLayoutHandler=null;placeAura()};
+  top.addEventListener("transitionend",fallbackLayoutHandler);
+  fallbackLayoutTimer=setTimeout(finish,460);
+}
 const isCur=t=>t===navTok;
 const decId=s=>{try{return decodeURIComponent(s||"")}catch(_){return s||""}};
 async function route(){
   const my=++navTok;
-  const [,k,rawId]=location.hash.split("/"),id=decId(rawId);theme(null);
-  document.body.classList.toggle("has",!!k);placeAura();window.scrollTo({top:0});
-  if(!k||!id){document.title="MiniDex";await idxP;if(isCur(my))home();return}
+  const [,k,rawId]=location.hash.split("/"),id=decId(rawId),hadContent=document.body.classList.contains("has");
+  const noGL=document.documentElement.classList.contains("no-gl");
+  const isHome=!k||!id;
+  if(isHome)home();
+  document.body.classList.toggle("has",!isHome);
+  theme(null,!noGL);
+  window.scrollTo({top:0});
+  placeAura();
+  if(isHome){document.title="MiniDex";await idxP;if(isCur(my)){home();if(!noGL)placeAura()}return}
   sky();await idxP;if(!isCur(my))return;
   try{await ({pokemon,movimiento,habilidad,objeto}[k]||(()=>{throw new Error(404)}))(id,my)}
   catch(e){if(!isCur(my))return;document.title="No encontrado · MiniDex";V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${esc(k)}/${esc(id)}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`}
 }
-// Popup con el efecto de la habilidad al pasar el ratón
+
 const tip=document.createElement("div");tip.id="tip";document.body.appendChild(tip);
 document.addEventListener("mouseover",e=>{const a=e.target.closest("[data-tx]");if(!a){tip.classList.remove("on");return}
   tip.innerHTML="";const b=document.createElement("b"),p=document.createElement("p");b.textContent=a.dataset.tn;p.textContent=a.dataset.tx;tip.append(b,p);const r=a.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
@@ -471,7 +472,7 @@ addEventListener("scroll",chk,{passive:true});addEventListener("resize",chk);new
 more.onclick=()=>scrollBy({top:innerHeight*.7,behavior:"smooth"});
 function home(){V.innerHTML=""}
 
-// ===== Ficha de Pokémon =====
+
 async function pokemon(id,my=navTok){
   if(!/^\d+$/.test(id)){await idxP;if(!isCur(my))return;const n=norm(id),e=IDX.find(x=>x.k==="pokemon"&&(norm(x.es)===n||norm(x.en)===n));id=e?e.id:id.toLowerCase()}
   const p=await api("pokemon/"+id);if(!isCur(my))return;
@@ -492,7 +493,7 @@ async function pokemon(id,my=navTok){
   const both=!!((split||s.has_gender_differences)&&M3.d&&F3.d);
   const AW=`<div class="artw" id="aw">${art?`<img class="art" id="art" src="${esc(art)}" alt="${esc(base)}" onerror="this.style.opacity=.25">`:`<div class="art" id="art" style="display:grid;place-items:center;font-size:48px;opacity:.3">?</div>`}</div>`;
   const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div>`:AW;
-  // Variedades / formas especiales
+  
   const vars=s.varieties.filter(v=>v.pokemon.name!==p.name&&!(split&&/-(male|female)$/.test(v.pokemon.name)));
   const vcards=vars.map(v=>{const n=v.pokemon.name,i=idOf(v.pokemon.url);
     const how=/-mega/.test(n)?"Megaevolución: con la Megapiedra correspondiente":/-gmax/.test(n)?"Gigamax: en la Zona Dinámica (Dinamax)":/-(alola|galar|hisui|paldea)/.test(n)?"Forma regional: nace en esa región":"Forma alternativa (condición: objeto, nivel, lugar o cambio de forma)";
@@ -509,7 +510,7 @@ async function pokemon(id,my=navTok){
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Cadena evolutiva</span></div><div id="ev" class="mu">Cargando…</div></div></div>
   ${vcards?`<div class="card"><div class="cr"><div class="crh"><span class="eyb">Versiones especiales</span></div><div class="vgr">${vcards}</div></div></div>`:""}${movsCard(p)}`;
   movsBind(p,my);
-  // Imagen principal: variocolor (easter egg) al pulsar la imagen o cualquiera de los dos renders 3D; y botón ♂♀
+  
   {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
    const flip=el=>{if(im.tagName!=="IMG")return;sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
      if($("#rm")){$("#rm").src=(sh&&M3.s)||M3.d;$("#rf").src=(sh&&F3.s)||F3.d}
@@ -517,7 +518,7 @@ async function pokemon(id,my=navTok){
      if(sh){const g=gc.getBoundingClientRect(),a=(el===aw?im:el).getBoundingClientRect();for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`left:${a.left-g.left+a.width/2}px;top:${a.top-g.top+a.height/2}px;--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;gc.appendChild(st);setTimeout(()=>st.remove(),1400)}}};
    if(sm&&art)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
    const gb=$("#gsw");if(gb)gb.onclick=()=>{const op=$("#vp").classList.toggle("open");gb.classList.toggle("on",op);gb.classList.remove("pop");void gb.offsetWidth;gb.classList.add("pop")}}
-  // Estadísticas: base, nivel 50 y nivel 100 (rangos) y pestañas de forma (Mega, sexo)
+  
   {let cur=p,lv=0,stTok=0;
    const rng=(b,i,L)=>i===0?[(2*b*L)/100|0,((2*b+94)*L)/100|0].map(x=>x+L+10):[(((2*b*L)/100|0)+5)*9/10|0,((((2*b+94)*L)/100|0)+5)*11/10|0];
    const draw=()=>{const sc=lv===0?200:lv===50?400:720;
@@ -532,7 +533,7 @@ async function pokemon(id,my=navTok){
    if(tabs.length>1){const bt=document.createElement("div");bt.className="sw2 fms";
      bt.innerHTML=tabs.map(([n,l],k)=>`<button class="fb ${k?"":"on"}" data-n="${n}">${l}</button>`).join("");
      const fr=document.createElement("div");fr.className="frow";fr.append(bt,$("#lvs"));$("#st").before(fr);bt.onclick=async e=>{const b=e.target.closest(".fb");if(!b)return;const sTok=++stTok;bt.querySelectorAll(".fb").forEach(x=>x.classList.toggle("on",x===b));const next=await api("pokemon/"+b.dataset.n);if(!isCur(my)||sTok!==stTok)return;cur=next;draw()}}}
-  // Cadena evolutiva, adaptada a la forma (regional) del Pokémon que se está viendo
+  
   api(s.evolution_chain.url).then(async c=>{
     if(!isCur(my))return;
     const LN=await locNames();if(!isCur(my))return;
@@ -550,13 +551,13 @@ async function pokemon(id,my=navTok){
       if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
       if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
       return r.join(", ")};
-    // Agrupa los métodos iguales (los lugares se juntan en una sola línea) y quita repetidos
+    
     const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name,gs:new Set(),ng:false};if(d.location)g.locs.add(loc(d.location));else g.plain=true;if(d.gender)g.gs.add(d.gender);else g.ng=true;G.set(k,g)}
       const L=new Set();for(const [k,g] of G){const gl=g.ng?"":g.gs.has(1)&&!g.gs.has(2)?"Solo hembra":g.gs.has(2)&&!g.gs.has(1)?"Solo macho":"",b0=k||TR[g.tr]||pretty(g.tr),b=gl?b0+", "+gl:b0;
         if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
       return [...L].join("<br>")};
     const RG=/-(alola|galar|hisui|paldea)$/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
-    // Especies que solo evolucionan desde una forma regional concreta
+    
     const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
     const ids=[],walk=n=>{ids.push(idOf(n.species.url));n.evolves_to.forEach(walk)};walk(c.chain);
     const sps={};(await Promise.all(ids.map(i=>api("pokemon-species/"+i)))).forEach(x=>sps[x.id]=x);
@@ -567,13 +568,13 @@ async function pokemon(id,my=navTok){
       const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(ks.varieties.some(x=>x.pokemon.name.endsWith("-"+reg))||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
       return {sp,v,kids}};
     const t=build(c.chain);
-    // Icono según la condición principal de la evolución
+    
     const EVI={lv:'<path d="M12 19V5M6 11l6-6 6 6"/>',item:'<path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14"/>',trade:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'};
     const evIc=ds=>{const d=(ds||[])[0];if(!d)return"lv";if(d.trigger.name==="trade")return"trade";if(d.item||d.held_item)return"item";if(d.time_of_day==="day")return"sun";if(d.time_of_day==="night")return"moon";if(d.min_happiness||d.min_affection)return"heart";return"lv"};
     const arrow=d=>`<div class="ea"><i></i><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EVI[evIc(d)]}</svg><em>${how(d)}</em></span><i></i></div>`;
     const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" onerror="this.style.opacity=.2"><b>${esc(nameP(t.sp.id)||pretty(t.sp.name))}</b>${t.v.reg?`<small>${RL[t.v.reg]}</small>`:""}<small>#${String(t.sp.id).padStart(4,"0")}</small></a>${t.kids.length?`<div class="br">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
     const evEl=$("#ev");if(evEl)evEl.innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."}).catch(()=>{if(isCur(my)&&$("#ev"))$("#ev").textContent="No se pudo cargar la cadena evolutiva."});
-  // Daño recibido: tabla por multiplicador. El tipo que cambia una habilidad se marca con su nombre
+  
   Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
     if(!isCur(my))return;
     const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
@@ -584,19 +585,19 @@ async function pokemon(id,my=navTok){
       if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
       else for(const t in e)mark[t]=mark[t]||{a:a.nm,x:m[t]*e[t]}}
     const pl=t=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag">${mark[t].a}</span></span>`;
-    // Con una sola habilidad el tipo se mueve a su fila; si puede tener otras, sigue en su fila y además aparece marcado en la nueva
+    
     const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x?[tipo(t)]:[];const o=[];if(!single&&m[t]===x)o.push(tipo(t));if(k.x===x)o.push(pl(t));return o});
     const F=[[4,"×4","#ff6b5e","Superdébil"],[2,"×2","#ff9a7e","Débil"],[.5,"×½","#8be28b","Resistente"],[.25,"×¼","#5fd68a","Superresistente"],[.125,"×⅛","#3fcf7a","Mega-resistente"],[0,"×0","#9aa8d8","Inmune"]];
     const efEl=$("#ef");if(efEl){efEl.className="dm";efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${n}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>'}}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
 }
-// Datos de un movimiento según la generación (aplica past_values ordenados por generación)
+
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
   const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));
   for(const pv of pvs)if(genOf(pv.version_group.name)>=g){for(const k of["power","accuracy","pp"])if(pv[k]!=null)d[k]=pv[k];if(pv.type)d.type=pv.type.name;break}return d}
-// Movimientos con contacto (CSV move_flag_map, flag 1)
+
 let _fm;const flagMap=()=>_fm||(_fm=(async()=>{try{let t=await kget("mvflags");if(!t){const r=await fetch(CSV+"move_flag_map.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("mvflags",t)}return new Set(t.split(/\r?\n/).map(l=>l.split(",")).filter(r=>r[1]==="1").map(r=>+r[0]))}catch(e){_fm=null;return new Set()}})());
 
-// ===== Iconos y cabecera común de las fichas =====
+
 const ICONS={physical:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 2l2.4 5.6L20 5l-2.6 5.6L23 12l-5.6 2.4L20 19l-5.6-2.6L12 22l-2.4-5.6L4 19l2.6-5.6L1 12l5.6-2.4L4 5l5.6 2.6z" fill="#ffb35e"/></svg>',
  special:'<svg viewBox="0 0 24 24" width="@" height="@"><circle cx="12" cy="12" r="10" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="#7fb0ff"/></svg>',
  status:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 3a9 9 0 1 1-9 9M12 8a4 4 0 1 1-4 4" fill="none" stroke="#b9b9b9" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -607,19 +608,19 @@ const head=(icon,name,sub,extra="")=>`<div class="hd"><div class="ht">${icon}</d
 const tl=(v,l,w)=>`<div class="tl"><div class="v">${v}</div><div class="l">${l}</div>${w!=null?`<div class="bb" style="width:${w}%"></div>`:""}</div>`;
 const sortVg=(x,y)=>genOf(x.version_group.name)-genOf(y.version_group.name);
 
-// Habilidades que cambian el daño de un tipo (multiplicador sobre el daño recibido)
+
 const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"well-baked-body":{fire:0},"water-absorb":{water:0},"storm-drain":{water:0},"dry-skin":{water:0},"volt-absorb":{electric:0},"lightning-rod":{electric:0},"motor-drive":{electric:0},"sap-sipper":{grass:0},"thick-fat":{fire:.5,ice:.5},heatproof:{fire:.5},"water-bubble":{fire:.5},"purifying-salt":{ghost:.5},"wonder-guard":"wg"};
 
-// ===== Movimientos del Pokémon (apartado plegado, se carga al abrirlo) =====
+
 const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
 const movsCard=p=>`<div class="card"><div id="mvb"><div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Cargando…</p></div></div></div>`;
-// Los movimientos se cargan solos al abrir la página (antes había que desplegarlos)
+
 function movsBind(p,my=navTok){movsLoad(p,my)}
 async function movsLoad(p,my=navTok){
   const b=$("#mvb"),L=[1,2,3,4,5,6,7,8,9].filter(g=>p.moves.some(m=>m.version_group_details.some(d=>GENS[g-1].includes(d.version_group.name))));
   if(!L.length){b.innerHTML='<div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Sin datos de movimientos.</p></div>';return}
   b.innerHTML=`<div class="cr mvc"><div class="crh mvhd"><span class="eyb">Movimientos</span></div><div class="ctl">${slider("mg",L)}<div class="mvf" id="mvf"><button class="btn on" data-m="">Todos</button><button class="btn" data-m="level-up">Nivel</button><button class="btn" data-m="machine">MT</button><button class="btn" data-m="egg">Huevo</button><button class="btn" data-m="tutor">Tutor</button></div><span class="grow"></span><span class="cnt" id="mvcn"></span><input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div></div>`;
-  // Carga no bloqueante: flagMap en paralelo con el primer lote de movimientos
+  
   const flP=flagMap();
   let tok=0,met="",sKey="k",sDir=1,curRows=[];
   const keep=()=>{const e=$("#mvt2");if(e)e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};
@@ -653,19 +654,19 @@ async function movsLoad(p,my=navTok){
     }catch(e){if(!isCur(my)||mtok!==tok)return;el.innerHTML='<p class="mu">No se pudieron cargar los movimientos. Intenta cambiar de generación o recargar la página.</p>'}};
   hook("mg",g=>draw(g));draw(L.at(-1))}
 
-// ===== Listas de Pokémon en chips =====
+
 const pchip=x=>`<a class="pk" data-n="${(NAMES.pokemon[x.i]||{}).n||norm(x.n)}" href="#/pokemon/${x.i}">${NAMES.pokemon[x.i]?nameP(x.i):pretty(x.n)}${x.h?"<small>Oculta</small>":""}</a>`;
 const pcard=(t,ps)=>`<div class="card"><div class="ph"><h2>${t} ${ps.length} Pokémon</h2>${ps.length>10?'<input class="pq" id="pq" placeholder="Buscar…" autocomplete="off" hidden>':""}</div><div class="chips" id="pl">${ps.slice(0,8).map(pchip).join("")}${ps.length>8?`<button class="pk more" id="pm">+${ps.length-8} más ▾</button>`:""}</div></div>`;
 const pbind=ps=>{const pm=$("#pm"),pq=$("#pq");
   if(pm)pm.onclick=()=>{$("#pl").innerHTML=ps.map(pchip).join("")+'<span class="mu" id="pn" hidden>Sin resultados</span>';if(pq){pq.hidden=false;pq.focus()}};
   if(pq)pq.oninput=()=>{const q=norm(pq.value);let c=0;$("#pl").querySelectorAll(".pk").forEach(a=>{const h=!!q&&!a.dataset.n.includes(q);a.hidden=h;if(!h)c++});const n=$("#pn");if(n)n.hidden=c>0}};
 
-// ===== Efectos de combate en español (a partir de los datos estructurados) =====
+
 const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","special-attack":"el "};
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
 const COND={"knock-off":"Si el objetivo lleva un objeto, pega ×1,5 y se lo hace perder",venoshock:"Potencia ×2 si el objetivo está envenenado",hex:"Potencia ×2 si el objetivo tiene un estado alterado",acrobatics:"Potencia ×2 si el usuario no lleva objeto",facade:"Potencia ×2 si el usuario está envenenado, quemado o paralizado",brine:"Potencia ×2 si el objetivo tiene la mitad de PS o menos","smelling-salts":"Potencia ×2 si el objetivo está paralizado (y lo cura)","wake-up-slap":"Potencia ×2 si el objetivo está dormido (y lo despierta)",assurance:"Potencia ×2 si el objetivo ya recibió daño en el turno",payback:"Potencia ×2 si el usuario se mueve después del objetivo",revenge:"Potencia ×2 si el usuario recibió daño en el turno",avalanche:"Potencia ×2 si el usuario recibió daño en el turno","bolt-beak":"Potencia ×2 si el usuario se mueve antes que el objetivo","fishious-rend":"Potencia ×2 si el usuario se mueve antes que el objetivo"};
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>=g){if(pv.effect_chance!=null)e=pv.effect_chance;break}return e};
-// Etiqueta de efecto: el porcentaje toma el color del estado o del sentido del cambio
+
 const FXC=[[/^Quema/,"#ff8a4c"],[/^Paraliza/,"#f2d14b"],[/^Congela/,"#7fd6f0"],[/^Envenena/,"#c27ee0"],[/^Duerme|^Provoca pesadillas/,"#9aa8d8"],[/^Confunde/,"#f08cc0"],[/^Enamora/,"#ff8fb1"],[/^Amedrenta/,"#c9b6ff"],[/^Baja/,"#ff8a7e"],[/^(Sube|Recupera)/,"#8be28b"]];
 const fxCol=(a,b)=>{const t=String(b).replace(/<[^>]*>/g,""),x=FXC.find(([r])=>r.test(t));if(x)return x[1];if(/^[+]/.test(a)||["Cura","Absorbe"].includes(a))return "#8be28b";if(/^[−-]/.test(a)||["Retroceso","Coste"].includes(a))return "#ff8a7e";return ""};
 const fxLi=([a,b])=>{const c=fxCol(a,b);return `<li${c?` style="--c:${c}"`:""}><span class="pc">${a}</span><span>${b}</span></li>`};
@@ -699,7 +700,7 @@ function detalles(m,g=9){const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.e
   L.push(...detNum(tx,used));
   return L.map(fxLi).join("")}
 
-// Extrae porcentajes, multiplicadores y fracciones exactas del texto de PokéAPI (objetos, habilidades, movimientos)
+
 const FRAC={"1/2":50,"1/3":33.3,"1/4":25,"1/6":16.7,"1/8":12.5,"1/10":10,"1/16":6.25};
 const STAT_ES=[[/special attack/i,"el At. Esp."],[/special defense/i,"la Def. Esp."],[/\battack\b/i,"el Ataque"],[/\bdefense\b/i,"la Defensa"],[/\bspeed\b/i,"la Velocidad"],[/accuracy/i,"la Precisión"],[/evasion/i,"la Evasión"],[/critical/i,"la prob. de crítico"]];
 const fmtPct=n=>String(n).replace(".",",")+" %";
@@ -722,27 +723,27 @@ function detNum(tx,used=new Set()){
       if(isDmg)return ["+"+fmtPct(val),`Aumenta el daño/potencia un ${fmtPct(val)}${raw?" ("+raw+")":""}`];
       return [fmtPct(val),raw?`Efecto del ${fmtPct(val)} (${raw})`:`Efecto del ${fmtPct(val)}`];
     };
-    // 1. Porcentajes explícitos (ej. 30%, 10%, 12.5%)
+    
     for(const m of s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)){
       const v=m[1];
       if(/chance/i.test(s.slice(Math.max(0,m.index-10),m.index+m[0].length+12)))continue;
       if(seen.has(v))continue;seen.add(v);
       out.push(labelFor(v,null));
     }
-    // 2. Fracciones (ej. 1/16, 1/10, 1/8, 1/4, 1/3, 1/2)
+    
     for(const m of s.matchAll(/\b(1\/(?:2|3|4|6|8|10|16))\b/g)){
       const raw=m[1],v=String(FRAC[raw]);
       if(seen.has(raw)||seen.has(v))continue;seen.add(raw);seen.add(v);
       out.push(labelFor(v,raw));
     }
-    // 3. Multiplicadores (ej. 1.3×, 1.5x, 2×)
+    
     for(const m of s.matchAll(/\b(1\.\d+|[23])\s*[×x]\b/gi)){
       const mult=+m[1],pct=String(Math.round((mult-1)*100));
       if(seen.has(m[1]+"x")||seen.has(pct))continue;seen.add(m[1]+"x");seen.add(pct);
       const disp=String(mult).replace(".",",");
       out.push(["×"+disp,stat?`Multiplica ${stat} ×${disp} (+${pct} %)`:isDmg?`Multiplica el daño/potencia ×${disp} (+${pct} %)`:`Multiplicador ×${disp}`]);
     }
-    // 4. Palabras clave: doubles / halves
+    
     if(/\bdoubles?\b/i.test(low)&&!seen.has("x2")&&(isDmg||stat)){seen.add("x2");out.push(["×2",stat?`Duplica ${stat}`:"Duplica el daño/potencia"])}
     if(/\bhalves?\b/i.test(low)&&!seen.has("/2")&&(isDmg||stat)){seen.add("/2");out.push(["−50 %",stat?`Reduce ${stat} a la mitad`:"Reduce el daño a la mitad"])}
   }
@@ -782,16 +783,16 @@ const OBJ_DET={
 const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"");
   return L.map(fxLi).join("")};
 
-// Se quedan solo las frases que hablan de combate (fuera: efectos en el mapa, encuentros, crianza…)
+
 const batalla=t=>(t||"").split(/(?<=[.!?])\s+/).filter(x=>!/overworld|wild pok|encounter|outside (of )?battle|out of battle|lead pok|first in (the|your) party|while walking|each step|breeding|egg/i.test(x)).join(" ");
-// Duración en turnos: se lee del texto («for five turns») y, en habilidades de campo, de una lista
+
 const NW2={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
 const turnos=tx=>{const m=/(?:for|lasts?)(?: the next)? (two|three|four|five|six|seven|eight|nine|ten|\d+)(?: to (two|three|four|five|six|seven|eight|nine|ten|\d+))? turns?/i.exec(tx||"");if(!m)return null;
   const a=NW2[m[1].toLowerCase()]||+m[1],b=m[2]?(NW2[m[2].toLowerCase()]||+m[2]):a;return b!==a?`Dura de ${a} a ${b} turnos`:`Dura ${a} turnos`};
 const itn=n=>{const e=Object.values(NAMES.objeto).find(x=>x.en===n);return e?e.es:n};
 const TER=new Set(["electric-surge","grassy-surge","misty-surge","psychic-surge","hadron-engine","seed-sower"]),WEA=new Set(["drought","drizzle","sand-stream","snow-warning","orichalcum-pulse","sand-spit"]),PERM=new Set(["delta-stream","desolate-land","primordial-sea"]);
 const durAb=(sl,g)=>TER.has(sl)?`Dura 5 turnos (8 con ${itn("Terrain Extender")})`:WEA.has(sl)?(g<=5?"No se acaba hasta que otro clima lo sustituye":"Dura 5 turnos (8 con la roca correspondiente)"):PERM.has(sl)?"Dura mientras el Pokémon siga en combate":null;
-// ===== Detalles de habilidades (se leen del texto del efecto) =====
+
 const SA={attack:["el ","Ataque"],defense:["la ","Defensa"],"special attack":["el ","At. Esp."],"special defense":["la ","Def. Esp."],speed:["la ","Velocidad"],accuracy:["la ","Precisión"],evasion:["la ","Evasión"]};
 const NW={one:1,two:2,three:3};
 const AB_DET={
@@ -818,7 +819,7 @@ function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
   L.push(...detNum(tx,used));
   return L.map(fxLi).join("")}
 
-// ===== Ficha de movimiento =====
+
 async function movimiento(id,my=navTok){
   const m=await api("move/"+id);if(!isCur(my))return;
   const [es,e]=nm(m),fl=await flagMap();if(!isCur(my))return;
@@ -838,7 +839,7 @@ async function movimiento(id,my=navTok){
   hook("fg",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
-// ===== Ficha de habilidad =====
+
 async function habilidad(id,my=navTok){
   const a=await api("ability/"+id);if(!isCur(my))return;
   const [es,e]=nm(a);
@@ -853,7 +854,7 @@ async function habilidad(id,my=navTok){
   hook("ag",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
-// ===== Ficha de objeto =====
+
 async function objeto(id,my=navTok){
   const o=await api("item/"+id);if(!isCur(my))return;
   const [es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
