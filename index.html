@@ -222,6 +222,19 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--tx)}th.s.on::after{content:" ▾";font-size:10px}th.s.on.asc::after{content:" ▴"}
 @media(max-width:600px){.art{width:170px;height:170px}#q{font-size:17px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.ldg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:200px;padding:24px;text-align:center}
+.ldg p{margin:0;font-size:15px;color:var(--mu)}.ldg p b{color:#fff;font-size:18px}
+.ldg .bar{width:min(220px,70%);height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.ldg .bar i{display:block;width:0;height:100%;border-radius:99px;background:rgb(var(--a));transition:width .25s}
+.tag.br{align-self:center;font-size:12px;padding:5px 13px;box-shadow:0 0 8px rgba(var(--a),.9),0 0 20px rgba(var(--a),.6)}
+.tp[data-ab]{cursor:help;transition:transform .2s,box-shadow .2s}
+.tp[data-ab].see{transform:scale(1.1);box-shadow:0 0 10px rgba(var(--a),.9),0 0 26px rgba(var(--a),.7)}
+.abp:hover{border-color:var(--p);box-shadow:0 0 16px rgba(var(--a),.6)}
+.tag[data-ab]{cursor:help;transition:transform .2s,box-shadow .2s}
+.tag[data-ab].see,.tag[data-ab]:hover{transform:scale(1.1);box-shadow:0 0 12px rgba(var(--a),1),0 0 28px rgba(var(--a),.8)}
+.sw{display:inline-grid;justify-items:center;overflow:hidden;white-space:nowrap;vertical-align:middle}
+.sw>*{grid-area:1/1;transition:transform .25s,opacity .25s}.sw>.nv{opacity:0;transform:translateX(100%)}
+.see .sw>span{opacity:0;transform:translateX(-100%)}.see .sw>.nv{opacity:1;transform:none}
 </style>
 </head>
 <body>
@@ -463,6 +476,8 @@ async function route(){
 }
 
 const tip=document.createElement("div");tip.id="tip";document.body.appendChild(tip);
+document.addEventListener("mouseover",e=>{const p=e.target.closest(".abp"),sl=p&&p.querySelector("[data-s]")?.dataset.s;
+  document.querySelectorAll("[data-ab]").forEach(c=>c.classList.toggle("see",!!sl&&c.dataset.ab.split(" ").includes(sl)))});
 document.addEventListener("mouseover",e=>{const a=e.target.closest("[data-tx]");if(!a){tip.classList.remove("on");return}
   tip.innerHTML="";const b=document.createElement("b"),p=document.createElement("p");b.textContent=a.dataset.tn;p.textContent=a.dataset.tx;tip.append(b,p);const r=a.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+"px";tip.style.top=(r.bottom+h+16>innerHeight?r.top-h-10:r.bottom+10)+"px";tip.classList.add("on")});
@@ -485,7 +500,7 @@ async function pokemon(id,my=navTok){
   document.title=`${base}${form} · MiniDex`;
   const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default||"";
   const gr=s.gender_rate,dc=n=>String(n).replace(".",","),gen=gr<0?"Sin género":gr===0?"100 % ♂":gr===8?"100 % ♀":`${dc(100-gr*12.5)} % ♂ · ${dc(gr*12.5)} % ♀`;
-  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
+  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-s="${a.ability.name}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
   if(!isCur(my))return;
   const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
   const mk=h=>({d:h.front_default,s:h.front_shiny});
@@ -583,12 +598,19 @@ async function pokemon(id,my=navTok){
       RM=R.filter(a=>ABM[a.slug]),single=RM.length>0&&R.length===1,mark={};let wg=null;
     for(const a of RM){const e=ABM[a.slug];
       if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
-      else for(const t in e)mark[t]=mark[t]||{a:a.nm,x:m[t]*e[t]}}
-    const pl=t=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag">${mark[t].a}</span></span>`;
+      else for(const t in m){const f=e==="se"?(m[t]>1?.75:null):e[t];if(f!=null)(mark[t]=mark[t]||[]).push({a:a.nm,x:m[t]*f,g:e==="se",s:a.slug})}}
+    const pl=(t,y)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${y.s}" data-tn="${TIPOS[t][0]}" data-tx="Con ${esc(y.a)}, el daño pasa de ×${String(m[t]).replace(".",",")} a ×${String(y.x).replace(".",",")}."><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag sw"><span>${y.a}</span><b class="nv">×${String(m[t]).replace(".",",")} → ×${String(y.x).replace(".",",")}</b></span></span>`;
     
-    const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x?[tipo(t)]:[];const o=[];if(!single&&m[t]===x)o.push(tipo(t));if(k.x===x)o.push(pl(t));return o});
-    const F=[[4,"×4","#ff6b5e","Superdébil"],[2,"×2","#ff9a7e","Débil"],[.5,"×½","#8be28b","Resistente"],[.25,"×¼","#5fd68a","Superresistente"],[.125,"×⅛","#3fcf7a","Mega-resistente"],[0,"×0","#9aa8d8","Inmune"]];
-    const efEl=$("#ef");if(efEl){efEl.className="dm";efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x);if(wg&&single&&x===0)L.push(`<span class="tag">${wg}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${n}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>'}}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
+    const num=v=>"×"+String(v).replace(".",",");
+    const dentro=(t,gs)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${gs.map(y=>y.s).join(" ")}" data-tn="${TIPOS[t][0]}" data-tx="${gs.map(y=>`Con ${esc(y.a)}, el daño baja de ${num(m[t])} a ${num(y.x)}.`).join(" ")}"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag sw"><span>${gs.map(y=>y.a).join(" / ")}</span><b class="nv">${num(m[t])} → ${num(gs[0].x)}</b></span></span>`;
+    const grupo=x=>Object.keys(m).filter(t=>(mark[t]||[]).some(y=>y.g&&(single?y.x:m[t])===x));
+    const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x&&x!==1?[tipo(t)]:[];const o=[],gs=single?[]:k.filter(y=>y.g);if(!single&&m[t]===x)o.push(gs.length?(grupo(x).length<3?dentro(t,gs):tipo(t)):tipo(t));k.forEach(y=>{if(y.x===x&&(single||(!y.g&&y.x!==m[t])))o.push(y.g?tipo(t):pl(t,y))});return o});
+    const vals=[...new Set([...Object.values(m),...Object.values(mark).flat().map(y=>y.x)])].filter(x=>x!==1||Object.values(mark).flat().some(y=>y.x===1)||(!single&&Object.keys(mark).some(t=>m[t]===1))).sort((x,y)=>y-x);
+    const F=vals.map(x=>[x,"×"+({.5:"½",.25:"¼",.125:"⅛"}[x]||String(Math.round(x*100)/100).replace(".",",")),
+      x===0?"#9aa8d8":x>=4?"#ff6b5e":x>1?"#ff9a7e":x===1?"#c9c9c9":x>.25?"#8be28b":x>.125?"#5fd68a":"#3fcf7a",
+      x===0?"Inmune":x>=4?"Superdébil":x>1?"Débil":x===1?"Daño normal":x>.25?"Resistente":x>.125?"Superresistente":"Mega-resistente"]);
+    if(wg&&single&&!vals.includes(0))F.push([0,"×0","#9aa8d8","Inmune"]);
+    const efEl=$("#ef");if(efEl){efEl.className="dm";efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x),gr=grupo(x);if(gr.length>=(single?1:3)){const gs=mark[gr[0]].filter(y=>y.g),de=m[gr[0]],nom=gs.map(y=>y.a).join(" / ");L.push(`<span class="tag br" data-ab="${gs.map(y=>y.s).join(" ")}" data-tn="${esc(nom)}" data-tx="Reduce toda esta categoría: el daño de ${gr.length===1?"este tipo":`estos ${gr.length} tipos`} baja de ${num(de)} a ${num(gs[0].x)}."><span class="sw"><span>${nom}</span><b class="nv">${num(de)} → ${num(gs[0].x)}</b></span></span>`)}if(wg&&single&&x===0)L.push(`<span class="tag br" data-ab="wonder-guard" data-tn="${esc(wg)}" data-tx="Solo le hacen daño los ataques supereficaces.">${wg}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${n}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>'}}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
 }
 
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
@@ -609,7 +631,7 @@ const tl=(v,l,w)=>`<div class="tl"><div class="v">${v}</div><div class="l">${l}<
 const sortVg=(x,y)=>genOf(x.version_group.name)-genOf(y.version_group.name);
 
 
-const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"well-baked-body":{fire:0},"water-absorb":{water:0},"storm-drain":{water:0},"dry-skin":{water:0},"volt-absorb":{electric:0},"lightning-rod":{electric:0},"motor-drive":{electric:0},"sap-sipper":{grass:0},"thick-fat":{fire:.5,ice:.5},heatproof:{fire:.5},"water-bubble":{fire:.5},"purifying-salt":{ghost:.5},"wonder-guard":"wg"};
+const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"well-baked-body":{fire:0},"water-absorb":{water:0},"storm-drain":{water:0},"dry-skin":{water:0,fire:1.25},fluffy:{fire:2},filter:"se","solid-rock":"se","prism-armor":"se","volt-absorb":{electric:0},"lightning-rod":{electric:0},"motor-drive":{electric:0},"sap-sipper":{grass:0},"thick-fat":{fire:.5,ice:.5},heatproof:{fire:.5},"water-bubble":{fire:.5},"purifying-salt":{ghost:.5},"wonder-guard":"wg"};
 
 
 const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
@@ -637,9 +659,9 @@ async function movsLoad(p,my=navTok){
     keep();filter()};
   const draw=async g=>{const mtok=++tok,el=$("#mvt2"),vgs=GENS[g-1];if(!el||!isCur(my))return;keep();
     const list=p.moves.map(m=>({m,d:m.version_group_details.filter(d=>vgs.includes(d.version_group.name))})).filter(x=>x.d.length);
-    el.innerHTML=`<p class="mu">Cargando ${list.length} movimientos…</p>`;
+    el.innerHTML=`<div class="ldg" role="status"><p>Cargando <b>${list.length}</b> movimientos…</p><span class="bar" aria-hidden="true"><i></i></span></div>`;
     try{
-      const ds=[];for(let i=0;i<list.length;i+=25){if(!isCur(my)||mtok!==tok)return;ds.push(...await Promise.all(list.slice(i,i+25).map(x=>api(x.m.move.url))))}
+      const ds=[];for(let i=0;i<list.length;i+=25){if(!isCur(my)||mtok!==tok)return;ds.push(...await Promise.all(list.slice(i,i+25).map(x=>api(x.m.move.url))));const pb=el.querySelector(".ldg .bar i");if(pb&&mtok===tok)pb.style.width=ds.length/list.length*100+"%"}
       const fl=await flP;
       if(!isCur(my)||mtok!==tok)return;
       curRows=list.map((x,i)=>{const m=ds[i],d=mvAt(m,g),lv=x.d.filter(z=>z.move_learn_method.name==="level-up").map(z=>z.level_learned_at),
@@ -902,7 +924,31 @@ const AB_DET={
   defiant:[['<b style="color:#8be28b">+2</b>',"Sube mucho el Ataque del usuario (por cada característica que baje el rival)"]],
   competitive:[['<b style="color:#8be28b">+2</b>',"Sube mucho el At. Esp. del usuario (por cada característica que baje el rival)"]]
 };
-function detAb(tx,slug,g=9){tx=batalla(tx);const L=[],seen=new Set();
+const UP=t=>`<b style="color:#8be28b">${t}</b>`,DN=t=>`<b style="color:#ff8a7e">${t}</b>`;
+const absorbe=tipo=>[[UP("+25 %"),`Al recibir un ataque de ${tipo} no sufre daño y recupera 1/4 de los PS máx.`]];
+const inmune=(tipo,extra)=>[["×0",`Inmune a los ataques de ${tipo}`],...(extra?[extra]:[])];
+const filtro=()=>[[UP("−25 %"),"Recibe un 25 % menos de daño de los ataques supereficaces"]];
+const AB_FULL={
+  "dry-skin":()=>[[UP("+25 %"),"Al recibir un ataque de Agua no sufre daño y recupera 1/4 de los PS máx."],[UP("+12,5 %"),"Con lluvia recupera 1/8 de los PS máx. al final de cada turno"],[DN("+25 %"),"Los ataques de Fuego le hacen un 25 % más de daño"],[DN("−12,5 %"),"Con sol pierde 1/8 de los PS máx. al final de cada turno"]],
+  "water-absorb":()=>absorbe("Agua"),"volt-absorb":()=>absorbe("Eléctrico"),"earth-eater":()=>absorbe("Tierra"),
+  "storm-drain":g=>g<5?[["Atrae","Atrae hacia sí los ataques de Agua en combates dobles"]]:inmune("Agua",[UP("+1"),"Al recibirlos sube su At. Esp."]),
+  "lightning-rod":g=>g<5?[["Atrae","Atrae hacia sí los ataques Eléctricos en combates dobles"]]:inmune("tipo Eléctrico",[UP("+1"),"Al recibirlos sube su At. Esp."]),
+  "motor-drive":()=>inmune("tipo Eléctrico",[UP("+1"),"Al recibirlos sube su Velocidad"]),
+  "sap-sipper":()=>inmune("Planta",[UP("+1"),"Al recibirlos sube su Ataque"]),
+  "well-baked-body":()=>inmune("Fuego",[UP("+2"),"Al recibirlos sube mucho su Defensa"]),
+  "flash-fire":()=>inmune("Fuego",[UP("+50 %"),"Tras recibirlos, sus ataques de Fuego hacen un 50 % más de daño"]),
+  levitate:()=>inmune("Tierra"),
+  "thick-fat":()=>[[UP("−50 %"),"Recibe la mitad de daño de los ataques de Fuego y Hielo"]],
+  heatproof:()=>[[UP("−50 %"),"Recibe la mitad de daño de los ataques de Fuego"],[UP("−50 %"),"Sufre la mitad de daño por quemaduras"]],
+  "water-bubble":()=>[[UP("−50 %"),"Recibe la mitad de daño de los ataques de Fuego"],[UP("×2"),"Sus ataques de Agua hacen el doble de daño"],["Inmune","No puede sufrir quemaduras"]],
+  "purifying-salt":()=>[[UP("−50 %"),"Recibe la mitad de daño de los ataques Fantasma"],["Inmune","No puede sufrir problemas de estado"]],
+  fluffy:()=>[[UP("−50 %"),"Recibe la mitad de daño de los movimientos de contacto"],[DN("+100 %"),"Los ataques de Fuego le hacen el doble de daño"]],
+  filter:filtro,"solid-rock":filtro,"prism-armor":filtro,
+  "rain-dish":()=>[[UP("+6,25 %"),"Con lluvia recupera 1/16 de los PS máx. al final de cada turno"]],
+  "ice-body":g=>[[UP("+6,25 %"),`Con ${g>=9?"nieve":"granizo"} recupera 1/16 de los PS máx. al final de cada turno`]],
+  "solar-power":()=>[[UP("+50 %"),"Con sol aumenta su At. Esp. un 50 %"],[DN("−12,5 %"),"Con sol pierde 1/8 de los PS máx. al final de cada turno"]]
+};
+function detAb(tx,slug,g=9){if(AB_FULL[slug])return AB_FULL[slug](g).map(fxLi).join("");tx=batalla(tx);const L=[],seen=new Set();
   if(AB_DET[slug])L.push(...AB_DET[slug]);
   else{
     const add=(seg,stat,dn,nw)=>{const n=NW[nw.toLowerCase()]||+nw,k=stat.toLowerCase()+"|"+dn+"|"+n;if(seen.has(k))return;seen.add(k);
