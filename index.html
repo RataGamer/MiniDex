@@ -358,7 +358,7 @@ async function addForms(){
     for(const r of pk){const id=+r[0],b=NAMES.pokemon[r[2]],s=slug[r[2]];if(id<10000||!b||!s||/totem/.test(r[1]))continue;
       const f=formInfo(r[1].slice(s.length+1),b.es,b.en),extra=f.g===2?"dinamax dynamax gigamax "+b.es:r[1];
       const e={k:"pokemon",id,es:f.es,en:f.en,f:f.g,n:[f.es,f.en,r[1],extra].map(norm).join("|")};
-      NAMES.pokemon[id]=e;IDX.push(e)}
+      NAMES.pokemon[id]=e;IDX.push(e);if(r[1].slice(s.length+1)==="female")b.lbl=b.es+" ♂"}
   }catch(e){}}
 const csvLine=l=>{const o=[];let c="",q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==","&&!q){o.push(c);c=""}else c+=ch}o.push(c);return o};
 async function buildIndex(){
@@ -392,7 +392,7 @@ function suggest(t){const n=norm(t);if(!n){sug.hidden=true;sugs=[];return}
   const ws=t.split(/[\s-]+/).map(norm).filter(Boolean),st=e=>e.n.startsWith(n)||e.n.includes("|"+n);
   sugs=IDX.filter(e=>ws.every(w=>e.n.includes(w))).sort((a,b)=>st(b)-st(a)||(a.f||0)-(b.f||0)).slice(0,40);sel=-1;
   const th=e=>e.k==="pokemon"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${esc(e.en.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-"))}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
-  sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a href="#/${e.k}/${e.id}" data-i="${i}" style="--i:${Math.min(i,8)}"><span class="ic">${th(e)}</span><span class="nm"><b>${esc(e.es)}</b>${e.es!==e.en?`<small>${esc(e.en)}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
+  sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a href="#/${e.k}/${e.id}" data-i="${i}" style="--i:${Math.min(i,8)}"><span class="ic">${th(e)}</span><span class="nm"><b>${esc((e.lbl||e.es))}</b>${e.es!==e.en?`<small>${esc(e.en)}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
 q.oninput=()=>{sel=-1;clearTimeout(timer);timer=setTimeout(async()=>{await idxP;suggest(q.value)},300)};
 q.onkeydown=async e=>{const els=[...sug.querySelectorAll("a[data-i]")];
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(sug.hidden||!els.length)return;e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:-1)+els.length)%els.length;els.forEach((a,i)=>a.classList.toggle("on",i===sel));els[sel].scrollIntoView({block:"nearest"})}
@@ -580,7 +580,7 @@ async function pokemon(id,my=navTok){
   const title=cf?cf.es:base;
   document.title=`${title} · MiniDex`;
   const art=p.sprites.other["official-artwork"].front_default||p.sprites.front_default||"";
-  const gr=s.gender_rate,dc=n=>String(n).replace(".",","),gen=gr<0?"Sin género":gr===0?"100 % ♂":gr===8?"100 % ♀":`${dc(100-gr*12.5)} % ♂ · ${dc(gr*12.5)} % ♀`;
+  const gr=s.gender_rate,dc=n=>String(n).replace(".",","),sexo=s.varieties.some(v=>/-female$/.test(v.pokemon.name))?(/-female(-|$)/.test(p.name)?"100 % ♀":/-male(-|$)/.test(p.name)?"100 % ♂":null):null,gen=sexo?sexo:gr<0?"Sin género":gr===0?"100 % ♂":gr===8?"100 % ♀":`${dc(100-gr*12.5)} % ♂ · ${dc(gr*12.5)} % ♀`;
   const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-s="${a.ability.name}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
   if(!isCur(my))return;
   const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
