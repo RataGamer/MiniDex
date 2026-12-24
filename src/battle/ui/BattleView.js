@@ -191,6 +191,7 @@ export class BattleView {
       role: null,
       roomCode: '',
       status: 'idle',
+      statusMessage: '',
       error: '',
       hostName: '',
       guestName: '',
@@ -998,7 +999,7 @@ export class BattleView {
             <span class="bt-online-dot wait"></span>
             <b>Conectando con la sala ${esc(o.roomCode)}…</b>
           </div>
-          <p class="mu">Estableciendo conexión directa WebRTC (PeerJS) con el anfitrión.</p>
+          <p class="mu">${esc(o.statusMessage || 'Estableciendo conexión directa WebRTC (PeerJS) con el anfitrión.')}</p>
           <div class="bt-online-wait"><span class="bt-dot"></span>Por favor espera unos segundos…</div>
           <div class="bt-online-foot">
             <button type="button" class="btn bt-btn-ghost" id="bt-online-cancel">Cancelar</button>
@@ -1193,6 +1194,7 @@ export class BattleView {
       onStatus: ({ status, roomCode, message }) => {
         if (this._destroyed || this.transport !== transport) return;
         this.online.status = status;
+        this.online.statusMessage = message || '';
         if (roomCode) this.online.roomCode = roomCode;
         if (status === 'error' && message) this.online.error = message;
         this._syncToolbarUi();
@@ -1269,6 +1271,7 @@ export class BattleView {
       onStatus: ({ status, roomCode, message }) => {
         if (this._destroyed || this.transport !== transport) return;
         this.online.status = status;
+        this.online.statusMessage = message || '';
         if (roomCode) this.online.roomCode = roomCode;
         if (status === 'error' && message) this.online.error = message;
         this._syncToolbarUi();

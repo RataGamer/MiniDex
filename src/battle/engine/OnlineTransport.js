@@ -8,14 +8,23 @@ export const PEER_PREFIX = 'minidex-pvp-';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const HEARTBEAT_INTERVAL_MS = 4000;
 const HEARTBEAT_TIMEOUT_MS = 13000;
-const GUEST_CONNECT_TIMEOUT_MS = 14000;
+const GUEST_SIGNALING_TIMEOUT_MS = 12000;
+const GUEST_CONNECT_TIMEOUT_MS = 22000;
 const MAX_HOST_ID_RETRIES = 3;
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
 ];
+
+const PEER_CONFIG = {
+  iceServers: ICE_SERVERS,
+  sdpSemantics: 'unified-plan',
+  iceCandidatePoolSize: 4,
+};
 
 const CHOICE_RE = /^(move|switch|team|pass|default)(\s|$)/;
 
@@ -103,7 +112,19 @@ class BasePeerTransport {
     this._iceHandler = null;
   }
 
+  _ensureChannelOpen(conn = this.conn) {
+    // Workaround for PeerJS 1.5.5 cross-browser race where ondatachannel delivers an already-open DataChannel.
+    if (conn && !conn.open && conn.dataChannel?.readyState === 'open') {
+      try {
+        conn.dataChannel.onopen?.();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   _send(msg) {
+    this._ensureChannelOpen();
     if (this.destroyed || !this.conn?.open) return false;
     try {
       this.conn.send(msg);
@@ -232,11 +253,14 @@ export class OnlineHostTransport extends BasePeerTransport {
     this._hostRematch = false;
     this._guestRematch = false;
     this._streamGen = 0;
+    this._guestWelcomed = false;
+    this._reconnectTimer = null;
   }
 
   async start() {
     if (this.started || this.destroyed) return;
     this.started = true;
+    this._guestWelcomed = false;
     this._createPeer();
   }
 
@@ -260,7 +284,7 @@ export class OnlineHostTransport extends BasePeerTransport {
 
     const peer = new Peer(PEER_PREFIX + this.roomCode, {
       debug: 1,
-      config: { iceServers: ICE_SERVERS },
+      config: PEER_CONFIG,
     });
     this.peer = peer;
 
@@ -276,12 +300,26 @@ export class OnlineHostTransport extends BasePeerTransport {
       });
     });
 
+    peer.on('disconnected', () => {
+      if (this.destroyed || this.peer !== peer || this._guestWelcomed || peer.destroyed) return;
+      if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = setTimeout(() => {
+        this._reconnectTimer = null;
+        if (this.destroyed || this.peer !== peer || this._guestWelcomed || peer.destroyed) return;
+        try {
+          peer.reconnect();
+        } catch {
+          // Handled by peer error event
+        }
+      }, 1500);
+    });
+
     peer.on('connection', (conn) => {
       if (this.destroyed || this.peer !== peer) {
         conn.close();
         return;
       }
-      if (this.conn && !this._disconnected) {
+      if (this._guestWelcomed && this.conn?.open && !this._disconnected) {
         conn.on('open', () => {
           try {
             conn.send({ type: 'reject', reason: 'La sala ya está llena.' });
@@ -291,6 +329,16 @@ export class OnlineHostTransport extends BasePeerTransport {
           setTimeout(() => conn.close(), 200);
         });
         return;
+      }
+
+      if (this.conn && this.conn !== conn) {
+        try {
+          this.conn.close();
+        } catch {
+          // Ignore stale connection close errors
+        }
+        this.conn = null;
+        this._guestWelcomed = false;
       }
 
       this._attachGuestConnection(conn);
@@ -326,6 +374,7 @@ export class OnlineHostTransport extends BasePeerTransport {
 
     conn.on('data', (msg) => {
       if (this.destroyed || this.conn !== conn) return;
+      this._ensureChannelOpen(conn);
       this._lastSeen = Date.now();
       if (!msg || typeof msg !== 'object') return;
 
@@ -338,6 +387,7 @@ export class OnlineHostTransport extends BasePeerTransport {
         case 'hello': {
           if (welcomed) break;
           welcomed = true;
+          this._guestWelcomed = true;
           this.hostName = sanitizeTrainerName(this.playerName, 'Anfitrión');
           let gName = sanitizeTrainerName(msg.name, 'Invitado');
           if (this.hostName.toLowerCase() === gName.toLowerCase()) {
@@ -402,6 +452,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       if (welcomed) {
         this._triggerDisconnect(`${this.guestName} se ha desconectado.`);
       } else {
+        this._guestWelcomed = false;
         this.conn = null;
       }
     });
@@ -411,6 +462,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       if (welcomed) {
         this._triggerDisconnect(formatPeerError(err));
       } else {
+        this._guestWelcomed = false;
         this.conn = null;
       }
     });
@@ -426,6 +478,26 @@ export class OnlineHostTransport extends BasePeerTransport {
       }
       this.streams = null;
     }
+  }
+
+  _sendChunk(data) {
+    if (typeof data !== 'string' || !data) return;
+    if (data.length <= 10000) {
+      this._send({ type: 'chunk', data });
+      return;
+    }
+    const lines = data.split('\n');
+    let buf = '';
+    for (const line of lines) {
+      const next = buf ? `${buf}\n${line}` : line;
+      if (next.length > 10000 && buf) {
+        this._send({ type: 'chunk', data: buf });
+        buf = line;
+      } else {
+        buf = next;
+      }
+    }
+    if (buf) this._send({ type: 'chunk', data: buf });
   }
 
   _startBattleStream() {
@@ -457,7 +529,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       try {
         for await (const chunk of streams.p2) {
           if (this.destroyed || myGen !== this._streamGen || this._disconnected) break;
-          if (chunk) this._send({ type: 'chunk', data: chunk });
+          if (chunk) this._sendChunk(chunk);
         }
       } catch (err) {
         if (!this.destroyed && myGen === this._streamGen && !this._disconnected) {
@@ -523,8 +595,13 @@ export class OnlineHostTransport extends BasePeerTransport {
 
   destroy() {
     if (this.destroyed) return;
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
     this._send({ type: 'leave' });
     this.destroyed = true;
+    this._guestWelcomed = false;
     this._closeBattleStream();
     this._closePeer();
   }
@@ -558,7 +635,24 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this.hostName = 'Anfitrión';
     this.guestName = this.playerName;
     this.started = false;
+    this._signalingTimer = null;
     this._connectTimer = null;
+    this._helloRetryTimer = null;
+  }
+
+  _clearGuestTimers() {
+    if (this._signalingTimer) {
+      clearTimeout(this._signalingTimer);
+      this._signalingTimer = null;
+    }
+    if (this._connectTimer) {
+      clearTimeout(this._connectTimer);
+      this._connectTimer = null;
+    }
+    if (this._helloRetryTimer) {
+      clearTimeout(this._helloRetryTimer);
+      this._helloRetryTimer = null;
+    }
   }
 
   async start() {
@@ -575,7 +669,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this.onStatus({
       status: 'connecting',
       roomCode: this.roomCode,
-      message: `Conectando con la sala ${this.roomCode}…`,
+      message: `Conectando con el servidor de salas para buscar ${this.roomCode}…`,
     });
 
     let Peer;
@@ -589,41 +683,100 @@ export class OnlineGuestTransport extends BasePeerTransport {
 
     const peer = new Peer(undefined, {
       debug: 1,
-      config: { iceServers: ICE_SERVERS },
+      config: PEER_CONFIG,
     });
     this.peer = peer;
 
+    let peerOpened = false;
+    let connOpened = false;
     let welcomed = false;
 
-    const clearConnectTimer = () => {
-      if (this._connectTimer) {
-        clearTimeout(this._connectTimer);
-        this._connectTimer = null;
-      }
-    };
-
     const failBeforeWelcome = (message) => {
-      clearConnectTimer();
+      this._clearGuestTimers();
       if (this.destroyed) return;
       this.onStatus({ status: 'error', roomCode: this.roomCode, message });
       this.onError(new Error(message));
       this._closePeer();
     };
 
-    this._connectTimer = setTimeout(() => {
-      if (!welcomed && !this.destroyed) {
-        failBeforeWelcome('No se pudo conectar con la sala. Comprueba el código y que el anfitrión siga dentro.');
+    this._signalingTimer = setTimeout(() => {
+      if (!peerOpened && !this.destroyed) {
+        failBeforeWelcome('El servidor de salas (PeerJS) no respondió a tiempo (sin respuesta de 0.peerjs.com). Comprueba tu conexión o desactiva bloqueadores/VPN.');
       }
-    }, GUEST_CONNECT_TIMEOUT_MS);
+    }, GUEST_SIGNALING_TIMEOUT_MS);
 
     peer.on('open', () => {
       if (this.destroyed || this.peer !== peer) return;
-      const conn = peer.connect(PEER_PREFIX + this.roomCode, { reliable: true });
+      peerOpened = true;
+      if (this._signalingTimer) {
+        clearTimeout(this._signalingTimer);
+        this._signalingTimer = null;
+      }
+
+      let lastIceState = 'new';
+
+      this.onStatus({
+        status: 'connecting',
+        roomCode: this.roomCode,
+        message: 'Sala localizada, negociando conexión WebRTC…',
+      });
+
+      this._connectTimer = setTimeout(() => {
+        if (!welcomed && !this.destroyed) {
+          failBeforeWelcome(
+            `No se pudo establecer la conexión directa con la sala ${this.roomCode} (PeerJS OK · ICE: ${lastIceState}). Comprueba el código, que el anfitrión siga dentro, o si tu red bloquea WebRTC P2P.`
+          );
+        }
+      }, GUEST_CONNECT_TIMEOUT_MS);
+
+      const conn = peer.connect(PEER_PREFIX + this.roomCode, {
+        reliable: true,
+        serialization: 'json',
+      });
       this.conn = conn;
+
+      const handlePreWelcomeIce = (iceState) => {
+        if (iceState) lastIceState = iceState;
+        if (welcomed || this.destroyed || this.conn !== conn) return;
+        if (iceState === 'checking') {
+          this.onStatus({
+            status: 'connecting',
+            roomCode: this.roomCode,
+            message: 'Negociando conexión directa WebRTC con el anfitrión…',
+          });
+        } else if (iceState === 'failed') {
+          failBeforeWelcome(
+            'No se pudo atravesar la red entre ambos dispositivos (PeerJS OK · ICE: failed). Suele ocurrir en redes 4G/5G (CGNAT) o routers que bloquean P2P directo sin servidor TURN.'
+          );
+        }
+      };
+
+      if (conn.on) {
+        conn.on('iceStateChanged', handlePreWelcomeIce);
+      }
+      const pc = conn.peerConnection;
+      if (pc) {
+        handlePreWelcomeIce(pc.iceConnectionState);
+        pc.addEventListener('iceconnectionstatechange', () => {
+          handlePreWelcomeIce(pc.iceConnectionState);
+        });
+      }
 
       conn.on('open', () => {
         if (this.destroyed || this.conn !== conn) return;
+        connOpened = true;
+        this.onStatus({
+          status: 'connecting',
+          roomCode: this.roomCode,
+          message: 'Canal abierto, sincronizando combate…',
+        });
         this._send({ type: 'hello', name: this.playerName });
+        this._helloRetryTimer = setTimeout(() => {
+          this._helloRetryTimer = null;
+          if (!welcomed && !this.destroyed && connOpened && this.conn === conn && conn.open) {
+            this._send({ type: 'hello', name: this.playerName });
+          }
+        }, 1200);
       });
 
       conn.on('data', (msg) => {
@@ -643,7 +796,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
           case 'welcome': {
             if (welcomed) break;
             welcomed = true;
-            clearConnectTimer();
+            this._clearGuestTimers();
             this.hostName = sanitizeTrainerName(msg.hostName, 'Anfitrión');
             this.guestName = sanitizeTrainerName(msg.guestName, this.playerName);
             this._startHeartbeat();
@@ -688,7 +841,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       });
 
       conn.on('close', () => {
-        clearConnectTimer();
+        this._clearGuestTimers();
         if (this.destroyed || this.conn !== conn) return;
         if (welcomed) {
           this._triggerDisconnect(`Se perdió la conexión con ${this.hostName}.`);
@@ -698,7 +851,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       });
 
       conn.on('error', (err) => {
-        clearConnectTimer();
+        this._clearGuestTimers();
         if (this.destroyed || this.conn !== conn) return;
         if (welcomed) {
           this._triggerDisconnect(formatPeerError(err));
@@ -738,10 +891,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
 
   destroy() {
     if (this.destroyed) return;
-    if (this._connectTimer) {
-      clearTimeout(this._connectTimer);
-      this._connectTimer = null;
-    }
+    this._clearGuestTimers();
     this._send({ type: 'leave' });
     this.destroyed = true;
     this._closePeer();
