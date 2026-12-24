@@ -205,7 +205,7 @@ export class TeamBuilderView {
     this.container.innerHTML = `
       <div class="bt-tb-bar">
         <div class="bt-title-grp">
-          <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-tb-back">← Modos</button>
+          <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-tb-back">← Inicio</button>
           <h1>Mis Equipos</h1>
           <span class="bt-badge">${this.teams.length} ${this.teams.length === 1 ? 'equipo guardado' : 'equipos guardados'}</span>
         </div>
@@ -512,7 +512,13 @@ export class TeamBuilderView {
     };
 
     const refresh = () => {
-      items = searchFn(input.value || '');
+      const res = searchFn(input.value || '');
+      if (res === null) {
+        items = [];
+        close();
+        return;
+      }
+      items = res;
       activeIdx = 0;
       draw();
     };
@@ -765,13 +771,19 @@ export class TeamBuilderView {
       spList,
       (q) => {
         const nq = normSearch(q);
-        const all = getAllSpeciesForFormat(team.formatId);
         const curEs = normSearch(this.dex.speciesName(set.species));
-        const query = !nq || nq === curEs ? '' : nq;
-        if (!query) return all.slice(0, 14);
-        return all.filter((s) => (
-          normSearch(s.name).includes(query) || normSearch(this.dex.speciesName(s.name)).includes(query)
-        )).slice(0, 18);
+        const curEn = normSearch(set.species);
+        if (!nq || nq === curEs || nq === curEn) return null;
+        const all = getAllSpeciesForFormat(team.formatId);
+        const starts = [];
+        const contains = [];
+        for (const s of all) {
+          const en = normSearch(s.name);
+          const es = normSearch(this.dex.speciesName(s.name));
+          if (en.startsWith(nq) || es.startsWith(nq)) starts.push(s);
+          else if (en.includes(nq) || es.includes(nq)) contains.push(s);
+        }
+        return starts.concat(contains).slice(0, 18);
       },
       (s) => {
         const dots = s.types.map((t) => `<i style="background:${this.dex.typeInfo(t)[1]}"></i>`).join('');

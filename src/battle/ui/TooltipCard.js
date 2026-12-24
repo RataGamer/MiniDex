@@ -193,6 +193,11 @@ export class TooltipCard {
     const sideId = anchor.dataset.tipSide || state.mySide;
     const side = state.sides[sideId];
     if (!side) return null;
+    if (anchor.dataset.tipActive != null && anchor.dataset.tipActive !== '') {
+      const idx = parseInt(anchor.dataset.tipActive, 10) || 0;
+      const act = side.active[idx] || null;
+      return act && !act.fainted ? act : null;
+    }
     if (anchor.dataset.tipSlot !== '' && anchor.dataset.tipSlot != null) {
       const idx = parseInt(anchor.dataset.tipSlot, 10);
       return !Number.isNaN(idx) ? (side.pokemon[idx] || null) : null;
@@ -284,8 +289,10 @@ export class TooltipCard {
       itemHtml = '<span class="mu">Sin revelar</span>';
     }
 
-    // Moves (own 4 with exact PP; foe: ONLY revealed moves)
+    // Moves (own 4 with exact PP & effectiveness vs foe; foe: ONLY revealed moves)
     let movesHtml = '';
+    const foeAct = isSelf ? state.getFoeActive(0) : null;
+    const foeTypes = foeAct && !foeAct.fainted ? state.getEffectiveTypes(foeAct) : [];
     if (poke.moves.length) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
         const mv = Dex.moves.get(m.id || m.name);
@@ -293,7 +300,16 @@ export class TooltipCard {
         const ppText = isSelf
           ? `${m.pp ?? '—'}/${m.maxpp ?? '—'} PP`
           : `${m.ppUsed || 0} uso${(m.ppUsed || 0) === 1 ? '' : 's'}${m.maxpp ? ` / ~${m.maxpp} PP` : ''}`;
-        return `<div class="bt-tip-mv" style="--tc:${color}"><b>${esc(this.dex.moveName(m.id || m.name))}</b><small>${esc(ppText)}</small></div>`;
+        let effHtml = '';
+        if (isSelf && foeTypes.length && mv.category !== 'Status' && mv.basePower > 0) {
+          const mult = this.dex.effectiveness(mv.type, foeTypes);
+          if (mult === 0) effHtml = '<span class="bt-eff eff-0">×0</span>';
+          else if (mult >= 4) effHtml = '<span class="bt-eff eff-4">×4</span>';
+          else if (mult >= 2) effHtml = '<span class="bt-eff eff-2">×2</span>';
+          else if (mult <= 0.25) effHtml = '<span class="bt-eff eff-q">×¼</span>';
+          else if (mult <= 0.5) effHtml = '<span class="bt-eff eff-h">×½</span>';
+        }
+        return `<div class="bt-tip-mv" style="--tc:${color}"><div class="bt-tip-mv-hd"><b>${esc(this.dex.moveName(m.id || m.name))}</b>${effHtml}</div><small>${esc(ppText)}</small></div>`;
       }).join('')}</div></div>`;
     } else if (!isSelf) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">Movimientos revelados</span><p class="mu" style="margin-top:4px">Ninguno revelado todavía.</p></div>`;

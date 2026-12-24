@@ -14,6 +14,9 @@ import {
 import { BattleVFX3D } from './BattleVFX3D.js';
 import { CalloutStack } from '../ui/CalloutStack.js';
 
+const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
+const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
+
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -177,12 +180,20 @@ export class Stage3D {
     actorEl.style.left = `${px.toFixed(1)}px`;
     actorEl.style.top = `${py.toFixed(1)}px`;
 
+    const unitEl = actorEl.querySelector('.bt-unit-3d');
+    const isFainted = Boolean(unitEl?.classList.contains('fnt'));
+    const isFaintedDone = isFainted && !this.vfx.hasUnitAnim(side);
+    if (unitEl) {
+      unitEl.style.visibility = isFaintedDone ? 'hidden' : '';
+      unitEl.style.pointerEvents = isFainted ? 'none' : '';
+    }
+
     const img = actorEl.querySelector('.bt-sprite');
     if (img) {
       img.style.width = `${spriteSize}px`;
       img.style.height = `${spriteSize}px`;
       img.style.transform = `scale(${off.scale.toFixed(3)})`;
-      img.style.opacity = `${Math.max(0, Math.min(1, off.opacity)).toFixed(3)}`;
+      img.style.opacity = isFaintedDone ? '0' : `${Math.max(0, Math.min(1, off.opacity)).toFixed(3)}`;
       if (off.flash > 0.2) {
         img.style.filter = `brightness(${(1 + off.flash * 1.9).toFixed(2)}) drop-shadow(0 12px 18px rgba(0,0,0,.55))`;
       } else {
@@ -255,25 +266,53 @@ export class Stage3D {
 
   _buildTeamBalls(side) {
     const total = side.totalPokemon || 6;
-    const balls = [];
+    const icons = [];
     for (let i = 0; i < total; i++) {
       const p = side.pokemon[i];
       if (!p) {
-        balls.push(`<span class="bt-ball unknown" aria-label="Sin revelar">?</span>`);
+        icons.push(`<span class="bt-ticon unknown" aria-label="Sin revelar" title="Pokémon sin revelar">${POKEBALL_SVG}</span>`);
       } else {
         const cls = p.fainted ? 'fnt' : p.status ? 'sts' : p.active ? 'act' : 'ok';
         const title = this.dex.speciesName(p.species);
-        balls.push(
-          `<span class="bt-ball ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
-          `<i style="background:${p.fainted ? '#444' : hpColor(p.hpPercent)}"></i></span>`
+        const st = STATUS_ES[p.status];
+        const key = `mini|${p.speciesId}`;
+        const urls = this.dex.miniIconUrl(p.species);
+        const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+        icons.push(
+          `<span class="bt-ticon ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
+          `<img src="${esc(src)}" alt="${esc(title)}" data-key="${esc(key)}" data-fb1="${esc(urls.fallback)}" data-fb2="${esc(urls.artFallback)}" loading="lazy">` +
+          `${p.fainted ? '<em class="bt-ticon-x" aria-hidden="true">×</em>' : ''}` +
+          `${!p.fainted && st ? `<i class="bt-ticon-st" style="background:${st.color}" aria-hidden="true"></i>` : ''}` +
+          `</span>`
         );
       }
     }
-    return balls.join('');
+    return icons.join('');
+  }
+
+  _bindMiniIconFallbacks(ballsEl) {
+    if (!ballsEl) return;
+    ballsEl.querySelectorAll('img[data-fb1]').forEach((img) => {
+      img.addEventListener('error', () => {
+        const fb1 = img.dataset.fb1;
+        const fb2 = img.dataset.fb2;
+        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
+          img.dataset.step = '1';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb1);
+          img.src = fb1;
+        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
+          img.dataset.step = '2';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb2);
+          img.src = fb2;
+        } else {
+          img.style.opacity = '0.3';
+        }
+      }, { once: false });
+    });
   }
 
   _buildConditions(side) {
-    const entries = Object.values(side.conditions || {});
+    const entries = Object.values(side.conditions || {}).filter((c) => !VISUAL_HAZARD_IDS.has(c.id));
     if (!entries.length) return '';
     return `<div class="bt-conds">${entries.map((c) => {
       const lbl = this.dex.conditionName(c.id || c.name);
@@ -301,7 +340,7 @@ export class Stage3D {
     const gender = poke.gender === 'M' ? '<em style="color:#8fbcff">♂</em>' : poke.gender === 'F' ? '<em style="color:#ff9fc0">♀</em>' : '';
 
     return `
-      <div class="bt-plate ${isSelf ? 'self' : 'foe'}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-slot="${poke.slot ?? ''}">
+      <div class="bt-plate ${isSelf ? 'self' : 'foe'}">
         <div class="bt-plate-top">
           <b>${esc(name)}</b> ${gender}
           <span class="bt-lvl">Nv.${poke.level}</span>
@@ -318,7 +357,7 @@ export class Stage3D {
   }
 
   _buildSprite(poke, isSelf) {
-    if (!poke || poke.fainted) return '';
+    if (!poke) return '';
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
     const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
@@ -326,7 +365,7 @@ export class Stage3D {
     const alt = esc(this.dex.speciesName(poke.species));
 
     return `
-      <div class="bt-unit-3d ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-slot="${poke.slot ?? ''}">
+      <div class="bt-unit-3d ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="0">
         <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
              src="${esc(src)}"
              alt="${alt}"
@@ -362,13 +401,23 @@ export class Stage3D {
     }
 
     this.shellEl.querySelector('.bt-team-strip.self .bt-side-nm').textContent = mySide.name || 'Tú';
-    this.shellEl.querySelector('.bt-team-strip.self .bt-balls').innerHTML = this._buildTeamBalls(mySide);
+    const selfBallsEl = this.shellEl.querySelector('.bt-team-strip.self .bt-balls');
+    selfBallsEl.innerHTML = this._buildTeamBalls(mySide);
+    this._bindMiniIconFallbacks(selfBallsEl);
     this.shellEl.querySelector('.bt-team-strip.foe .bt-side-nm').textContent = foeSide.name || 'Rival';
-    this.shellEl.querySelector('.bt-team-strip.foe .bt-balls').innerHTML = this._buildTeamBalls(foeSide);
+    const foeBallsEl = this.shellEl.querySelector('.bt-team-strip.foe .bt-balls');
+    foeBallsEl.innerHTML = this._buildTeamBalls(foeSide);
+    this._bindMiniIconFallbacks(foeBallsEl);
     this.shellEl.querySelector('.bt-turn-pill').textContent = state.turn > 0 ? `Turno ${state.turn}` : 'Inicio';
     this.shellEl.querySelector('.bt-fields').innerHTML = fieldPills.join('');
 
     this.vfx.setEnvironment(state.weather?.id || '', state.terrain?.id || '');
+    this.vfx.setSideConditions('p1', state.sides.p1.conditions);
+    this.vfx.setSideConditions('p2', state.sides.p2.conditions);
+
+    const foeSideId = this.mySide === 'p1' ? 'p2' : 'p1';
+    if (myActive && !myActive.fainted) this.vfx.clearFainted(this.mySide);
+    if (foeActive && !foeActive.fainted) this.vfx.clearFainted(foeSideId);
 
     this._patchSlot(this.shellEl.querySelector('.bt-slot-foe-hud'), this._buildUnitPlate(foeActive, false) + this._buildConditions(foeSide), foeActive);
     this._patchSlot(this.shellEl.querySelector('.bt-slot-self-hud'), this._buildUnitPlate(myActive, true) + this._buildConditions(mySide), myActive);
@@ -415,8 +464,14 @@ export class Stage3D {
   }
 
   _patchSprite(slotEl, poke, isSelf) {
-    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.fainted ? 1 : 0}|${poke.terastallized ? 1 : 0}` : '';
-    if (slotEl.dataset.key === nextKey) return;
+    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}` : '';
+    if (slotEl.dataset.key === nextKey) {
+      const existing = slotEl.querySelector('.bt-unit-3d');
+      if (existing && poke) {
+        existing.classList.toggle('fnt', Boolean(poke.fainted));
+      }
+      return;
+    }
     slotEl.dataset.key = nextKey;
     slotEl.innerHTML = this._buildSprite(poke, isSelf);
 

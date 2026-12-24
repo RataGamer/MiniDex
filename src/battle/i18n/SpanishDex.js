@@ -372,6 +372,29 @@ export class SpanishDex {
     return { primary, fallback, artFallback };
   }
 
+  miniIconUrl(speciesName) {
+    const sp = Dex.species.get(speciesName);
+    const num = sp.num || 0;
+    const entry = this.speciesEntry(speciesName);
+    const apiId = entry?.id || num;
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    if (apiId > 0 && apiId <= 905) {
+      return {
+        primary: `${base}versions/generation-viii/icons/${apiId}.png`,
+        fallback: `${base}${apiId}.png`,
+        artFallback: `${base}other/official-artwork/${apiId}.png`,
+      };
+    }
+    if (apiId > 905) {
+      return {
+        primary: `${base}${apiId}.png`,
+        fallback: `${base}other/official-artwork/${apiId}.png`,
+        artFallback: '',
+      };
+    }
+    return { primary: '', fallback: '', artFallback: '' };
+  }
+
   /**
    * Fetches enriched Spanish description + structured pills from MiniDex's API cache.
    * Returns null gracefully if not available or offline.

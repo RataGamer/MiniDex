@@ -3,7 +3,7 @@
  * of the arena. Older pills fade/scale back slightly as newer ones enter.
  */
 export class CalloutStack {
-  constructor(el, { max = 3, ttlMs = 2400, fadeMs = 260 } = {}) {
+  constructor(el, { max = 3, ttlMs = 3500, fadeMs = 260 } = {}) {
     this.el = el;
     this.max = max;
     this.ttlMs = ttlMs;

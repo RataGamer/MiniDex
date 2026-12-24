@@ -49,6 +49,7 @@ export class BattleVFX3D {
 
     this.effects = [];
     this.unitAnims = { p1: [], p2: [] };
+    this.faintedSides = new Set();
     this.shakePower = 0;
     this.teraRings = { p1: null, p2: null };
 
@@ -72,6 +73,249 @@ export class BattleVFX3D {
     this.terrainKey = '';
     this.weatherParticles = null;
     this.terrainRing = null;
+
+    // Persistent side hazards & screen barriers
+    this.hazardGroups = { p1: new THREE.Group(), p2: new THREE.Group() };
+    this.root.add(this.hazardGroups.p1, this.hazardGroups.p2);
+    this.hazardKeys = { p1: '', p2: '' };
+    this._hazardAnimTime = 0;
+  }
+
+  hasUnitAnim(side) {
+    return (this.unitAnims[side]?.length || 0) > 0;
+  }
+
+  clearFainted(side) {
+    this.faintedSides.delete(side);
+  }
+
+  _clearGroup(group) {
+    const shared = new Set([
+      this._geoSphere, this._geoSmallSphere, this._geoRing, this._geoOcta,
+      this._geoShard, this._geoCone, this._geoRock, this._geoLeaf, this._geoSlash,
+      this._geoBox, this._geoWave,
+    ]);
+    while (group.children.length > 0) {
+      const child = group.children.pop();
+      child.traverse?.((node) => {
+        if (node.geometry && !shared.has(node.geometry)) {
+          node.geometry.dispose();
+        }
+        if (node.material) {
+          if (Array.isArray(node.material)) node.material.forEach((m) => m.dispose?.());
+          else node.material.dispose?.();
+        }
+      });
+    }
+  }
+
+  _buildCaltrop(spikeMat, coreMat, scale = 1) {
+    const grp = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.068 * scale, 6, 5), coreMat);
+    grp.add(core);
+    const prongGeo = new THREE.ConeGeometry(0.064 * scale, 0.36 * scale, 4);
+    // 1 prong pointing straight UP
+    const up = new THREE.Mesh(prongGeo, spikeMat);
+    up.position.set(0, 0.17 * scale, 0);
+    grp.add(up);
+    // 3 prongs splayed outward & downward at 120° intervals
+    const tilt = 1.9; // ~109° from vertical (classic tetrahedron caltrop angle)
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const p = new THREE.Mesh(prongGeo, spikeMat);
+      const dir = new THREE.Vector3(Math.sin(tilt) * Math.cos(a), Math.cos(tilt), Math.sin(tilt) * Math.sin(a));
+      p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      p.position.copy(dir.multiplyScalar(0.17 * scale));
+      grp.add(p);
+    }
+    return grp;
+  }
+
+  setSideConditions(side, conditions = {}) {
+    const group = this.hazardGroups[side];
+    if (!group) return;
+    const sr = conditions.stealthrock ? 1 : 0;
+    const spk = conditions.spikes ? Math.min(3, conditions.spikes.layers || 1) : 0;
+    const tspk = conditions.toxicspikes ? Math.min(2, conditions.toxicspikes.layers || 1) : 0;
+    const web = conditions.stickyweb ? 1 : 0;
+    const ref = conditions.reflect ? 1 : 0;
+    const ls = conditions.lightscreen ? 1 : 0;
+    const av = conditions.auroraveil ? 1 : 0;
+
+    const key = `${this.mySide}|sr${sr}|sp${spk}|ts${tspk}|w${web}|r${ref}|l${ls}|a${av}`;
+    if (key === this.hazardKeys[side]) return;
+    this.hazardKeys[side] = key;
+    this._clearGroup(group);
+
+    if (!sr && !spk && !tspk && !web && !ref && !ls && !av) return;
+
+    const base = basePosForSide(side, this.mySide);
+    const foeBase = basePosForSide(side === 'p1' ? 'p2' : 'p1', this.mySide);
+    const toFoe = new THREE.Vector3().subVectors(foeBase, base).setY(0).normalize();
+    const right = new THREE.Vector3(-toFoe.z, 0, toFoe.x);
+    const placeOnPad = (fwd, lat, y = 0) => new THREE.Vector3(
+      base.x + toFoe.x * fwd + right.x * lat,
+      y,
+      base.z + toFoe.z * fwd + right.z * lat
+    );
+
+    // Stealth Rock: static sharp upward-pointing jagged rock spires anchored on the field
+    if (sr) {
+      const rockShades = [0x9c8868, 0x857256, 0xae9a79];
+      const spires = [
+        // Main sharp rock spires around front and flanks of the pad
+        { fwd: 1.55, lat: -1.18, r: 0.21, h: 0.88, tx: 0.08, tz: 0.14, shade: 0 },
+        { fwd: 1.72, lat: -0.45, r: 0.17, h: 0.62, tx: 0.12, tz: 0.05, shade: 2 },
+        { fwd: 1.66, lat: 0.56, r: 0.19, h: 0.72, tx: 0.1, tz: -0.08, shade: 1 },
+        { fwd: 1.44, lat: 1.28, r: 0.23, h: 0.96, tx: 0.06, tz: -0.16, shade: 0 },
+        { fwd: 0.52, lat: -1.74, r: 0.18, h: 0.78, tx: -0.04, tz: 0.14, shade: 1 },
+        { fwd: 0.36, lat: 1.76, r: 0.2, h: 0.82, tx: -0.05, tz: -0.12, shade: 2 },
+        // Secondary smaller crags tucked beside main spires
+        { fwd: 1.38, lat: -1.46, r: 0.13, h: 0.44, tx: 0.15, tz: 0.18, shade: 1 },
+        { fwd: 1.24, lat: 1.54, r: 0.14, h: 0.48, tx: 0.14, tz: -0.18, shade: 2 },
+        { fwd: 1.78, lat: 0.08, r: 0.13, h: 0.46, tx: 0.16, tz: 0, shade: 0 },
+      ];
+      spires.forEach((sp, i) => {
+        const geo = new THREE.ConeGeometry(sp.r, sp.h, 5);
+        const mat = new THREE.MeshStandardMaterial({
+          color: rockShades[sp.shade],
+          roughness: 0.88,
+          metalness: 0.06,
+          flatShading: true,
+        });
+        const rock = new THREE.Mesh(geo, mat);
+        const pos = placeOnPad(sp.fwd, sp.lat, sp.h * 0.42);
+        rock.position.copy(pos);
+        rock.rotation.set(sp.tx, i * 1.15, sp.tz);
+        group.add(rock);
+      });
+    }
+
+    // Spikes: static Showdown-style metallic 4-pronged caltrops resting on the floor (1–3 layers -> 3, 6, 9)
+    if (spk > 0) {
+      const spikeMat = new THREE.MeshStandardMaterial({
+        color: 0xd8e0eb,
+        metalness: 0.78,
+        roughness: 0.22,
+        flatShading: true,
+      });
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0x566070,
+        metalness: 0.6,
+        roughness: 0.38,
+      });
+      const slots = [
+        [1.15, -0.78, 1.05], [1.28, 0.02, 1.1], [1.1, 0.82, 1.02],
+        [0.48, -1.32, 0.95], [0.56, 1.32, 0.98], [1.54, -0.35, 0.88],
+        [1.52, 0.42, 0.92], [-0.25, -1.48, 0.9], [-0.2, 1.5, 0.94],
+      ];
+      const count = spk * 3;
+      for (let i = 0; i < count; i++) {
+        const [fwd, lat, sc] = slots[i];
+        const cal = this._buildCaltrop(spikeMat, coreMat, sc);
+        cal.position.copy(placeOnPad(fwd, lat, 0.095 * sc));
+        cal.rotation.y = i * 0.85;
+        group.add(cal);
+      }
+    }
+
+    // Toxic Spikes: static Showdown-style venomous purple caltrops + subtle sheen (1–2 layers -> 3, 6)
+    if (tspk > 0) {
+      const puddleGeo = new THREE.CircleGeometry(tspk > 1 ? 1.72 : 1.36, 28);
+      const puddleMat = new THREE.MeshBasicMaterial({
+        color: 0x9b3fd1,
+        transparent: true,
+        opacity: tspk > 1 ? 0.24 : 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const puddle = new THREE.Mesh(puddleGeo, puddleMat);
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(base.x, 0.055, base.z);
+      group.add(puddle);
+
+      const spikeMat = new THREE.MeshStandardMaterial({
+        color: 0xb95ee8,
+        emissive: 0x4b126b,
+        emissiveIntensity: 0.5,
+        metalness: 0.42,
+        roughness: 0.28,
+        flatShading: true,
+      });
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0x3b0f54,
+        metalness: 0.35,
+        roughness: 0.4,
+      });
+      const slots = [
+        [0.92, -0.96, 1.02], [1.02, 0.92, 1.0], [1.38, -0.02, 1.08],
+        [0.2, -1.42, 0.94], [0.22, 1.44, 0.96], [1.46, 0.54, 0.88],
+      ];
+      const count = tspk * 3;
+      for (let i = 0; i < count; i++) {
+        const [fwd, lat, sc] = slots[i];
+        const cal = this._buildCaltrop(spikeMat, coreMat, sc);
+        cal.position.copy(placeOnPad(fwd, lat, 0.095 * sc));
+        cal.rotation.y = i * 1.1 + 0.4;
+        group.add(cal);
+      }
+    }
+
+    // Sticky Web: crisp white radial spiderweb flat on the ground
+    if (web) {
+      const webVerts = [];
+      const spokes = 8;
+      const maxR = 2.05;
+      const y = 0.068;
+      for (let i = 0; i < spokes; i++) {
+        const a = (i / spokes) * Math.PI * 2;
+        webVerts.push(base.x, y, base.z, base.x + Math.cos(a) * maxR, y, base.z + Math.sin(a) * maxR);
+      }
+      for (const frac of [0.38, 0.68, 1.0]) {
+        const r = maxR * frac;
+        for (let i = 0; i < spokes; i++) {
+          const a1 = (i / spokes) * Math.PI * 2;
+          const a2 = ((i + 1) / spokes) * Math.PI * 2;
+          webVerts.push(
+            base.x + Math.cos(a1) * r, y, base.z + Math.sin(a1) * r,
+            base.x + Math.cos(a2) * r, y, base.z + Math.sin(a2) * r
+          );
+        }
+      }
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(webVerts, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xf4f8ff,
+        transparent: true,
+        opacity: 0.62,
+      });
+      group.add(new THREE.LineSegments(lineGeo, lineMat));
+    }
+
+    // Screens & Aurora Veil: curved translucent energy shields facing the opponent
+    const screens = [];
+    if (ref) screens.push({ color: 0xffb74d, offset: 0 });
+    if (ls) screens.push({ color: 0x64d8ff, offset: 0.22 });
+    if (av) screens.push({ color: 0x8ef5e4, offset: 0.12 });
+    screens.forEach((sc, idx) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: sc.color,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const wall = new THREE.Mesh(this._geoWave, mat);
+      wall.scale.set(1.1, 1.12, 0.42);
+      wall.position.set(
+        base.x + toFoe.x * (1.75 + sc.offset + idx * 0.08),
+        1.05,
+        base.z + toFoe.z * (1.75 + sc.offset + idx * 0.08)
+      );
+      wall.lookAt(foeBase.x, 1.05, foeBase.z);
+      wall.userData.screen = { phase: idx * 1.4 };
+      group.add(wall);
+    });
   }
 
   _addFx(mesh, duration, updater, disposeGeo = false) {
@@ -167,6 +411,7 @@ export class BattleVFX3D {
   }
 
   playSwitch(side) {
+    this.faintedSides.delete(side);
     const target = basePosForSide(side, this.mySide);
     const start = side === this.mySide
       ? new THREE.Vector3(-6.2, 2.2, 5.8)
@@ -691,10 +936,11 @@ export class BattleVFX3D {
   }
 
   playFaint(side) {
+    this.faintedSides.add(side);
     const pos = basePosForSide(side, this.mySide);
-    this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), 0xff5a5a, { maxScale: 2.1, duration: 0.65 });
-    this._addUnitAnim(side, 0.82, (t) => ({
-      y: -easeOutCubic(t) * 1.4,
+    this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), 0xff5a5a, { maxScale: 2.1, duration: 0.72 });
+    this._addUnitAnim(side, 0.95, (t) => ({
+      y: -easeOutCubic(t) * 1.55,
       scale: 1 - t * 0.35,
       opacity: Math.max(0, 1 - t * 1.15),
     }));
@@ -768,6 +1014,9 @@ export class BattleVFX3D {
   getUnitOffset(side) {
     const out = createZeroOffset();
     const list = this.unitAnims[side] || [];
+    if (list.length === 0 && this.faintedSides.has(side)) {
+      return { x: 0, y: -1.55, z: 0, scale: 0.65, opacity: 0, flash: 0 };
+    }
     for (const a of list) {
       const t = Math.min(1, a.age / a.duration);
       const s = a.sampler(t);
@@ -857,11 +1106,26 @@ export class BattleVFX3D {
     if (this.terrainRing) {
       this.terrainRing.rotation.z += dt * 0.28;
     }
+
+    // Gentle shimmer on persistent screen barriers (Stealth Rock & Spikes remain completely static)
+    this._hazardAnimTime += dt;
+    for (const side of ['p1', 'p2']) {
+      const g = this.hazardGroups[side];
+      if (!g || !g.children.length) continue;
+      for (const ch of g.children) {
+        if (ch.userData.screen && ch.material) {
+          ch.material.opacity = 0.17 + Math.sin(this._hazardAnimTime * 2.4 + ch.userData.screen.phase) * 0.06;
+        }
+      }
+    }
   }
 
   dispose() {
     for (const ef of this.effects) this.root.remove(ef.mesh);
     this.effects = [];
+    this.faintedSides.clear();
+    this._clearGroup(this.hazardGroups.p1);
+    this._clearGroup(this.hazardGroups.p2);
     this.scene.remove(this.root);
     [
       this._geoSphere, this._geoSmallSphere, this._geoRing, this._geoOcta,

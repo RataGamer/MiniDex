@@ -7,6 +7,9 @@ import {
 import { CalloutStack } from './CalloutStack.js';
 import { buildBackdropSvg, getScenario2DMeta } from './backdrops2d.js';
 
+const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
+const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
+
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -68,25 +71,143 @@ export class Stage2D {
 
   _buildTeamBalls(side) {
     const total = side.totalPokemon || 6;
-    const balls = [];
+    const icons = [];
     for (let i = 0; i < total; i++) {
       const p = side.pokemon[i];
       if (!p) {
-        balls.push(`<span class="bt-ball unknown" aria-label="Sin revelar">?</span>`);
+        icons.push(`<span class="bt-ticon unknown" aria-label="Sin revelar" title="Pokémon sin revelar">${POKEBALL_SVG}</span>`);
       } else {
         const cls = p.fainted ? 'fnt' : p.status ? 'sts' : p.active ? 'act' : 'ok';
         const title = this.dex.speciesName(p.species);
-        balls.push(
-          `<span class="bt-ball ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
-          `<i style="background:${p.fainted ? '#444' : hpColor(p.hpPercent)}"></i></span>`
+        const st = STATUS_ES[p.status];
+        const key = `mini|${p.speciesId}`;
+        const urls = this.dex.miniIconUrl(p.species);
+        const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+        icons.push(
+          `<span class="bt-ticon ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
+          `<img src="${esc(src)}" alt="${esc(title)}" data-key="${esc(key)}" data-fb1="${esc(urls.fallback)}" data-fb2="${esc(urls.artFallback)}" loading="lazy">` +
+          `${p.fainted ? '<em class="bt-ticon-x" aria-hidden="true">×</em>' : ''}` +
+          `${!p.fainted && st ? `<i class="bt-ticon-st" style="background:${st.color}" aria-hidden="true"></i>` : ''}` +
+          `</span>`
         );
       }
     }
-    return balls.join('');
+    return icons.join('');
+  }
+
+  _bindMiniIconFallbacks(ballsEl) {
+    if (!ballsEl) return;
+    ballsEl.querySelectorAll('img[data-fb1]').forEach((img) => {
+      img.addEventListener('error', () => {
+        const fb1 = img.dataset.fb1;
+        const fb2 = img.dataset.fb2;
+        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
+          img.dataset.step = '1';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb1);
+          img.src = fb1;
+        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
+          img.dataset.step = '2';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb2);
+          img.src = fb2;
+        } else {
+          img.style.opacity = '0.3';
+        }
+      }, { once: false });
+    });
+  }
+
+  _buildHazards2D(side) {
+    const conds = side?.conditions || {};
+    const sr = conds.stealthrock ? 1 : 0;
+    const spk = conds.spikes ? Math.min(3, conds.spikes.layers || 1) : 0;
+    const tspk = conds.toxicspikes ? Math.min(2, conds.toxicspikes.layers || 1) : 0;
+    const web = conds.stickyweb ? 1 : 0;
+    const ref = conds.reflect ? 1 : 0;
+    const ls = conds.lightscreen ? 1 : 0;
+    const av = conds.auroraveil ? 1 : 0;
+    const key = `sr${sr}|sp${spk}|ts${tspk}|w${web}|r${ref}|l${ls}|a${av}`;
+    if (!sr && !spk && !tspk && !web && !ref && !ls && !av) return { key, html: '' };
+
+    const parts = [];
+    if (web) {
+      parts.push(`<g stroke="rgba(244,248,255,0.68)" stroke-width="1.3" fill="none">
+        <ellipse cx="110" cy="84" rx="78" ry="19"/>
+        <ellipse cx="110" cy="84" rx="52" ry="12.5"/>
+        <ellipse cx="110" cy="84" rx="26" ry="6"/>
+        <line x1="32" y1="84" x2="188" y2="84"/>
+        <line x1="110" y1="65" x2="110" y2="103"/>
+        <line x1="55" y1="71" x2="165" y2="97"/>
+        <line x1="165" y1="71" x2="55" y2="97"/>
+      </g>`);
+    }
+    const drawCaltrop = (x, y, s, hi, mid, dk) => `
+      <g transform="translate(${x},${y}) scale(${s})">
+        <polygon points="-2,0 -9,-3 -1,2" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
+        <polygon points="2,0 9,-3 1,2" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
+        <polygon points="0,1 -5,6 0,3 5,6" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
+        <polygon points="0,-10 -2.6,1 0,2.5 2.6,1" fill="${hi}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
+        <polygon points="0,-10 0,2.5 2.6,1" fill="${mid}" opacity="0.72"/>
+      </g>`;
+    if (tspk > 0) {
+      parts.push(`<ellipse cx="110" cy="88" rx="${tspk > 1 ? 74 : 56}" ry="${tspk > 1 ? 13 : 9}" fill="rgba(168,79,212,0.22)"/>`);
+      const coords = tspk > 1
+        ? [[52, 92, 0.96], [78, 97, 1.05], [104, 99, 1.02], [130, 97, 1.05], [156, 92, 0.96], [174, 86, 0.88]]
+        : [[64, 94, 1.04], [110, 98, 1.08], [156, 94, 1.04]];
+      for (const [x, y, s] of coords) {
+        parts.push(drawCaltrop(x, y, s, '#d384fa', '#8e32c2', '#3a0f52'));
+      }
+    }
+    if (spk > 0) {
+      const coords = spk >= 3
+        ? [[40, 92, 0.92], [60, 97, 1.0], [82, 93, 0.96], [102, 100, 1.08], [122, 94, 0.98], [142, 99, 1.04], [162, 92, 0.95], [180, 87, 0.88], [92, 86, 0.86]]
+        : spk === 2
+          ? [[50, 93, 0.98], [76, 98, 1.04], [106, 99, 1.06], [136, 97, 1.02], [164, 92, 0.96], [118, 86, 0.86]]
+          : [[68, 95, 1.05], [110, 99, 1.1], [152, 94, 1.05]];
+      for (const [x, y, s] of coords) {
+        parts.push(drawCaltrop(x, y, s, '#eaf0f8', '#98a5b8', '#3c4554'));
+      }
+    }
+    if (sr) {
+      const drawSpire = (x, y, h, w) => `
+        <g transform="translate(${x},${y})">
+          <polygon points="0,${-h} ${-w},0 ${w},0" fill="#9a876a" stroke="#534634" stroke-width="1.1" stroke-linejoin="round"/>
+          <polygon points="0,${-h} ${-w},0 ${-w * 0.15},0" fill="#c9b89b" opacity="0.82"/>
+          <polygon points="0,${-h} ${w * 0.25},0 ${w},0" fill="#63543f" opacity="0.72"/>
+        </g>`;
+      const spires = [
+        [24, 94, 30, 9],
+        [44, 99, 22, 7.5],
+        [62, 101, 16, 6],
+        [158, 101, 17, 6],
+        [176, 98, 25, 8],
+        [196, 93, 33, 9.5],
+      ];
+      for (const [x, y, h, w] of spires) {
+        parts.push(drawSpire(x, y, h, w));
+      }
+    }
+    if (ref || ls || av) {
+      const col = av ? 'rgba(142,245,228,0.45)' : ls ? 'rgba(100,216,255,0.45)' : 'rgba(255,183,77,0.45)';
+      const stroke = av ? '#8ef5e4' : ls ? '#64d8ff' : '#ffb74d';
+      parts.push(`<path d="M18,22 Q110,4 202,22 L202,74 Q110,56 18,74 Z" fill="${col}" fill-opacity="0.22" stroke="${stroke}" stroke-opacity="0.6" stroke-width="1.5"/>`);
+    }
+
+    return {
+      key,
+      html: `<svg viewBox="0 0 220 110" preserveAspectRatio="xMidYMax meet">${parts.join('')}</svg>`,
+    };
+  }
+
+  _patchHazards2D(el, side) {
+    if (!el) return;
+    const { key, html } = this._buildHazards2D(side);
+    if (el.dataset.hkey === key) return;
+    el.dataset.hkey = key;
+    el.innerHTML = html;
   }
 
   _buildConditions(side) {
-    const entries = Object.values(side.conditions || {});
+    const entries = Object.values(side.conditions || {}).filter((c) => !VISUAL_HAZARD_IDS.has(c.id));
     if (!entries.length) return '';
     return `<div class="bt-conds">${entries.map((c) => {
       const lbl = this.dex.conditionName(c.id || c.name);
@@ -116,7 +237,7 @@ export class Stage2D {
     const gender = poke.gender === 'M' ? '<em style="color:#8fbcff">♂</em>' : poke.gender === 'F' ? '<em style="color:#ff9fc0">♀</em>' : '';
 
     return `
-      <div class="bt-plate ${isSelf ? 'self' : 'foe'}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-slot="${poke.slot ?? ''}">
+      <div class="bt-plate ${isSelf ? 'self' : 'foe'}">
         <div class="bt-plate-top">
           <b>${esc(name)}</b> ${gender}
           <span class="bt-lvl">Nv.${poke.level}</span>
@@ -133,7 +254,7 @@ export class Stage2D {
   }
 
   _buildSprite(poke, isSelf) {
-    if (!poke || poke.fainted) return '';
+    if (!poke) return '';
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
     const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
@@ -141,7 +262,7 @@ export class Stage2D {
     const alt = esc(this.dex.speciesName(poke.species));
 
     return `
-      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-slot="${poke.slot ?? ''}">
+      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="0">
         <div class="bt-pad"></div>
         <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
              src="${esc(src)}"
@@ -192,10 +313,12 @@ export class Stage2D {
             <div class="bt-field-row">
               <div class="bt-battler self">
                 <div class="bt-slot-self-hud"></div>
+                <div class="bt-hazards-2d self" aria-hidden="true"></div>
                 <div class="bt-slot-self-sprite"></div>
               </div>
               <div class="bt-battler foe">
                 <div class="bt-slot-foe-hud"></div>
+                <div class="bt-hazards-2d foe" aria-hidden="true"></div>
                 <div class="bt-slot-foe-sprite"></div>
               </div>
             </div>
@@ -210,15 +333,22 @@ export class Stage2D {
     }
 
     shell.querySelector('.bt-team-strip.self .bt-side-nm').textContent = mySide.name || 'Tú';
-    shell.querySelector('.bt-team-strip.self .bt-balls').innerHTML = this._buildTeamBalls(mySide);
+    const selfBallsEl = shell.querySelector('.bt-team-strip.self .bt-balls');
+    selfBallsEl.innerHTML = this._buildTeamBalls(mySide);
+    this._bindMiniIconFallbacks(selfBallsEl);
     shell.querySelector('.bt-team-strip.foe .bt-side-nm').textContent = foeSide.name || 'Rival';
-    shell.querySelector('.bt-team-strip.foe .bt-balls').innerHTML = this._buildTeamBalls(foeSide);
+    const foeBallsEl = shell.querySelector('.bt-team-strip.foe .bt-balls');
+    foeBallsEl.innerHTML = this._buildTeamBalls(foeSide);
+    this._bindMiniIconFallbacks(foeBallsEl);
     shell.querySelector('.bt-turn-pill').textContent = state.turn > 0 ? `Turno ${state.turn}` : 'Inicio';
     shell.querySelector('.bt-fields').innerHTML = fieldPills.join('');
 
     const arena = shell.querySelector('.bt-arena');
     arena.className = `bt-arena bt-arena-2d ${weatherCls} ${terrainCls}`.trim();
     arena.dataset.scenario = this.scenarioId;
+
+    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.self'), mySide);
+    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.foe'), foeSide);
 
     this._patchSlot(shell.querySelector('.bt-slot-foe-hud'), this._buildUnitPlate(foeActive, false) + this._buildConditions(foeSide), foeActive);
     this._patchSlot(shell.querySelector('.bt-slot-self-hud'), this._buildUnitPlate(myActive, true) + this._buildConditions(mySide), myActive);
@@ -265,8 +395,14 @@ export class Stage2D {
   }
 
   _patchSprite(slotEl, poke, isSelf) {
-    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.fainted ? 1 : 0}|${poke.terastallized ? 1 : 0}` : '';
-    if (slotEl.dataset.key === nextKey) return;
+    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}` : '';
+    if (slotEl.dataset.key === nextKey) {
+      const existing = slotEl.querySelector('.bt-unit');
+      if (existing && poke) {
+        existing.classList.toggle('fnt', Boolean(poke.fainted));
+      }
+      return;
+    }
     slotEl.dataset.key = nextKey;
     slotEl.innerHTML = this._buildSprite(poke, isSelf);
 
