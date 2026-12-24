@@ -1,0 +1,957 @@
+import { Dex, toID } from '@pkmn/sim';
+import { CAT_ES, STAT_NAME_ES, TYPE_ES } from '../i18n/SpanishDex.js';
+import {
+  CUSTOM_FORMATS,
+  STAT_KEYS,
+  calculateStat,
+  createDefaultSet,
+  createEmptyTeam,
+  exportShowdownText,
+  getAllItemsForFormat,
+  getAllNatures,
+  getAllSpeciesForFormat,
+  getFormatMeta,
+  getLearnsetMoves,
+  getNatureLabelEs,
+  importShowdownText,
+  loadTeams,
+  makeId,
+  normalizeSet,
+  saveTeams,
+  totalEvs,
+  validateTeamForFormat,
+} from './TeamStorage.js';
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function normSearch(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+const TERA_TYPES = Object.keys(TYPE_ES).filter((t) => t !== 'stellar');
+
+export class TeamBuilderView {
+  constructor(container, dex, bridge, { onBack, onPlayBot, onTeamsChanged, initialTeamId = null } = {}) {
+    this.container = container;
+    this.dex = dex;
+    this.bridge = bridge || window.__MINIDEX__;
+    this.onBack = onBack || (() => {});
+    this.onPlayBot = onPlayBot || (() => {});
+    this.onTeamsChanged = onTeamsChanged || (() => {});
+
+    this.teams = loadTeams();
+    if (!this.teams.length) {
+      this.teams = [createEmptyTeam('gen9ou', 'Mi primer equipo')];
+      saveTeams(this.teams);
+    }
+
+    this.activeTeamId = (initialTeamId && this.teams.some((t) => t.id === initialTeamId))
+      ? initialTeamId
+      : this.teams[0].id;
+    this.activeSlot = 0;
+    this.showValidationDetails = false;
+    this._learnset = [];
+    this._learnsetKey = '';
+    this._copyFeedback = '';
+    this._copyTimer = null;
+    this._modalMode = null; // null | 'io'
+    this._modalError = '';
+    this._pendingAddFocus = false;
+    this._destroyed = false;
+
+    this._onDocClick = (e) => {
+      if (!e.target.closest('.bt-tb-ac')) {
+        this.container.querySelectorAll('.bt-tb-ac-list').forEach((el) => { el.hidden = true; });
+      }
+    };
+    document.addEventListener('click', this._onDocClick);
+
+    this._render();
+  }
+
+  _activeTeam() {
+    let t = this.teams.find((x) => x.id === this.activeTeamId);
+    if (!t) {
+      t = this.teams[0];
+      this.activeTeamId = t?.id || '';
+    }
+    return t;
+  }
+
+  _persist() {
+    const team = this._activeTeam();
+    if (team) team.updatedAt = Date.now();
+    saveTeams(this.teams);
+    this.onTeamsChanged(this.teams);
+  }
+
+  _ensureLearnset(team, set) {
+    if (!team || !set) return;
+    const key = `${toID(set.species)}|${team.formatId}`;
+    if (this._learnsetKey === key) return;
+    this._learnsetKey = key;
+    this._learnset = [];
+    void getLearnsetMoves(set.species, team.formatId).then((moves) => {
+      if (this._destroyed || this._learnsetKey !== key) return;
+      this._learnset = moves;
+    });
+  }
+
+  _spriteHtml(speciesName, shiny = false, cls = '') {
+    const urls = this.dex.spriteUrl(speciesName, { side: 'front', shiny });
+    const src = urls.fallback || urls.artFallback;
+    return `<img class="${cls}" src="${esc(src)}" data-fb="${esc(urls.artFallback)}" alt="${esc(this.dex.speciesName(speciesName))}" loading="lazy">`;
+  }
+
+  _bindSpriteFallbacks(root) {
+    root.querySelectorAll('img[data-fb]').forEach((img) => {
+      img.addEventListener('error', () => {
+        if (img.dataset.step === '1') {
+          img.style.opacity = '0.25';
+          return;
+        }
+        img.dataset.step = '1';
+        img.src = img.dataset.fb;
+      });
+    });
+  }
+
+  _render() {
+    const team = this._activeTeam();
+    if (!team) return;
+    if (this.activeSlot >= team.sets.length) {
+      this.activeSlot = Math.max(0, team.sets.length - 1);
+    }
+    const activeSet = team.sets[this.activeSlot] || null;
+    if (activeSet) this._ensureLearnset(team, activeSet);
+
+    const validation = validateTeamForFormat(team.sets, team.formatId);
+
+    const sidebarItems = this.teams.map((t) => {
+      const v = validateTeamForFormat(t.sets, t.formatId);
+      const isOn = t.id === team.id;
+      const fmt = getFormatMeta(t.formatId);
+      const miniSprites = t.sets.slice(0, 6).map((s) => this._spriteHtml(s.species, s.shiny, 'bt-tb-mini')).join('');
+      return `
+        <div class="bt-tb-tcard${isOn ? ' on' : ''}" data-team-id="${esc(t.id)}">
+          <div class="bt-tb-tcard-top">
+            <b>${esc(t.name)}</b>
+            <span class="bt-tb-vbadge ${v.valid ? 'ok' : 'warn'}">${v.valid ? '✓' : `⚠ ${v.errors.length}`}</span>
+          </div>
+          <div class="bt-tb-tcard-meta">
+            <span>${esc(fmt.name)}</span>
+            <span>${t.sets.length}/6</span>
+          </div>
+          <div class="bt-tb-mini-row">
+            ${miniSprites || '<small class="mu">Equipo vacío</small>'}
+          </div>
+          <div class="bt-tb-tcard-acts">
+            <button type="button" class="bt-tb-icon-btn" data-dup-team="${esc(t.id)}" title="Duplicar equipo">Duplicar</button>
+            <button type="button" class="bt-tb-icon-btn danger" data-del-team="${esc(t.id)}" title="Eliminar equipo">Eliminar</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const slotCards = [];
+    for (let i = 0; i < 6; i++) {
+      const s = team.sets[i];
+      if (s) {
+        const sp = Dex.species.get(s.species);
+        const typeDots = (sp.types || []).map((t) => {
+          const [, tc] = this.dex.typeInfo(t);
+          return `<i style="background:${tc}" title="${esc(this.dex.typeName(t))}"></i>`;
+        }).join('');
+        const isSel = i === this.activeSlot;
+        slotCards.push(`
+          <div class="bt-tb-slot${isSel ? ' on' : ''}" data-slot="${i}">
+            <div class="bt-tb-slot-acts">
+              <button type="button" data-mv-slot="${i}" data-dir="-1" title="Mover izquierda" ${i === 0 ? 'disabled' : ''}>←</button>
+              <button type="button" data-mv-slot="${i}" data-dir="1" title="Mover derecha" ${i === team.sets.length - 1 ? 'disabled' : ''}>→</button>
+              <button type="button" class="danger" data-rm-slot="${i}" title="Quitar Pokémon">×</button>
+            </div>
+            ${this._spriteHtml(s.species, s.shiny, 'bt-tb-slot-img')}
+            <b>${esc(s.name || this.dex.speciesName(s.species))}</b>
+            <small>${s.item ? esc(this.dex.itemName(s.item)) : 'Sin objeto'}</small>
+            <div class="bt-tb-slot-types">${typeDots}</div>
+          </div>
+        `);
+      } else {
+        slotCards.push(`
+          <button type="button" class="bt-tb-slot empty" data-add-slot="1">
+            <span>+</span>
+            <small>Añadir Pokémon</small>
+          </button>
+        `);
+      }
+    }
+
+    const fmtOpts = CUSTOM_FORMATS.map((f) => (
+      `<option value="${f.id}" ${team.formatId === f.id ? 'selected' : ''}>${esc(f.name)}</option>`
+    )).join('');
+
+    const valDetailsHtml = this.showValidationDetails && !validation.valid
+      ? `<ul class="bt-tb-val-list">${validation.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`
+      : '';
+
+    this.container.innerHTML = `
+      <div class="bt-tb-bar">
+        <div class="bt-title-grp">
+          <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-tb-back">← Modos</button>
+          <h1>Mis Equipos</h1>
+          <span class="bt-badge">${this.teams.length} ${this.teams.length === 1 ? 'equipo guardado' : 'equipos guardados'}</span>
+        </div>
+        <div class="bt-actions">
+          <button type="button" class="btn bt-btn-ghost" id="bt-tb-import-top">Importar Showdown</button>
+          <button type="button" class="btn on" id="bt-tb-new-team">+ Nuevo equipo</button>
+        </div>
+      </div>
+
+      <div class="bt-tb-layout">
+        <aside class="bt-tb-sidebar cr" aria-label="Equipos guardados">
+          <div class="bt-tb-side-hd">
+            <span class="eyb">Tus equipos</span>
+          </div>
+          <div class="bt-tb-tlist">${sidebarItems}</div>
+        </aside>
+
+        <section class="bt-tb-main">
+          <div class="bt-tb-head cr">
+            <div class="bt-tb-head-fields">
+              <input type="text" class="bt-online-input bt-tb-name-in" id="bt-tb-name" value="${esc(team.name)}" maxlength="32" placeholder="Nombre del equipo" aria-label="Nombre del equipo">
+              <select class="bt-online-input bt-tb-fmt-sel" id="bt-tb-fmt" aria-label="Formato">${fmtOpts}</select>
+              <button type="button" class="bt-tb-val-pill ${validation.valid ? 'ok' : 'warn'}" id="bt-tb-val-btn">
+                ${validation.valid ? '✓ Válido' : `⚠ ${validation.errors.length} ${validation.errors.length === 1 ? 'aviso' : 'avisos'}`}
+              </button>
+            </div>
+            <div class="bt-tb-head-acts">
+              <button type="button" class="btn bt-btn-ghost" id="bt-tb-io">Importar / Exportar</button>
+              <button type="button" class="btn on" id="bt-tb-play" ${validation.valid ? '' : 'disabled'}>Probar contra Bot</button>
+            </div>
+            ${valDetailsHtml}
+          </div>
+
+          <div class="bt-tb-slots">${slotCards.join('')}</div>
+
+          ${activeSet ? this._renderEditorHtml(team, activeSet) : this._renderEmptyEditorHtml()}
+        </section>
+      </div>
+
+      ${this._modalMode === 'io' ? this._renderIoModalHtml(team) : ''}
+    `;
+
+    this._bindSpriteFallbacks(this.container);
+    this._bindEvents(team, activeSet);
+  }
+
+  _renderEmptyEditorHtml() {
+    return `
+      <div class="bt-tb-editor empty cr">
+        <div class="bt-tb-empty-box">
+          <h2>Añade tu primer Pokémon</h2>
+          <p class="mu">Busca cualquier especie en español o inglés, o pega un equipo en formato de texto de Pokémon Showdown.</p>
+          <div class="bt-code-actions">
+            <button type="button" class="btn on" id="bt-tb-empty-add">+ Añadir Pokémon</button>
+            <button type="button" class="btn bt-btn-ghost" id="bt-tb-empty-io">Pegar de Showdown</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderEditorHtml(team, set) {
+    const sp = Dex.species.get(set.species);
+    const [priName, priColor] = this.dex.typeInfo(sp.types?.[0] || 'Normal');
+    void priName;
+    const typeBadges = (sp.types || []).map((t) => {
+      const [tn, tc] = this.dex.typeInfo(t);
+      return `<span class="tp" style="--tc:${tc}">${esc(tn)}</span>`;
+    }).join('');
+
+    const abEntries = [];
+    for (const slot of ['0', '1', 'H', 'S']) {
+      const abName = sp.abilities?.[slot];
+      if (!abName) continue;
+      if (abEntries.some((x) => toID(x.name) === toID(abName))) continue;
+      abEntries.push({ name: abName, slot });
+    }
+    const abOpts = abEntries.map((a) => {
+      const es = this.dex.abilityName(a.name);
+      const tag = a.slot === 'H' ? ' (Oculta)' : a.slot === 'S' ? ' (Especial)' : '';
+      return `<option value="${esc(a.name)}" ${toID(set.ability) === toID(a.name) ? 'selected' : ''}>${esc(es)}${tag}</option>`;
+    }).join('');
+
+    const teraOpts = TERA_TYPES.map((t) => {
+      const cap = t.charAt(0).toUpperCase() + t.slice(1);
+      const [tn] = this.dex.typeInfo(t);
+      return `<option value="${cap}" ${toID(set.teraType) === t ? 'selected' : ''}>${esc(tn)}</option>`;
+    }).join('');
+
+    const natureOpts = getAllNatures().map((n) => (
+      `<option value="${esc(n.name)}" ${set.nature === n.name ? 'selected' : ''}>${esc(getNatureLabelEs(n.name))}</option>`
+    )).join('');
+
+    const evSum = totalEvs(set.evs);
+    const evRem = Math.max(0, 508 - evSum);
+    const natureObj = Dex.natures.get(set.nature || 'Hardy');
+
+    const statRows = STAT_KEYS.map((k) => {
+      const base = sp.baseStats?.[k] || 1;
+      const ev = set.evs?.[k] || 0;
+      const iv = set.ivs?.[k] ?? 31;
+      const finalVal = calculateStat(k, base, iv, ev, set.level, set.nature, sp.id);
+      const pct = Math.min(100, Math.round((finalVal / (k === 'hp' ? 520 : 480)) * 100));
+      const mod = natureObj.plus === k ? 'up' : natureObj.minus === k ? 'dn' : '';
+      const modSym = mod === 'up' ? ' +' : mod === 'dn' ? ' −' : '';
+      return `
+        <div class="bt-tb-stat-row" data-stat="${k}">
+          <span class="bt-tb-stat-lbl ${mod}">${esc(STAT_NAME_ES[k])}${modSym}</span>
+          <span class="bt-tb-stat-base">${base}</span>
+          <input type="range" class="bt-tb-ev-range" data-ev-range="${k}" min="0" max="252" step="4" value="${ev}" aria-label="EV ${esc(STAT_NAME_ES[k])}">
+          <input type="number" class="bt-tb-num" data-ev-num="${k}" min="0" max="252" value="${ev}" aria-label="EV número ${esc(STAT_NAME_ES[k])}">
+          <input type="number" class="bt-tb-num iv" data-iv-num="${k}" min="0" max="31" value="${iv}" aria-label="IV ${esc(STAT_NAME_ES[k])}">
+          <b class="bt-tb-stat-val" data-stat-val="${k}">${finalVal}</b>
+          <div class="bt-stbar bt-tb-stat-bar"><i data-stat-bar="${k}" style="width:${pct}%"></i></div>
+        </div>
+      `;
+    }).join('');
+
+    const moveSlots = [0, 1, 2, 3].map((idx) => {
+      const mName = set.moves?.[idx] || '';
+      const mv = mName ? Dex.moves.get(mName) : null;
+      const esVal = mName ? this.dex.moveName(mName) : '';
+      const [, mc] = mv?.exists ? this.dex.typeInfo(mv.type) : ['', '#666'];
+      return `
+        <div class="bt-tb-ac bt-tb-move-ac" data-move-wrap="${idx}">
+          <div class="bt-tb-in-wrap" style="--mc:${mv?.exists ? mc : 'rgba(255,255,255,.15)'}">
+            <span class="bt-tb-dot"></span>
+            <input type="text"
+                   class="bt-online-input bt-tb-move-in"
+                   data-move-in="${idx}"
+                   value="${esc(esVal)}"
+                   placeholder="Movimiento ${idx + 1}…"
+                   autocomplete="off"
+                   spellcheck="false"
+                   ${mv?.exists ? `data-tip-kind="move" data-tip-id="${esc(mv.id)}"` : ''}>
+            ${mName ? `<button type="button" class="bt-tb-clear" data-clr-move="${idx}" aria-label="Quitar movimiento">×</button>` : ''}
+          </div>
+          <div class="bt-tb-ac-list" data-move-list="${idx}" hidden></div>
+        </div>
+      `;
+    }).join('');
+
+    const itemObj = set.item ? Dex.items.get(set.item) : null;
+    const itemEs = set.item ? this.dex.itemName(set.item) : '';
+    const abilityId = set.ability ? toID(set.ability) : '';
+
+    return `
+      <div class="bt-tb-editor cr" style="--tb-tc:${priColor}">
+        <div class="bt-tb-col-id">
+          <div class="bt-tb-preview">
+            ${this._spriteHtml(set.species, set.shiny, 'bt-tb-big-sprite')}
+            <div class="bt-tb-types">${typeBadges}</div>
+          </div>
+
+          <div class="bt-tb-field">
+            <label class="eyb" for="bt-tb-species">Pokémon</label>
+            <div class="bt-tb-ac">
+              <input type="text" class="bt-online-input" id="bt-tb-species" value="${esc(this.dex.speciesName(set.species))}" placeholder="Buscar Pokémon…" autocomplete="off" spellcheck="false">
+              <div class="bt-tb-ac-list" id="bt-tb-species-list" hidden></div>
+            </div>
+          </div>
+
+          <div class="bt-tb-row2">
+            <div class="bt-tb-field">
+              <label class="eyb" for="bt-tb-nick">Mote</label>
+              <input type="text" class="bt-online-input" id="bt-tb-nick" value="${esc(set.name)}" maxlength="18" placeholder="Opcional">
+            </div>
+            <div class="bt-tb-field">
+              <label class="eyb" for="bt-tb-tera">Teratipo</label>
+              <select class="bt-online-input" id="bt-tb-tera">${teraOpts}</select>
+            </div>
+          </div>
+
+          <div class="bt-tb-row3">
+            <div class="bt-tb-field">
+              <label class="eyb" for="bt-tb-lvl">Nivel</label>
+              <input type="number" class="bt-online-input" id="bt-tb-lvl" min="1" max="100" value="${set.level}">
+            </div>
+            <div class="bt-tb-field">
+              <label class="eyb" for="bt-tb-gender">Género</label>
+              <select class="bt-online-input" id="bt-tb-gender">
+                <option value="" ${!set.gender ? 'selected' : ''}>Auto</option>
+                <option value="M" ${set.gender === 'M' ? 'selected' : ''}>♂</option>
+                <option value="F" ${set.gender === 'F' ? 'selected' : ''}>♀</option>
+              </select>
+            </div>
+            <div class="bt-tb-field">
+              <label class="eyb" for="bt-tb-shiny">Shiny</label>
+              <button type="button" id="bt-tb-shiny" class="bt-tb-toggle${set.shiny ? ' on' : ''}">✨ ${set.shiny ? 'Sí' : 'No'}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bt-tb-col-mid">
+          <div class="bt-tb-field">
+            <label class="eyb" for="bt-tb-ability">Habilidad</label>
+            <select class="bt-online-input" id="bt-tb-ability" ${abilityId ? `data-tip-kind="ability" data-tip-id="${esc(abilityId)}"` : ''}>${abOpts}</select>
+          </div>
+
+          <div class="bt-tb-field">
+            <label class="eyb" for="bt-tb-item">Objeto</label>
+            <div class="bt-tb-ac">
+              <div class="bt-tb-in-wrap plain">
+                <input type="text"
+                       class="bt-online-input"
+                       id="bt-tb-item"
+                       value="${esc(itemEs)}"
+                       placeholder="Sin objeto (busca en ES/EN)…"
+                       autocomplete="off"
+                       spellcheck="false"
+                       ${itemObj?.exists ? `data-tip-kind="item" data-tip-id="${esc(itemObj.id)}"` : ''}>
+                ${set.item ? '<button type="button" class="bt-tb-clear" id="bt-tb-clr-item" aria-label="Quitar objeto">×</button>' : ''}
+              </div>
+              <div class="bt-tb-ac-list" id="bt-tb-item-list" hidden></div>
+            </div>
+          </div>
+
+          <div class="bt-tb-field">
+            <span class="eyb">Movimientos</span>
+            <div class="bt-tb-moves">${moveSlots}</div>
+          </div>
+        </div>
+
+        <div class="bt-tb-col-stats">
+          <div class="bt-tb-field">
+            <label class="eyb" for="bt-tb-nature">Naturaleza</label>
+            <select class="bt-online-input" id="bt-tb-nature">${natureOpts}</select>
+          </div>
+
+          <div class="bt-tb-ev-hd">
+            <span class="bt-tb-ev-pill${evRem === 0 ? ' full' : ''}" id="bt-tb-ev-rem">EVs restantes: ${evRem} / 508</span>
+            <button type="button" class="bt-tb-icon-btn" id="bt-tb-ev-reset">0 EVs</button>
+          </div>
+
+          <div class="bt-tb-stat-head">
+            <span>Stat</span>
+            <span>Base</span>
+            <span>EV slider</span>
+            <span>EV</span>
+            <span>IV</span>
+            <span>Total</span>
+            <span></span>
+          </div>
+          <div class="bt-tb-stats">${statRows}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderIoModalHtml(team) {
+    const exported = exportShowdownText(team.sets);
+    return `
+      <div class="bt-settings-backdrop" id="bt-tb-io-modal">
+        <div class="bt-settings-card cr bt-tb-io-card" role="dialog" aria-modal="true" aria-labelledby="bt-tb-io-title">
+          <div class="bt-settings-hd">
+            <h2 id="bt-tb-io-title">Importar / Exportar (Showdown)</h2>
+            <button type="button" class="bt-settings-close" id="bt-tb-io-close" aria-label="Cerrar">×</button>
+          </div>
+          <div class="bt-settings-body">
+            <p class="mu bt-tb-io-desc">Pega un equipo en formato de texto de Pokémon Showdown o copia el actual para compartirlo.</p>
+            ${this._modalError ? `<div class="bt-online-err" role="alert">${esc(this._modalError)}</div>` : ''}
+            <textarea class="bt-online-input bt-tb-textarea" id="bt-tb-io-text" rows="13" spellcheck="false" placeholder="Garchomp @ Rocky Helmet&#10;Ability: Rough Skin&#10;...">${esc(exported)}</textarea>
+            <div class="bt-code-actions">
+              <button type="button" class="btn bt-btn-ghost" id="bt-tb-io-copy">Copiar texto</button>
+              <button type="button" class="btn" id="bt-tb-io-replace">Reemplazar equipo actual</button>
+              <button type="button" class="btn on" id="bt-tb-io-new">Guardar como nuevo</button>
+            </div>
+            ${this._copyFeedback ? `<div class="bt-copy-ok">${esc(this._copyFeedback)}</div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _attachAutocomplete(input, listEl, searchFn, renderItem, onPick) {
+    if (!input || !listEl) return;
+    let items = [];
+    let activeIdx = 0;
+
+    const close = () => {
+      listEl.hidden = true;
+    };
+
+    const draw = () => {
+      if (!items.length) {
+        listEl.innerHTML = '<div class="bt-tb-ac-empty">Sin resultados</div>';
+        listEl.hidden = false;
+        return;
+      }
+      listEl.innerHTML = items.map((it, i) => (
+        `<button type="button" class="bt-tb-ac-item${i === activeIdx ? ' on' : ''}" data-ac-idx="${i}">${renderItem(it)}</button>`
+      )).join('');
+      listEl.hidden = false;
+      listEl.querySelectorAll('[data-ac-idx]').forEach((btn) => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          const chosen = items[Number(btn.dataset.acIdx)];
+          if (chosen) {
+            close();
+            onPick(chosen);
+          }
+        });
+      });
+    };
+
+    const refresh = () => {
+      items = searchFn(input.value || '');
+      activeIdx = 0;
+      draw();
+    };
+
+    input.addEventListener('focus', refresh);
+    input.addEventListener('input', refresh);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        close();
+        return;
+      }
+      if (listEl.hidden) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        activeIdx = Math.min(items.length - 1, activeIdx + 1);
+        draw();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        activeIdx = Math.max(0, activeIdx - 1);
+        draw();
+      } else if (e.key === 'Enter' && items[activeIdx]) {
+        e.preventDefault();
+        const chosen = items[activeIdx];
+        close();
+        onPick(chosen);
+      }
+    });
+    input.addEventListener('blur', () => {
+      setTimeout(close, 150);
+    });
+  }
+
+  _bindEvents(team, set) {
+    this.container.querySelector('#bt-tb-back')?.addEventListener('click', () => this.onBack());
+
+    this.container.querySelector('#bt-tb-new-team')?.addEventListener('click', () => {
+      const nt = createEmptyTeam(team.formatId || 'gen9ou', `Equipo ${this.teams.length + 1}`);
+      this.teams.unshift(nt);
+      this.activeTeamId = nt.id;
+      this.activeSlot = 0;
+      this._persist();
+      this._render();
+    });
+
+    const openIo = () => {
+      this._modalMode = 'io';
+      this._modalError = '';
+      this._render();
+      this.container.querySelector('#bt-tb-io-text')?.focus();
+    };
+    this.container.querySelector('#bt-tb-import-top')?.addEventListener('click', openIo);
+    this.container.querySelector('#bt-tb-io')?.addEventListener('click', openIo);
+    this.container.querySelector('#bt-tb-empty-io')?.addEventListener('click', openIo);
+
+    this.container.querySelectorAll('[data-team-id]').forEach((card) => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        this.activeTeamId = card.dataset.teamId;
+        this.activeSlot = 0;
+        this.showValidationDetails = false;
+        this._render();
+      });
+    });
+
+    this.container.querySelectorAll('[data-dup-team]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const src = this.teams.find((t) => t.id === btn.dataset.dupTeam);
+        if (!src) return;
+        const copy = {
+          id: makeId(),
+          name: `${src.name} (copia)`.slice(0, 32),
+          formatId: src.formatId,
+          sets: JSON.parse(JSON.stringify(src.sets)),
+          updatedAt: Date.now(),
+        };
+        this.teams.unshift(copy);
+        this.activeTeamId = copy.id;
+        this._persist();
+        this._render();
+      });
+    });
+
+    this.container.querySelectorAll('[data-del-team]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.delTeam;
+        this.teams = this.teams.filter((t) => t.id !== id);
+        if (!this.teams.length) {
+          this.teams = [createEmptyTeam('gen9ou', 'Nuevo equipo')];
+        }
+        if (this.activeTeamId === id) {
+          this.activeTeamId = this.teams[0].id;
+          this.activeSlot = 0;
+        }
+        this._persist();
+        this._render();
+      });
+    });
+
+    const nameIn = this.container.querySelector('#bt-tb-name');
+    nameIn?.addEventListener('change', () => {
+      team.name = nameIn.value.trim().slice(0, 32) || 'Equipo';
+      this._persist();
+      const cardTitle = this.container.querySelector(`[data-team-id="${team.id}"] b`);
+      if (cardTitle) cardTitle.textContent = team.name;
+    });
+
+    this.container.querySelector('#bt-tb-fmt')?.addEventListener('change', (e) => {
+      team.formatId = e.target.value;
+      this._learnsetKey = '';
+      this._persist();
+      this._render();
+    });
+
+    this.container.querySelector('#bt-tb-val-btn')?.addEventListener('click', () => {
+      this.showValidationDetails = !this.showValidationDetails;
+      this._render();
+    });
+
+    this.container.querySelector('#bt-tb-play')?.addEventListener('click', () => {
+      const v = validateTeamForFormat(team.sets, team.formatId);
+      if (!v.valid) {
+        this.showValidationDetails = true;
+        this._render();
+        return;
+      }
+      this.onPlayBot(team);
+    });
+
+    const addPokemon = () => {
+      if (team.sets.length >= 6) return;
+      team.sets.push(createDefaultSet('Garchomp'));
+      this.activeSlot = team.sets.length - 1;
+      this._learnsetKey = '';
+      this._pendingAddFocus = true;
+      this._persist();
+      this._render();
+    };
+    this.container.querySelectorAll('[data-add-slot]').forEach((b) => b.addEventListener('click', addPokemon));
+    this.container.querySelector('#bt-tb-empty-add')?.addEventListener('click', addPokemon);
+
+    this.container.querySelectorAll('[data-slot]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        this.activeSlot = Number(el.dataset.slot) || 0;
+        this._render();
+      });
+    });
+
+    this.container.querySelectorAll('[data-mv-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.mvSlot);
+        const dir = Number(btn.dataset.dir);
+        const target = idx + dir;
+        if (target < 0 || target >= team.sets.length) return;
+        const [moved] = team.sets.splice(idx, 1);
+        team.sets.splice(target, 0, moved);
+        this.activeSlot = target;
+        this._persist();
+        this._render();
+      });
+    });
+
+    this.container.querySelectorAll('[data-rm-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.rmSlot);
+        team.sets.splice(idx, 1);
+        this.activeSlot = Math.max(0, Math.min(this.activeSlot, team.sets.length - 1));
+        this._learnsetKey = '';
+        this._persist();
+        this._render();
+      });
+    });
+
+    // IO Modal events
+    if (this._modalMode === 'io') {
+      const modal = this.container.querySelector('#bt-tb-io-modal');
+      const closeModal = () => {
+        this._modalMode = null;
+        this._modalError = '';
+        this._render();
+      };
+      this.container.querySelector('#bt-tb-io-close')?.addEventListener('click', closeModal);
+      modal?.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+      this.container.querySelector('#bt-tb-io-copy')?.addEventListener('click', async () => {
+        const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
+        try {
+          await navigator.clipboard.writeText(txt);
+          this._copyFeedback = 'Equipo copiado al portapapeles';
+        } catch {
+          this._copyFeedback = 'No se pudo copiar automáticamente';
+        }
+        if (this._copyTimer) clearTimeout(this._copyTimer);
+        this._copyTimer = setTimeout(() => {
+          this._copyFeedback = '';
+          if (!this._destroyed && this._modalMode === 'io') this._render();
+        }, 2000);
+        this._render();
+      });
+      this.container.querySelector('#bt-tb-io-replace')?.addEventListener('click', () => {
+        const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
+        const sets = importShowdownText(txt);
+        if (!sets.length) {
+          this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
+          this._render();
+          return;
+        }
+        team.sets = sets;
+        this.activeSlot = 0;
+        this._learnsetKey = '';
+        this._modalMode = null;
+        this._modalError = '';
+        this._persist();
+        this._render();
+      });
+      this.container.querySelector('#bt-tb-io-new')?.addEventListener('click', () => {
+        const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
+        const sets = importShowdownText(txt);
+        if (!sets.length) {
+          this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
+          this._render();
+          return;
+        }
+        const nt = {
+          id: makeId(),
+          name: `Equipo importado ${this.teams.length + 1}`,
+          formatId: team.formatId,
+          sets,
+          updatedAt: Date.now(),
+        };
+        this.teams.unshift(nt);
+        this.activeTeamId = nt.id;
+        this.activeSlot = 0;
+        this._learnsetKey = '';
+        this._modalMode = null;
+        this._modalError = '';
+        this._persist();
+        this._render();
+      });
+    }
+
+    if (!set) return;
+
+    // Species autocomplete
+    const spInput = this.container.querySelector('#bt-tb-species');
+    const spList = this.container.querySelector('#bt-tb-species-list');
+    this._attachAutocomplete(
+      spInput,
+      spList,
+      (q) => {
+        const nq = normSearch(q);
+        const all = getAllSpeciesForFormat(team.formatId);
+        const curEs = normSearch(this.dex.speciesName(set.species));
+        const query = !nq || nq === curEs ? '' : nq;
+        if (!query) return all.slice(0, 14);
+        return all.filter((s) => (
+          normSearch(s.name).includes(query) || normSearch(this.dex.speciesName(s.name)).includes(query)
+        )).slice(0, 18);
+      },
+      (s) => {
+        const dots = s.types.map((t) => `<i style="background:${this.dex.typeInfo(t)[1]}"></i>`).join('');
+        return `${this._spriteHtml(s.name, false, 'bt-tb-ac-sp')}<span><b>${esc(this.dex.speciesName(s.name))}</b><small>${esc(s.name)} · BST ${s.bst}</small></span><span class="bt-tb-ac-types">${dots}</span>`;
+      },
+      (picked) => {
+        const nextSet = createDefaultSet(picked.name);
+        nextSet.level = set.level;
+        team.sets[this.activeSlot] = nextSet;
+        this._learnsetKey = '';
+        this._persist();
+        this._render();
+      }
+    );
+    if (this._pendingAddFocus) {
+      this._pendingAddFocus = false;
+      spInput?.focus();
+      spInput?.select();
+    }
+
+    // Identity controls
+    this.container.querySelector('#bt-tb-nick')?.addEventListener('change', (e) => {
+      set.name = e.target.value.trim().slice(0, 18);
+      this._persist();
+      this._render();
+    });
+    this.container.querySelector('#bt-tb-tera')?.addEventListener('change', (e) => {
+      set.teraType = e.target.value;
+      this._persist();
+    });
+    this.container.querySelector('#bt-tb-lvl')?.addEventListener('change', (e) => {
+      set.level = Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 100)));
+      this._persist();
+      this._updateStatsDom(set);
+    });
+    this.container.querySelector('#bt-tb-gender')?.addEventListener('change', (e) => {
+      set.gender = e.target.value;
+      this._persist();
+    });
+    this.container.querySelector('#bt-tb-shiny')?.addEventListener('click', () => {
+      set.shiny = !set.shiny;
+      this._persist();
+      this._render();
+    });
+    this.container.querySelector('#bt-tb-ability')?.addEventListener('change', (e) => {
+      set.ability = e.target.value;
+      this._persist();
+      this._render();
+    });
+
+    // Item autocomplete
+    const itemIn = this.container.querySelector('#bt-tb-item');
+    const itemList = this.container.querySelector('#bt-tb-item-list');
+    this._attachAutocomplete(
+      itemIn,
+      itemList,
+      (q) => {
+        const nq = normSearch(q);
+        const all = getAllItemsForFormat(team.formatId);
+        const curEs = set.item ? normSearch(this.dex.itemName(set.item)) : '';
+        const query = !nq || nq === curEs ? '' : nq;
+        if (!query) return all.slice(0, 16);
+        return all.filter((it) => (
+          normSearch(it.name).includes(query) || normSearch(this.dex.itemName(it.name)).includes(query)
+        )).slice(0, 18);
+      },
+      (it) => `<span><b>${esc(this.dex.itemName(it.name))}</b><small>${esc(it.name)}</small></span>`,
+      (picked) => {
+        set.item = picked.name;
+        this._persist();
+        this._render();
+      }
+    );
+    this.container.querySelector('#bt-tb-clr-item')?.addEventListener('click', () => {
+      set.item = '';
+      this._persist();
+      this._render();
+    });
+
+    // Move autocompletes
+    [0, 1, 2, 3].forEach((idx) => {
+      const mIn = this.container.querySelector(`[data-move-in="${idx}"]`);
+      const mList = this.container.querySelector(`[data-move-list="${idx}"]`);
+      this._attachAutocomplete(
+        mIn,
+        mList,
+        (q) => {
+          const nq = normSearch(q);
+          const pool = this._learnset.length ? this._learnset : [];
+          const curEs = set.moves?.[idx] ? normSearch(this.dex.moveName(set.moves[idx])) : '';
+          const query = !nq || nq === curEs ? '' : nq;
+          const filtered = query
+            ? pool.filter((mv) => normSearch(mv.name).includes(query) || normSearch(this.dex.moveName(mv.name)).includes(query))
+            : pool;
+          return filtered.slice(0, 20);
+        },
+        (mv) => {
+          const [tn, tc] = this.dex.typeInfo(mv.type);
+          const cat = CAT_ES[mv.category] || mv.category;
+          const pw = mv.basePower ? `Pot. ${mv.basePower}` : '—';
+          return `<span class="bt-tb-ac-mdot" style="background:${tc}"></span><span><b>${esc(this.dex.moveName(mv.name))}</b><small>${esc(tn)} · ${esc(cat)} · ${pw}</small></span>`;
+        },
+        (picked) => {
+          if (!Array.isArray(set.moves)) set.moves = ['', '', '', ''];
+          set.moves[idx] = picked.name;
+          this._persist();
+          this._render();
+        }
+      );
+      this.container.querySelector(`[data-clr-move="${idx}"]`)?.addEventListener('click', () => {
+        set.moves[idx] = '';
+        this._persist();
+        this._render();
+      });
+    });
+
+    // Nature + EVs + IVs
+    this.container.querySelector('#bt-tb-nature')?.addEventListener('change', (e) => {
+      set.nature = e.target.value;
+      this._persist();
+      this._render();
+    });
+    this.container.querySelector('#bt-tb-ev-reset')?.addEventListener('click', () => {
+      for (const k of STAT_KEYS) set.evs[k] = 0;
+      this._persist();
+      this._render();
+    });
+
+    const applyEv = (k, rawVal) => {
+      let val = Math.max(0, Math.min(252, Math.round(Number(rawVal) || 0)));
+      const otherSum = STAT_KEYS.reduce((acc, sk) => acc + (sk === k ? 0 : (set.evs[sk] || 0)), 0);
+      const maxAllowed = Math.max(0, 508 - otherSum);
+      if (val > maxAllowed) val = maxAllowed;
+      set.evs[k] = val;
+      const range = this.container.querySelector(`[data-ev-range="${k}"]`);
+      const num = this.container.querySelector(`[data-ev-num="${k}"]`);
+      if (range) range.value = String(val);
+      if (num) num.value = String(val);
+      this._updateStatsDom(set);
+    };
+
+    STAT_KEYS.forEach((k) => {
+      const range = this.container.querySelector(`[data-ev-range="${k}"]`);
+      const num = this.container.querySelector(`[data-ev-num="${k}"]`);
+      const ivIn = this.container.querySelector(`[data-iv-num="${k}"]`);
+      range?.addEventListener('input', (e) => applyEv(k, e.target.value));
+      range?.addEventListener('change', () => this._persist());
+      num?.addEventListener('input', (e) => applyEv(k, e.target.value));
+      num?.addEventListener('change', () => this._persist());
+      ivIn?.addEventListener('input', (e) => {
+        set.ivs[k] = Math.max(0, Math.min(31, Math.round(Number(e.target.value) || 0)));
+        this._updateStatsDom(set);
+      });
+      ivIn?.addEventListener('change', () => {
+        this._persist();
+      });
+    });
+  }
+
+  _updateStatsDom(set) {
+    const sp = Dex.species.get(set.species);
+    const evRem = Math.max(0, 508 - totalEvs(set.evs));
+    const pill = this.container.querySelector('#bt-tb-ev-rem');
+    if (pill) {
+      pill.textContent = `EVs restantes: ${evRem} / 508`;
+      pill.classList.toggle('full', evRem === 0);
+    }
+    for (const k of STAT_KEYS) {
+      const base = sp.baseStats?.[k] || 1;
+      const val = calculateStat(k, base, set.ivs?.[k] ?? 31, set.evs?.[k] || 0, set.level, set.nature, sp.id);
+      const valEl = this.container.querySelector(`[data-stat-val="${k}"]`);
+      const barEl = this.container.querySelector(`[data-stat-bar="${k}"]`);
+      if (valEl) valEl.textContent = String(val);
+      if (barEl) barEl.style.width = `${Math.min(100, Math.round((val / (k === 'hp' ? 520 : 480)) * 100))}%`;
+    }
+  }
+
+  destroy() {
+    this._destroyed = true;
+    if (this._copyTimer) clearTimeout(this._copyTimer);
+    document.removeEventListener('click', this._onDocClick);
+  }
+}

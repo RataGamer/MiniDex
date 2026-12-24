@@ -193,6 +193,7 @@ export class Stage3D {
     // Keep overhead HP plate's BOTTOM edge strictly above the sprite head, clamped inside arena
     const hud = actorEl.querySelector(isSelf ? '.bt-slot-self-hud' : '.bt-slot-foe-hud');
     if (hud) {
+      if (!hud.querySelector('.bt-plate')) return null;
       const margin = 8;
       const hudHeight = hud.offsetHeight || 52;
       const hudHalfW = (hud.offsetWidth || 170) / 2;
@@ -283,7 +284,7 @@ export class Stage3D {
   }
 
   _buildUnitPlate(poke, isSelf) {
-    if (!poke) return '';
+    if (!poke || poke.fainted) return '';
     const name = this.dex.speciesName(poke.species);
     const st = STATUS_ES[poke.status];
     const hpText = isSelf && poke.hpExact ? `${poke.hp}/${poke.maxhp}` : `${Math.round(poke.hpPercent)}%`;
@@ -317,7 +318,7 @@ export class Stage3D {
   }
 
   _buildSprite(poke, isSelf) {
-    if (!poke) return '';
+    if (!poke || poke.fainted) return '';
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
     const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
@@ -377,8 +378,8 @@ export class Stage3D {
 
   _patchSlot(slotEl, html, poke) {
     const prevSpecies = slotEl.dataset.species;
-    const nextSpecies = poke?.speciesId || '';
-    if (prevSpecies && prevSpecies === nextSpecies && slotEl.querySelector('.bt-hpb i') && poke) {
+    const nextSpecies = poke && !poke.fainted ? poke.speciesId : '';
+    if (prevSpecies && prevSpecies === nextSpecies && slotEl.querySelector('.bt-hpb i') && poke && !poke.fainted) {
       const bar = slotEl.querySelector('.bt-hpb i');
       const hpText = slotEl.querySelector('.bt-hptx');
       const isSelf = slotEl.classList.contains('bt-slot-self-hud');

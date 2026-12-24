@@ -97,7 +97,7 @@ export class Stage2D {
   }
 
   _buildUnitPlate(poke, isSelf) {
-    if (!poke) return '';
+    if (!poke || poke.fainted) return '';
     const name = this.dex.speciesName(poke.species);
     const st = STATUS_ES[poke.status];
     const hpText = isSelf && poke.hpExact
@@ -133,7 +133,7 @@ export class Stage2D {
   }
 
   _buildSprite(poke, isSelf) {
-    if (!poke) return '';
+    if (!poke || poke.fainted) return '';
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
     const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
@@ -228,8 +228,8 @@ export class Stage2D {
 
   _patchSlot(slotEl, html, poke) {
     const prevSpecies = slotEl.dataset.species;
-    const nextSpecies = poke?.speciesId || '';
-    if (prevSpecies && prevSpecies === nextSpecies && slotEl.querySelector('.bt-hpb i') && poke) {
+    const nextSpecies = poke && !poke.fainted ? poke.speciesId : '';
+    if (prevSpecies && prevSpecies === nextSpecies && slotEl.querySelector('.bt-hpb i') && poke && !poke.fainted) {
       const bar = slotEl.querySelector('.bt-hpb i');
       const hpText = slotEl.querySelector('.bt-hptx');
       const isSelf = slotEl.classList.contains('bt-slot-self-hud');

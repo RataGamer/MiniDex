@@ -13,12 +13,16 @@ export class LocalBotTransport {
     formatId = 'gen9randombattle',
     playerName = 'Tú',
     botName = 'Bot MiniDex',
+    p1Team = null,
+    p2Team = null,
     onChunk,
     onError,
   } = {}) {
     this.formatId = formatId;
     this.playerName = playerName;
     this.botName = botName;
+    this.p1Team = p1Team;
+    this.p2Team = p2Team;
     this.onChunk = onChunk || (() => {});
     this.onError = onError || (() => {});
     this.streams = null;
@@ -34,8 +38,8 @@ export class LocalBotTransport {
     const battleStream = new BattleStreams.BattleStream();
     this.streams = BattleStreams.getPlayerStreams(battleStream);
 
-    const p1Team = Teams.pack(Teams.generate(this.formatId));
-    const p2Team = Teams.pack(Teams.generate(this.formatId));
+    const p1Team = this.p1Team || Teams.pack(Teams.generate('gen9randombattle'));
+    const p2Team = this.p2Team || Teams.pack(Teams.generate('gen9randombattle'));
 
     // Start p1 listener (only p1's fog-of-war view!)
     (async () => {

@@ -36,6 +36,7 @@ function createSideState(id, name = '') {
     id,
     name,
     pokemon: [],
+    preview: [],
     active: [null], // Array prepared for doubles (length 2)
     conditions: {}, // { stealthrock: { layers: 1 }, spikes: { layers: 2 }, reflect: {}, ... }
     totalPokemon: 6,
@@ -446,12 +447,19 @@ export class BattleState {
     this.applyLines(chunk.split('\n'));
   }
 
-  applyLines(lines) {
+  applyLines(lines, { silent = false } = {}) {
     if (!lines?.length) return;
     for (const line of lines) {
       this.applyLine(line);
     }
+    if (silent) {
+      this.pendingAnimEvents = [];
+    }
     this._emit();
+  }
+
+  applyLinesSilent(lines) {
+    this.applyLines(lines, { silent: true });
   }
 
   _calcDuration(id, tags) {
@@ -539,6 +547,32 @@ export class BattleState {
         if (sideId && this.sides[sideId]) {
           this.sides[sideId].totalPokemon = parseInt(sizeStr, 10) || 6;
         }
+        break;
+      }
+
+      case 'clearpoke': {
+        this.sides.p1.preview = [];
+        this.sides.p2.preview = [];
+        break;
+      }
+
+      case 'poke': {
+        const [sideId, details, itemFlag] = args;
+        if (sideId && this.sides[sideId] && details) {
+          const det = parseDetails(details);
+          this.sides[sideId].preview.push({
+            species: det.species,
+            speciesId: det.speciesId,
+            level: det.level,
+            gender: det.gender,
+            shiny: det.shiny,
+            hasItem: itemFlag === 'item',
+          });
+        }
+        break;
+      }
+
+      case 'teampreview': {
         break;
       }
 
