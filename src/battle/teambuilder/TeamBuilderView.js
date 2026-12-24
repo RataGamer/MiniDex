@@ -1,5 +1,6 @@
 import { Dex, toID } from '@pkmn/sim';
 import { CAT_ES, STAT_NAME_ES, TYPE_ES } from '../i18n/SpanishDex.js';
+import { bindSpriteFallbacks, resolveChainStart } from '../ui/spriteFallback.js';
 import {
   getCompatibleMegaStones,
   getMegaTargetForSet,
@@ -51,6 +52,7 @@ export class TeamBuilderView {
     this.onBack = onBack || (() => {});
     this.onPlayBot = onPlayBot || (() => {});
     this.onTeamsChanged = onTeamsChanged || (() => {});
+    this._spriteCache = new Map();
 
     this.teams = loadTeams();
     if (!this.teams.length) {
@@ -111,22 +113,14 @@ export class TeamBuilderView {
   }
 
   _spriteHtml(speciesName, shiny = false, cls = '') {
-    const urls = this.dex.spriteUrl(speciesName, { side: 'front', shiny });
-    const src = urls.fallback || urls.artFallback;
-    return `<img class="${cls}" src="${esc(src)}" data-fb="${esc(urls.artFallback)}" alt="${esc(this.dex.speciesName(speciesName))}" loading="lazy">`;
+    const key = `tb|${speciesName}|${shiny ? 1 : 0}`;
+    const chain = this.dex.staticSpriteChain(speciesName, { shiny });
+    const { src, rest } = resolveChainStart(chain, key, this._spriteCache);
+    return `<img class="${cls}" src="${esc(src)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" alt="${esc(this.dex.speciesName(speciesName))}" loading="lazy">`;
   }
 
   _bindSpriteFallbacks(root) {
-    root.querySelectorAll('img[data-fb]').forEach((img) => {
-      img.addEventListener('error', () => {
-        if (img.dataset.step === '1') {
-          img.style.opacity = '0.25';
-          return;
-        }
-        img.dataset.step = '1';
-        img.src = img.dataset.fb;
-      });
-    });
+    bindSpriteFallbacks(root, this._spriteCache);
   }
 
   _render() {

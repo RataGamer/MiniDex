@@ -28,6 +28,7 @@ import {
   validateTeamForFormat,
 } from '../teambuilder/TeamStorage.js';
 import { TeamBuilderView } from '../teambuilder/TeamBuilderView.js';
+import { bindSpriteFallbacks, resolveChainStart } from './spriteFallback.js';
 import { TurnQueue } from '../engine/TurnQueue.js';
 import { SpanishDex, CAT_ES, STATUS_ES } from '../i18n/SpanishDex.js';
 import { formatEvent } from './LogFormatter.js';
@@ -145,6 +146,7 @@ export class BattleView {
     this.transport = null;
     this.stage = null;
     this.tooltip = new TooltipCard(() => this.state, this.dex, this.bridge);
+    this._uiSpriteCache = new Map();
     this.teraArmed = false;
     this.megaArmed = false;
     this._tpSelection = [];
@@ -212,11 +214,7 @@ export class BattleView {
         if (this._destroyed || !this.state) return;
         const hasReq = lines.some((l) => l.startsWith('|request|'));
         const hasTurn = lines.some((l) => l.startsWith('|turn|'));
-        const hasSwapOrFaint = lines.some((l) => l.startsWith('|switch|') || l.startsWith('|drag|') || l.startsWith('|faint|'));
         const hasChoiceErr = lines.some((l) => l.startsWith('|error|[Invalid choice]') || l.startsWith('|error|[Unavailable choice]'));
-        if (hasSwapOrFaint && !this.tooltip._pinned) {
-          this.tooltip.hide();
-        }
         const wasEnded = this.state.ended;
         this.state.applyLines(lines);
         if (!wasEnded && this.state.ended) {
@@ -2321,6 +2319,7 @@ export class BattleView {
     this.stage?.render(this.state);
     this._renderDock();
     this._renderLog();
+    this.tooltip?.refresh?.();
   }
 
   _renderActiveInfoStrip(slot = 0) {
@@ -2366,11 +2365,18 @@ export class BattleView {
     return chips.length ? `<div class="bt-info-strip">${chips.join('')}</div>` : '';
   }
 
+  _uiSpriteImgHtml(speciesName, shiny = false, alt = '') {
+    const key = `ui|${speciesName}|${shiny ? 1 : 0}`;
+    const chain = this.dex.staticSpriteChain(speciesName, { shiny });
+    const { src, rest } = resolveChainStart(chain, key, this._uiSpriteCache);
+    return `<img src="${esc(src)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" alt="${esc(alt)}" loading="lazy">`;
+  }
+
   _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false, usedSlots = null, reviving = false } = {}) {
     if (!myPokeList?.length) return '';
     const switchBtns = myPokeList.map((p, idx) => {
       const esName = this.dex.speciesName(p.species);
-      const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
+      const imgHtml = this._uiSpriteImgHtml(p.species, p.shiny, '');
       const alreadyPicked = Boolean(usedSlots?.has(idx + 1));
       const canSwitch = reviving
         ? (!disabledAll && !alreadyPicked && !p.active && p.fainted)
@@ -2384,7 +2390,7 @@ export class BattleView {
                 data-tip-side="${p.side}"
                 data-tip-slot="${idx}"
                 ${canSwitch ? '' : 'disabled'}>
-          <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
+          ${imgHtml}
           <div class="bt-sw-tx">
             <b>${esc(esName)}</b>
             <div class="bt-sw-hp">
@@ -2536,6 +2542,7 @@ export class BattleView {
           this.transport?.requestRematch();
         });
         this.dockEl.querySelector('#bt-leave-online')?.addEventListener('click', () => this._leaveOnlineRoom({ startBot: false }));
+        bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
         return;
       }
       this.dockEl.innerHTML = `
@@ -2552,6 +2559,7 @@ export class BattleView {
         <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
       `;
       this.dockEl.querySelector('#bt-play-again')?.addEventListener('click', () => this.startNewBattle());
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
@@ -2574,6 +2582,7 @@ export class BattleView {
           if (this.mode === 'online') this._leaveOnlineRoom({ startBot: false });
           else this.startNewBattle();
         });
+        bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
         return;
       }
       const waitMsg = this.mode === 'online' && !this.turnQueue.isPlaying()
@@ -2603,6 +2612,7 @@ export class BattleView {
         this._renderDock();
         this.transport?.cancelChoice?.(this.state?.requestSeq);
       });
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
@@ -2622,7 +2632,6 @@ export class BattleView {
           const orderIdx = sel.indexOf(slot);
           const isPicked = orderIdx >= 0;
           const fullAndUnpicked = sel.length >= pickCount && !isPicked;
-          const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
           const name = this.dex.speciesName(p.species);
           const subTxt = isPicked
             ? (s.isDoubles()
@@ -2637,7 +2646,7 @@ export class BattleView {
                     data-tip-side="${p.side}"
                     data-tip-slot="${idx}">
               ${isPicked ? `<span class="bt-tp-order">${orderIdx + 1}</span>` : ''}
-              <img src="${esc(urls.fallback || urls.artFallback)}" alt="${esc(name)}" loading="lazy">
+              ${this._uiSpriteImgHtml(p.species, p.shiny, name)}
               <div class="bt-tp-card-info">
                 <b>${esc(name)}</b>
                 <small>${subTxt}</small>
@@ -2694,16 +2703,16 @@ export class BattleView {
           this._renderDock();
           this.transport?.sendChoice(choice, this.state?.requestSeq);
         });
+        bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
         return;
       }
 
       this.stage?.setPreviewSelection?.([], 0);
       const myCardsHtml = myPokeList.map((p, idx) => {
-        const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
         const name = this.dex.speciesName(p.species);
         return `
           <button type="button" class="bt-tp-card bt-tp-pick" data-lead-slot="${idx + 1}" data-tip-kind="pokemon" data-tip-side="${p.side}" data-tip-slot="${idx}">
-            <img src="${esc(urls.fallback || urls.artFallback)}" alt="${esc(name)}" loading="lazy">
+            ${this._uiSpriteImgHtml(p.species, p.shiny, name)}
             <div class="bt-tp-card-info">
               <b>${esc(name)}</b>
               <small>Sacar 1.º</small>
@@ -2740,6 +2749,7 @@ export class BattleView {
           this.transport?.sendChoice(`team ${order.join('')}`, this.state?.requestSeq);
         });
       });
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
@@ -2773,7 +2783,6 @@ export class BattleView {
       const targets = [];
       const addTarget = (num, poke, roleLabel, isAlly = false) => {
         if (!poke) return;
-        const urls = this.dex.spriteUrl(poke.species, { side: 'front', shiny: poke.shiny });
         const alive = !poke.fainted;
         const isCmd = alive && Boolean(poke.commanding || poke.volatiles?.has?.('commanding'));
         let effBadge = '';
@@ -2794,7 +2803,7 @@ export class BattleView {
             : `${roleLabel} · ${Math.round(poke.hpPercent)}% PS`;
         targets.push(`
           <button type="button" class="bt-target-btn${isAlly ? ' ally' : ''}${isCmd ? ' is-untargetable' : ''}" data-target-num="${num}" ${alive ? '' : 'disabled'}>
-            <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
+            ${this._uiSpriteImgHtml(poke.species, poke.shiny, '')}
             <div class="bt-target-tx">
               <b>${esc(this.dex.speciesName(poke.species))}</b>
               <small>${esc(subText)}</small>
@@ -2969,6 +2978,7 @@ export class BattleView {
       <div class="bt-dock-primary">${movesHtml}</div>
       <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped, usedSlots, reviving: isReviving })}</div>
     `;
+    bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
   }
 
   _renderLog() {

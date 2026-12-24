@@ -7,6 +7,7 @@ import {
 } from '../i18n/SpanishDex.js';
 import { CalloutStack } from './CalloutStack.js';
 import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
+import { bindSpriteFallbacks, isBackSpriteUrl, resolveChainStart } from './spriteFallback.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
@@ -153,7 +154,7 @@ export class Stage2D {
     const buildCard = (p, idx, isSelf, side) => {
       const key = `${p.speciesId}|front|${p.shiny ? 1 : 0}`;
       const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
-      const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+      const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
       const name = this.dex.speciesName(p.species);
       const tipAttr = isSelf
         ? (side.pokemon[idx] ? `data-tip-slot="${idx}"` : `data-tip-preview="${idx}"`)
@@ -167,9 +168,8 @@ export class Stage2D {
             <img src="${esc(src)}"
                  alt="${esc(name)}"
                  data-species="${esc(p.species)}"
-                 data-key="${esc(key)}"
-                 data-fb1="${esc(urls.fallback)}"
-                 data-fb2="${esc(urls.artFallback)}"
+                 data-skey="${esc(key)}"
+                 data-sfb="${esc(rest)}"
                  style="${sizeStyle}"
                  draggable="false">
             <span class="bt-tpa-pad" aria-hidden="true"></span>
@@ -191,23 +191,15 @@ export class Stage2D {
       </div>
     `;
 
-    el.querySelectorAll('img[data-fb1]').forEach((img) => {
-      this._bindProportionalSprite(img, img.dataset.species, img.dataset.key, 38);
-      img.addEventListener('error', () => {
-        const fb1 = img.dataset.fb1;
-        const fb2 = img.dataset.fb2;
-        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
-          img.dataset.step = '1';
-          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb1);
-          img.src = fb1;
-        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
-          img.dataset.step = '2';
-          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb2);
-          img.src = fb2;
-        } else {
-          img.style.opacity = '0.25';
-        }
-      });
+    bindSpriteFallbacks(el, this._spriteCache, {
+      onLoad: (img) => {
+        const dims = this._computeSpriteDims(img, img.dataset.species, 38);
+        if (!dims) return;
+        if (img.dataset.skey) this._spriteSizeCache.set(img.dataset.skey, dims);
+        img.style.setProperty('--nat-w', String(dims.w));
+        img.style.setProperty('--nat-h', String(dims.h));
+        img.classList.add('is-sized');
+      },
     });
 
     this._syncPreviewSelectionDom();
@@ -244,10 +236,10 @@ export class Stage2D {
         const st = STATUS_ES[p.status];
         const key = `mini|${p.speciesId}`;
         const urls = this.dex.miniIconUrl(p.species);
-        const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+        const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
         icons.push(
           `<span class="bt-ticon ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
-          `<img src="${esc(src)}" alt="${esc(title)}" data-key="${esc(key)}" data-fb1="${esc(urls.fallback)}" data-fb2="${esc(urls.artFallback)}" loading="lazy">` +
+          `<img src="${esc(src)}" alt="${esc(title)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" loading="lazy">` +
           `${p.fainted ? '<em class="bt-ticon-x" aria-hidden="true">×</em>' : ''}` +
           `${!p.fainted && st ? `<i class="bt-ticon-st" style="background:${st.color}" aria-hidden="true"></i>` : ''}` +
           `</span>`
@@ -258,24 +250,7 @@ export class Stage2D {
   }
 
   _bindMiniIconFallbacks(ballsEl) {
-    if (!ballsEl) return;
-    ballsEl.querySelectorAll('img[data-fb1]').forEach((img) => {
-      img.addEventListener('error', () => {
-        const fb1 = img.dataset.fb1;
-        const fb2 = img.dataset.fb2;
-        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
-          img.dataset.step = '1';
-          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb1);
-          img.src = fb1;
-        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
-          img.dataset.step = '2';
-          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb2);
-          img.src = fb2;
-        } else {
-          img.style.opacity = '0.3';
-        }
-      }, { once: false });
-    });
+    bindSpriteFallbacks(ballsEl, this._spriteCache);
   }
 
   _buildHazards2D(side, isFoe = false) {
@@ -412,8 +387,9 @@ export class Stage2D {
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
     const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
-    const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+    const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
     const alt = esc(this.dex.speciesName(poke.species));
+    const frontFallback = isSelf && !isBackSpriteUrl(src);
 
     const cachedDims = this._spriteSizeCache.get(key);
     const styles = [];
@@ -424,13 +400,12 @@ export class Stage2D {
       <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
-          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}"
+          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${frontFallback ? ' is-front-fallback' : ''}"
                src="${esc(src)}"
                alt="${alt}"
                data-species="${esc(poke.species)}"
-               data-key="${esc(key)}"
-               data-fb1="${esc(urls.fallback)}"
-               data-fb2="${esc(urls.artFallback)}"
+               data-skey="${esc(key)}"
+               data-sfb="${esc(rest)}"
                style="${styles.join(';')}">
         </div>
       </div>
@@ -641,25 +616,19 @@ export class Stage2D {
     slotEl.dataset.key = nextKey;
     slotEl.innerHTML = this._buildSprite(poke, isSelf, slot);
 
-    const img = slotEl.querySelector('img.bt-sprite');
-    if (img) {
-      this._bindProportionalSprite(img, poke?.species, img.dataset.key, 38);
-      img.addEventListener('error', () => {
-        const fb1 = img.dataset.fb1;
-        const fb2 = img.dataset.fb2;
-        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
-          img.dataset.step = '1';
-          this._spriteCache.set(img.dataset.key, fb1);
-          img.src = fb1;
-        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
-          img.dataset.step = '2';
-          this._spriteCache.set(img.dataset.key, fb2);
-          img.src = fb2;
-        } else {
-          img.style.opacity = '0.25';
+    bindSpriteFallbacks(slotEl, this._spriteCache, {
+      onLoad: (img, url) => {
+        if (isSelf) {
+          img.classList.toggle('is-front-fallback', !isBackSpriteUrl(url));
         }
-      });
-    }
+        const dims = this._computeSpriteDims(img, poke?.species || img.dataset.species, 38);
+        if (!dims) return;
+        if (img.dataset.skey) this._spriteSizeCache.set(img.dataset.skey, dims);
+        img.style.setProperty('--nat-w', String(dims.w));
+        img.style.setProperty('--nat-h', String(dims.h));
+        img.classList.add('is-sized');
+      },
+    });
   }
 
   pushCallout(text, tone = '') {

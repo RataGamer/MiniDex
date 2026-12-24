@@ -42,14 +42,30 @@ export class TooltipCard {
     this._longPressFired = false;
     this._reqToken = 0;
     this._pinned = false;
+    this._lastX = null;
+    this._lastY = null;
 
     this._onOver = this._handlePointerOver.bind(this);
     this._onOut = this._handlePointerOut.bind(this);
+    this._onMove = (e) => {
+      if (e.pointerType !== 'touch') {
+        this._lastX = e.clientX;
+        this._lastY = e.clientY;
+      }
+    };
     this._onDown = this._handlePointerDown.bind(this);
     this._onUp = this._handlePointerUp.bind(this);
     this._onClickCapture = this._handleClickCapture.bind(this);
     this._onKey = (e) => { if (e.key === 'Escape') this.hide(); };
-    this._onScroll = () => { if (!this._pinned) this.hide(); };
+    this._onScroll = (e) => {
+      if (this._pinned || this.el.hidden || !this._activeEl) return;
+      const t = e.target;
+      const affectsAnchor = t === document
+        || t === window
+        || t === document.documentElement
+        || (t instanceof Node && t.contains(this._activeEl));
+      if (affectsAnchor) this.hide();
+    };
 
     this.el.addEventListener('click', (e) => {
       if (e.target.closest('.bt-tip-close')) this.hide();
@@ -60,6 +76,7 @@ export class TooltipCard {
     this.root = root;
     root.addEventListener('pointerover', this._onOver);
     root.addEventListener('pointerout', this._onOut);
+    document.addEventListener('pointermove', this._onMove, { passive: true });
     root.addEventListener('pointerdown', this._onDown, { passive: true });
     root.addEventListener('pointerup', this._onUp);
     root.addEventListener('pointercancel', this._onUp);
@@ -78,6 +95,7 @@ export class TooltipCard {
       this.root.removeEventListener('pointercancel', this._onUp);
       this.root.removeEventListener('click', this._onClickCapture, true);
     }
+    document.removeEventListener('pointermove', this._onMove);
     document.removeEventListener('keydown', this._onKey);
     window.removeEventListener('scroll', this._onScroll, { capture: true });
     this.el.remove();
@@ -189,6 +207,40 @@ export class TooltipCard {
     this.el.style.top = `${Math.round(top)}px`;
   }
 
+  refresh() {
+    if (this.el.hidden) return;
+    const state = this.getState();
+    if (!state) {
+      this.hide();
+      return;
+    }
+    if (this._activeEl && this._activeEl.isConnected) {
+      const anchor = this._activeEl;
+      const kind = anchor.dataset.tipKind;
+      const tok = ++this._reqToken;
+      let html = '';
+      if (kind === 'pokemon') html = this._renderPokemon(anchor, state);
+      else if (kind === 'move') html = this._renderMove(anchor, state, tok);
+      else if (kind === 'ability') html = this._renderAbility(anchor, tok);
+      else if (kind === 'item') html = this._renderItem(anchor, tok);
+      if (!html) {
+        this.hide();
+        return;
+      }
+      this.el.innerHTML = (this._pinned ? '<button type="button" class="bt-tip-close" aria-label="Cerrar">×</button>' : '') + html;
+      this._position(anchor);
+      return;
+    }
+    if (!this._pinned && this._lastX != null && this._lastY != null) {
+      const under = document.elementFromPoint(this._lastX, this._lastY)?.closest?.('[data-tip-kind]');
+      if (under && (!this.root || this.root.contains(under))) {
+        this.showFor(under, false);
+        return;
+      }
+    }
+    this.hide();
+  }
+
   _resolvePokemon(anchor, state) {
     const sideId = anchor.dataset.tipSide || state.mySide;
     const side = state.sides[sideId];
@@ -201,6 +253,15 @@ export class TooltipCard {
     if (anchor.dataset.tipPreview !== '' && anchor.dataset.tipPreview != null) {
       const idx = parseInt(anchor.dataset.tipPreview, 10);
       const prev = !Number.isNaN(idx) ? (side.preview?.[idx] || null) : null;
+      if (sideId === state.mySide && side.pokemon?.length) {
+        const bySlot = !Number.isNaN(idx) ? (side.pokemon[idx] || null) : null;
+        if (bySlot && (!prev || bySlot.speciesId === prev.speciesId)) return bySlot;
+        if (prev) {
+          const bySpecies = side.pokemon.find((p) => p && p.speciesId === prev.speciesId);
+          if (bySpecies) return bySpecies;
+        }
+        if (bySlot) return bySlot;
+      }
       if (!prev) return null;
       return {
         side: sideId,
@@ -283,7 +344,7 @@ export class TooltipCard {
       const stage = k === 'hp' ? 0 : (poke.boosts[k] || 0);
       let valHtml = '';
       let pct = Math.min(100, (base / 180) * 100);
-      if (isSelf && k === 'hp') {
+      if (isSelf && k === 'hp' && poke.hpExact && poke.maxhp != null) {
         valHtml = `${poke.maxhp}`;
         pct = Math.min(100, (poke.maxhp / 500) * 100);
       } else if (isSelf && poke.stats?.[k] != null) {
@@ -300,7 +361,7 @@ export class TooltipCard {
 
     // Ability (strict fog of war)
     let abHtml = '';
-    if (isSelf || poke.ability) {
+    if (poke.ability || (isSelf && poke.baseAbility)) {
       const abName = this.dex.abilityName(poke.ability || poke.baseAbility);
       abHtml = `<span class="bt-meta-val">${esc(abName)}</span>`;
     } else {

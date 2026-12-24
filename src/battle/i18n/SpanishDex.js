@@ -375,86 +375,176 @@ export class SpanishDex {
     return { label: 'Normal ×1', cls: 'eff-1' };
   }
 
-  spriteUrl(speciesName, { side = 'front', shiny = false } = {}) {
+  _dedupeUrls(list) {
+    const out = [];
+    const seen = new Set();
+    for (const u of list) {
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        out.push(u);
+      }
+    }
+    return out;
+  }
+
+  _spriteContext(speciesName) {
     const sp = Dex.species.get(speciesName);
     const num = sp.num || 0;
     const fullId = toID(sp.name || speciesName);
     const direct = this.maps.pokemon.get(fullId);
-    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
-    const shinySeg = shiny ? 'shiny/' : '';
-    const backSeg = side === 'back' ? 'back/' : '';
+    const entry = direct || this.speciesEntry(speciesName);
+    const isNewMega = isMegaSpecies(sp) && !direct;
+    const sid = sp.spriteid || fullId;
+    const baseSp = Dex.species.get(sp.baseSpecies || sp.name || speciesName);
+    const baseSid = baseSp.spriteid || toID(sp.baseSpecies || speciesName);
+    const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
+    const apiId = isNewMega ? 0 : (entry?.id || num);
+    const baseApiId = baseEntry?.id || num;
+    return { sp, num, fullId, direct, entry, isNewMega, sid, baseSid, apiId, baseApiId };
+  }
 
-    if (isMegaSpecies(sp) && !direct) {
-      const sid = sp.spriteid || fullId;
-      const sdAniDir = `ani${side === 'back' ? '-back' : ''}${shiny ? '-shiny' : ''}`;
-      const sdGen5Dir = `gen5${side === 'back' ? '-back' : ''}${shiny ? '-shiny' : ''}`;
-      const sdFrontGen5 = `gen5${shiny ? '-shiny' : ''}`;
-      const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
-      const baseApiId = baseEntry?.id || num;
-      // Showdown often has front gen5 sprites for new Z-A / Champions Megas before animated back sprites exist.
-      // Fall back to the real Mega front sprite (instead of base form!) so the player visibly sees the Mega.
-      return {
-        primary: `https://play.pokemonshowdown.com/sprites/${sdAniDir}/${sid}.gif`,
-        fallback: `https://play.pokemonshowdown.com/sprites/${sdGen5Dir}/${sid}.png`,
-        artFallback: side === 'back'
-          ? `https://play.pokemonshowdown.com/sprites/${sdFrontGen5}/${sid}.png`
-          : (baseApiId ? `${base}other/showdown/${backSeg}${shinySeg}${baseApiId}.gif` : ''),
-      };
+  spriteUrl(speciesName, { side = 'front', shiny = false } = {}) {
+    const { isNewMega, sid, baseSid, apiId, baseApiId } = this._spriteContext(speciesName);
+    const sd = 'https://play.pokemonshowdown.com/sprites/';
+    const pk = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const sdShiny = shiny ? '-shiny' : '';
+    const pkShiny = shiny ? 'shiny/' : '';
+
+    const chain = [];
+    if (side === 'back') {
+      // 1. Animated back (exact form)
+      if (!isNewMega && apiId) chain.push(`${pk}other/showdown/back/${pkShiny}${apiId}.gif`);
+      chain.push(`${sd}ani-back${sdShiny}/${sid}.gif`);
+      // 2. Static back (exact form)
+      chain.push(`${sd}gen5-back${sdShiny}/${sid}.png`);
+      if (!isNewMega && apiId) chain.push(`${pk}back/${pkShiny}${apiId}.png`);
+      // 3. Animated front (exact form — e.g. Mega Raichu X / Y before ani-back exists)
+      chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
+      if (!isNewMega && apiId) chain.push(`${pk}other/showdown/${pkShiny}${apiId}.gif`);
+      // 4. Static front (exact form)
+      chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
+      chain.push(`${sd}home${sdShiny}/${sid}.png`);
+      if (!isNewMega && apiId) {
+        chain.push(`${pk}${pkShiny}${apiId}.png`);
+        chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
+      }
+      // 5. Non-shiny exact-form fallbacks
+      if (shiny) {
+        chain.push(`${sd}ani-back/${sid}.gif`);
+        chain.push(`${sd}gen5-back/${sid}.png`);
+        chain.push(`${sd}ani/${sid}.gif`);
+        chain.push(`${sd}gen5/${sid}.png`);
+        chain.push(`${sd}dex/${sid}.png`);
+        chain.push(`${sd}home/${sid}.png`);
+      }
+      // 6. Last resort: base species
+      if (baseSid && baseSid !== sid) {
+        chain.push(`${sd}ani-back/${baseSid}.gif`);
+        chain.push(`${sd}ani/${baseSid}.gif`);
+      }
+      if (baseApiId) {
+        chain.push(`${pk}${baseApiId}.png`);
+        chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
+      }
+    } else {
+      // 1. Animated front (exact form)
+      if (!isNewMega && apiId) chain.push(`${pk}other/showdown/${pkShiny}${apiId}.gif`);
+      chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
+      // 2. Static front (exact form)
+      chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
+      chain.push(`${sd}home${sdShiny}/${sid}.png`);
+      if (!isNewMega && apiId) {
+        chain.push(`${pk}${pkShiny}${apiId}.png`);
+        chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
+      }
+      // 3. Non-shiny exact-form fallbacks
+      if (shiny) {
+        chain.push(`${sd}ani/${sid}.gif`);
+        chain.push(`${sd}gen5/${sid}.png`);
+        chain.push(`${sd}dex/${sid}.png`);
+        chain.push(`${sd}home/${sid}.png`);
+      }
+      // 4. Last resort: base species
+      if (baseApiId) {
+        chain.push(`${pk}other/showdown/${baseApiId}.gif`);
+        chain.push(`${pk}${baseApiId}.png`);
+        chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
+      }
     }
 
-    const entry = direct || this.speciesEntry(speciesName);
-    const apiId = entry?.id || num;
-    const fallback = apiId
-      ? `${base}${backSeg}${shinySeg}${apiId}.png`
-      : '';
-    const artFallback = apiId
-      ? `${base}other/official-artwork/${shinySeg}${apiId}.png`
-      : '';
-    const primary = apiId
-      ? `${base}other/showdown/${backSeg}${shinySeg}${apiId}.gif`
-      : '';
-    return { primary, fallback, artFallback };
+    const deduped = this._dedupeUrls(chain);
+    return {
+      primary: deduped[0] || '',
+      fallback: deduped[1] || '',
+      artFallback: deduped[2] || '',
+      chain: deduped,
+    };
+  }
+
+  staticSpriteChain(speciesName, { shiny = false } = {}) {
+    const { isNewMega, sid, baseApiId, apiId } = this._spriteContext(speciesName);
+    const sd = 'https://play.pokemonshowdown.com/sprites/';
+    const pk = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const sdShiny = shiny ? '-shiny' : '';
+    const pkShiny = shiny ? 'shiny/' : '';
+
+    const chain = [];
+    // Static exact-form sprites first (crisp for cards/previews)
+    if (!isNewMega && apiId) chain.push(`${pk}${pkShiny}${apiId}.png`);
+    chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
+    chain.push(`${sd}dex/${sid}.png`);
+    chain.push(`${sd}home${sdShiny}/${sid}.png`);
+    // Exact-form animated front before falling back to base species (crucial for Mega Raichu X / Y!)
+    chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
+    if (!isNewMega && apiId) chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
+    if (shiny) {
+      chain.push(`${sd}gen5/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
+      chain.push(`${sd}home/${sid}.png`);
+      chain.push(`${sd}ani/${sid}.gif`);
+    }
+    // Last resort: base species
+    if (baseApiId) {
+      chain.push(`${pk}${baseApiId}.png`);
+      chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
+    }
+    return this._dedupeUrls(chain);
   }
 
   miniIconUrl(speciesName) {
-    const sp = Dex.species.get(speciesName);
-    const num = sp.num || 0;
-    const fullId = toID(sp.name || speciesName);
-    const direct = this.maps.pokemon.get(fullId);
-    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const { isNewMega, sid, apiId, baseApiId } = this._spriteContext(speciesName);
+    const sd = 'https://play.pokemonshowdown.com/sprites/';
+    const pk = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
 
-    if (isMegaSpecies(sp) && !direct) {
-      const sid = sp.spriteid || fullId;
-      const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
-      const baseApiId = baseEntry?.id || num;
-      return {
-        primary: `https://play.pokemonshowdown.com/sprites/gen5/${sid}.png`,
-        fallback: baseApiId > 0 && baseApiId <= 905
-          ? `${base}versions/generation-viii/icons/${baseApiId}.png`
-          : baseApiId > 0
-            ? `${base}${baseApiId}.png`
-            : '',
-        artFallback: baseApiId > 0 ? `${base}other/official-artwork/${baseApiId}.png` : '',
-      };
+    const chain = [];
+    if (isNewMega) {
+      chain.push(`${sd}gen5/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
+      chain.push(`${sd}ani/${sid}.gif`);
+      chain.push(`${sd}home/${sid}.png`);
+      if (baseApiId > 0 && baseApiId <= 905) chain.push(`${pk}versions/generation-viii/icons/${baseApiId}.png`);
+      if (baseApiId > 0) {
+        chain.push(`${pk}${baseApiId}.png`);
+        chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
+      }
+    } else {
+      if (apiId > 0 && apiId <= 905) chain.push(`${pk}versions/generation-viii/icons/${apiId}.png`);
+      if (apiId > 0) chain.push(`${pk}${apiId}.png`);
+      chain.push(`${sd}gen5/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
+      chain.push(`${sd}ani/${sid}.gif`);
+      if (apiId > 0) chain.push(`${pk}other/official-artwork/${apiId}.png`);
     }
 
-    const entry = direct || this.speciesEntry(speciesName);
-    const apiId = entry?.id || num;
-    if (apiId > 0 && apiId <= 905) {
-      return {
-        primary: `${base}versions/generation-viii/icons/${apiId}.png`,
-        fallback: `${base}${apiId}.png`,
-        artFallback: `${base}other/official-artwork/${apiId}.png`,
-      };
-    }
-    if (apiId > 905) {
-      return {
-        primary: `${base}${apiId}.png`,
-        fallback: `${base}other/official-artwork/${apiId}.png`,
-        artFallback: '',
-      };
-    }
-    return { primary: '', fallback: '', artFallback: '' };
+    const deduped = this._dedupeUrls(chain);
+    return {
+      primary: deduped[0] || '',
+      fallback: deduped[1] || '',
+      artFallback: deduped[2] || '',
+      chain: deduped,
+    };
   }
 
   /**
