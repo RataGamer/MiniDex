@@ -1,0 +1,19 @@
+{
+  "name": "minidex",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@pkmn/randoms": "^0.10.2",
+    "@pkmn/sim": "^0.10.2",
+    "peerjs": "^1.5.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

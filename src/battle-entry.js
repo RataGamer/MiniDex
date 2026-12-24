@@ -1,0 +1,83 @@
+let battleModule = null;
+let loadingPromise = null;
+let activeCleanup = null;
+
+function renderLoading(container) {
+  if (!container) return;
+  container.innerHTML = `
+    <div class="card">
+      <div class="cr">
+        <div class="ldg" role="status">
+          <p><b>Preparando arena de combate…</b></p>
+          <p class="mu">Cargando el simulador Pokémon (solo la primera vez).</p>
+          <span class="bar" aria-hidden="true"><i style="width:65%;animation:sk 1.2s infinite;background-size:200%"></i></span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderError(container, err) {
+  if (!container) return;
+  const esc = window.__MINIDEX__?.esc ?? ((s) => String(s));
+  container.innerHTML = `
+    <div class="card">
+      <div class="cr">
+        <div class="ldg">
+          <p><b>No se pudo cargar el combate</b></p>
+          <p class="mu">${esc(err?.message || 'Error desconocido al cargar el simulador.')}</p>
+          <button class="btn" id="bt-retry">Reintentar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  container.querySelector('#bt-retry')?.addEventListener('click', () => {
+    window.__MINIDEX_MOUNT_BATTLE__?.(window.__MINIDEX_LAST_TOKEN__);
+  });
+}
+
+function unmount() {
+  if (activeCleanup) {
+    try {
+      activeCleanup();
+    } catch (err) {
+      console.warn('Error al desmontar combate:', err);
+    }
+    activeCleanup = null;
+  }
+}
+
+async function mount(routeToken) {
+  window.__MINIDEX_LAST_TOKEN__ = routeToken;
+  const bridge = window.__MINIDEX__;
+  const container = bridge?.V || document.querySelector('#v');
+  if (!container) return;
+
+  unmount();
+  if (!battleModule) renderLoading(container);
+
+  try {
+    if (!battleModule) {
+      loadingPromise ||= import('./battle/index.js');
+      battleModule = await loadingPromise;
+    }
+    if (bridge?.isCur && !bridge.isCur(routeToken)) return;
+    if (!document.body.classList.contains('battle-mode')) return;
+    activeCleanup = battleModule.mountBattle(container, bridge) || null;
+  } catch (err) {
+    loadingPromise = null;
+    console.error('Error cargando módulo de combate:', err);
+    if (!bridge?.isCur || bridge.isCur(routeToken)) renderError(container, err);
+  }
+}
+
+window.__MINIDEX_MOUNT_BATTLE__ = mount;
+window.__MINIDEX_UNMOUNT_BATTLE__ = unmount;
+
+if (window.__MINIDEX_PENDING_BATTLE__ != null) {
+  const token = window.__MINIDEX_PENDING_BATTLE__;
+  delete window.__MINIDEX_PENDING_BATTLE__;
+  mount(token);
+} else if (location.hash.startsWith('#/combate')) {
+  mount(window.__MINIDEX_LAST_TOKEN__ ?? 0);
+}

@@ -1,0 +1,438 @@
+import { Dex } from '@pkmn/sim';
+import {
+  CAT_ES,
+  STATUS_ES,
+  STAT_NAME_ES,
+  STAT_SHORT_ES,
+  stageMultiplier,
+  stageAccuracyMultiplier,
+  statRangeAtLevel,
+} from '../i18n/SpanishDex.js';
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+function typePill(typeName, dex) {
+  const [label, color] = dex.typeInfo(typeName);
+  return `<span class="tp bt-tp" style="--tc:${color}"><i style="background:${color}"></i>${esc(label)}</span>`;
+}
+
+function statusPill(status) {
+  if (!status || !STATUS_ES[status]) return '';
+  const st = STATUS_ES[status];
+  return `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>`;
+}
+
+export class TooltipCard {
+  constructor(getState, dex, bridge) {
+    this.getState = getState;
+    this.dex = dex;
+    this.bridge = bridge;
+    this.el = document.createElement('div');
+    this.el.className = 'bt-tip';
+    this.el.setAttribute('role', 'tooltip');
+    this.el.hidden = true;
+    document.body.appendChild(this.el);
+
+    this._activeEl = null;
+    this._longPressTimer = null;
+    this._longPressFired = false;
+    this._reqToken = 0;
+    this._pinned = false;
+
+    this._onOver = this._handlePointerOver.bind(this);
+    this._onOut = this._handlePointerOut.bind(this);
+    this._onDown = this._handlePointerDown.bind(this);
+    this._onUp = this._handlePointerUp.bind(this);
+    this._onClickCapture = this._handleClickCapture.bind(this);
+    this._onKey = (e) => { if (e.key === 'Escape') this.hide(); };
+    this._onScroll = () => { if (!this._pinned) this.hide(); };
+
+    this.el.addEventListener('click', (e) => {
+      if (e.target.closest('.bt-tip-close')) this.hide();
+    });
+  }
+
+  attach(root) {
+    this.root = root;
+    root.addEventListener('pointerover', this._onOver);
+    root.addEventListener('pointerout', this._onOut);
+    root.addEventListener('pointerdown', this._onDown, { passive: true });
+    root.addEventListener('pointerup', this._onUp);
+    root.addEventListener('pointercancel', this._onUp);
+    root.addEventListener('click', this._onClickCapture, true);
+    document.addEventListener('keydown', this._onKey);
+    window.addEventListener('scroll', this._onScroll, { passive: true, capture: true });
+  }
+
+  destroy() {
+    clearTimeout(this._longPressTimer);
+    if (this.root) {
+      this.root.removeEventListener('pointerover', this._onOver);
+      this.root.removeEventListener('pointerout', this._onOut);
+      this.root.removeEventListener('pointerdown', this._onDown);
+      this.root.removeEventListener('pointerup', this._onUp);
+      this.root.removeEventListener('pointercancel', this._onUp);
+      this.root.removeEventListener('click', this._onClickCapture, true);
+    }
+    document.removeEventListener('keydown', this._onKey);
+    window.removeEventListener('scroll', this._onScroll, { capture: true });
+    this.el.remove();
+  }
+
+  _handlePointerOver(e) {
+    if (e.pointerType === 'touch') return;
+    const target = e.target.closest('[data-tip-kind]');
+    if (!target) {
+      if (!this._pinned) this.hide();
+      return;
+    }
+    if (target === this._activeEl && !this.el.hidden) return;
+    this._pinned = false;
+    this.showFor(target, false);
+  }
+
+  _handlePointerOut(e) {
+    if (e.pointerType === 'touch' || this._pinned) return;
+    const target = e.target.closest('[data-tip-kind]');
+    if (!target) return;
+    const rel = e.relatedTarget;
+    if (rel && target.contains(rel)) return;
+    this.hide();
+  }
+
+  _handlePointerDown(e) {
+    const target = e.target.closest('[data-tip-kind]');
+    if (!target) {
+      if (this._pinned && !this.el.contains(e.target)) this.hide();
+      return;
+    }
+    if (e.pointerType !== 'touch') {
+      if (!this._pinned) this.hide();
+      return;
+    }
+    this._longPressFired = false;
+    clearTimeout(this._longPressTimer);
+    this._longPressTimer = setTimeout(() => {
+      this._longPressFired = true;
+      this._pinned = true;
+      this.showFor(target, true);
+    }, 340);
+  }
+
+  _handlePointerUp(e) {
+    clearTimeout(this._longPressTimer);
+    if (e.pointerType === 'touch' && this._longPressFired) {
+      // Keep tooltip visible and swallow subsequent click
+      setTimeout(() => { this._longPressFired = false; }, 120);
+    }
+  }
+
+  _handleClickCapture(e) {
+    if (this._longPressFired) {
+      e.preventDefault();
+      e.stopPropagation();
+      this._longPressFired = false;
+    }
+  }
+
+  hide() {
+    this._activeEl = null;
+    this._pinned = false;
+    this.el.classList.remove('on', 'pinned');
+    this.el.hidden = true;
+  }
+
+  showFor(anchor, pinned = false) {
+    const state = this.getState();
+    if (!state) return;
+    const kind = anchor.dataset.tipKind;
+    const tok = ++this._reqToken;
+    this._activeEl = anchor;
+    this._pinned = pinned;
+
+    let html = '';
+    if (kind === 'pokemon') html = this._renderPokemon(anchor, state);
+    else if (kind === 'move') html = this._renderMove(anchor, state, tok);
+    else if (kind === 'ability') html = this._renderAbility(anchor, tok);
+    else if (kind === 'item') html = this._renderItem(anchor, tok);
+    if (!html) {
+      this.hide();
+      return;
+    }
+
+    this.el.innerHTML = (pinned ? '<button type="button" class="bt-tip-close" aria-label="Cerrar">×</button>' : '') + html;
+    this.el.classList.toggle('pinned', pinned);
+    this.el.hidden = false;
+    this._position(anchor);
+    requestAnimationFrame(() => {
+      if (this._activeEl === anchor) this.el.classList.add('on');
+    });
+  }
+
+  _position(anchor) {
+    const r = anchor.getBoundingClientRect();
+    const pad = 10;
+    const w = this.el.offsetWidth || 310;
+    const h = this.el.offsetHeight || 220;
+    let left = r.left + r.width / 2 - w / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - w - pad, left));
+    let top = r.top - h - 10;
+    if (top < pad) {
+      top = Math.min(window.innerHeight - h - pad, r.bottom + 10);
+    }
+    if (top < pad) top = pad;
+    this.el.style.left = `${Math.round(left)}px`;
+    this.el.style.top = `${Math.round(top)}px`;
+  }
+
+  _resolvePokemon(anchor, state) {
+    const sideId = anchor.dataset.tipSide || state.mySide;
+    const side = state.sides[sideId];
+    if (!side) return null;
+    if (anchor.dataset.tipSlot !== '' && anchor.dataset.tipSlot != null) {
+      const idx = parseInt(anchor.dataset.tipSlot, 10);
+      return !Number.isNaN(idx) ? (side.pokemon[idx] || null) : null;
+    }
+    if (anchor.dataset.tipSpecies) {
+      return side.pokemon.find((p) => p.species === anchor.dataset.tipSpecies) || null;
+    }
+    return side.active[0] || null;
+  }
+
+  _renderPokemon(anchor, state) {
+    const poke = this._resolvePokemon(anchor, state);
+    if (!poke) {
+      if (anchor.dataset.tipSide === state.foeSide) {
+        return `<div class="bt-tip-hd"><b>Pokémon sin revelar</b></div><p class="mu">El rival aún no ha sacado este Pokémon al combate.</p>`;
+      }
+      return '';
+    }
+
+    const isSelf = poke.side === state.mySide;
+    const sp = Dex.species.get(poke.transformedSpecies || poke.species);
+    const name = this.dex.speciesName(poke.species);
+    const types = state.getEffectiveTypes(poke);
+    const hpText = poke.fainted
+      ? 'Debilitado (0%)'
+      : isSelf && poke.hpExact
+        ? `${poke.hp}/${poke.maxhp} PS (${Math.round(poke.hpPercent)}%)`
+        : `${Math.round(poke.hpPercent)}% PS`;
+
+    const genderSym = poke.gender === 'M' ? '<span style="color:#8fbcff">♂</span>' : poke.gender === 'F' ? '<span style="color:#ff9fc0">♀</span>' : '';
+    const teraLine = (isSelf || poke.teraRevealed) && poke.teraType
+      ? `<span class="bt-tera-tag">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
+      : '';
+
+    // Stat stage changes
+    const boostChips = Object.entries(poke.boosts)
+      .filter(([, v]) => v !== 0)
+      .map(([k, v]) => {
+        const mult = (k === 'accuracy' || k === 'evasion') ? stageAccuracyMultiplier(v) : stageMultiplier(v);
+        return `<span class="bt-bchip ${v > 0 ? 'up' : 'dn'}">${esc(STAT_SHORT_ES[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)} (${mult})</span>`;
+      }).join('');
+
+    // Stats block: exact for self, base + level range for foe (never leak hidden EVs/IVs)
+    const bs = sp.baseStats || {};
+    const statOrder = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+    const statRows = statOrder.map((k) => {
+      const base = bs[k] ?? 0;
+      const stage = k === 'hp' ? 0 : (poke.boosts[k] || 0);
+      let valHtml = '';
+      let pct = Math.min(100, (base / 180) * 100);
+      if (isSelf && k === 'hp') {
+        valHtml = `${poke.maxhp}`;
+        pct = Math.min(100, (poke.maxhp / 500) * 100);
+      } else if (isSelf && poke.stats?.[k] != null) {
+        valHtml = `${poke.stats[k]}`;
+        pct = Math.min(100, (poke.stats[k] / 400) * 100);
+      } else {
+        const [min, max] = statRangeAtLevel(base, poke.level, k === 'hp');
+        valHtml = `${min}–${max}`;
+        pct = Math.min(100, (base / 180) * 100);
+      }
+      const stageBadge = stage !== 0 ? `<em class="${stage > 0 ? 'up' : 'dn'}">${stageMultiplier(stage)}</em>` : '';
+      return `<div class="bt-strow"><span>${esc(STAT_SHORT_ES[k])}</span><b>${valHtml}${stageBadge}</b><div class="bt-stbar"><i style="width:${pct}%"></i></div></div>`;
+    }).join('');
+
+    // Ability (strict fog of war)
+    let abHtml = '';
+    if (isSelf || poke.ability) {
+      const abName = this.dex.abilityName(poke.ability || poke.baseAbility);
+      abHtml = `<span class="bt-meta-val">${esc(abName)}</span>`;
+    } else {
+      const possible = Object.values(sp.abilities || {}).filter(Boolean).map((a) => this.dex.abilityName(a));
+      abHtml = `<span class="mu">Sin revelar${possible.length ? ` · Posibles: ${esc(possible.join(', '))}` : ''}</span>`;
+    }
+
+    // Item (strict fog of war)
+    let itemHtml = '';
+    if (isSelf) {
+      itemHtml = poke.item
+        ? `<span class="bt-meta-val">${esc(this.dex.itemName(poke.item))}</span>`
+        : poke.itemConsumed && poke.lastItemAction
+          ? `<span class="mu">Ninguno (consumió ${esc(this.dex.itemName(poke.lastItemAction))})</span>`
+          : '<span class="mu">Ninguno</span>';
+    } else if (poke.item) {
+      itemHtml = `<span class="bt-meta-val">${esc(this.dex.itemName(poke.item))}</span>`;
+    } else if (poke.itemConsumed && poke.lastItemAction) {
+      itemHtml = `<span class="mu">Sin objeto (perdió/usó ${esc(this.dex.itemName(poke.lastItemAction))})</span>`;
+    } else {
+      itemHtml = '<span class="mu">Sin revelar</span>';
+    }
+
+    // Moves (own 4 with exact PP; foe: ONLY revealed moves)
+    let movesHtml = '';
+    if (poke.moves.length) {
+      movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
+        const mv = Dex.moves.get(m.id || m.name);
+        const [, color] = this.dex.typeInfo(mv.type);
+        const ppText = isSelf
+          ? `${m.pp ?? '—'}/${m.maxpp ?? '—'} PP`
+          : `${m.ppUsed || 0} uso${(m.ppUsed || 0) === 1 ? '' : 's'}${m.maxpp ? ` / ~${m.maxpp} PP` : ''}`;
+        return `<div class="bt-tip-mv" style="--tc:${color}"><b>${esc(this.dex.moveName(m.id || m.name))}</b><small>${esc(ppText)}</small></div>`;
+      }).join('')}</div></div>`;
+    } else if (!isSelf) {
+      movesHtml = `<div class="bt-tip-sec"><span class="eyb">Movimientos revelados</span><p class="mu" style="margin-top:4px">Ninguno revelado todavía.</p></div>`;
+    }
+
+    return `
+      <div class="bt-tip-hd">
+        <div>
+          <b>${esc(name)}</b> ${genderSym} <span class="bt-lvl">Nv. ${poke.level}</span>
+          <div class="bt-tip-types">${types.map((t) => typePill(t, this.dex)).join('')}${teraLine}</div>
+        </div>
+        ${statusPill(poke.status)}
+      </div>
+      <div class="bt-tip-hp">
+        <span>${esc(hpText)}</span>
+        <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${poke.hpPercent > 50 ? '#4fd17a' : poke.hpPercent > 20 ? '#f2c94c' : '#ff6b5e'}"></i></div>
+      </div>
+      ${boostChips ? `<div class="bt-bchips">${boostChips}</div>` : ''}
+      <div class="bt-tip-kv">
+        <div><span>Habilidad</span>${abHtml}</div>
+        <div><span>Objeto</span>${itemHtml}</div>
+      </div>
+      <div class="bt-tip-sec">
+        <span class="eyb">${isSelf ? 'Estadísticas reales' : 'Rango estimado (NV. ' + poke.level + ')'}</span>
+        <div class="bt-stgrid">${statRows}</div>
+      </div>
+      ${movesHtml}
+    `;
+  }
+
+  _renderMove(anchor, state, tok) {
+    const moveId = anchor.dataset.tipId;
+    const mv = Dex.moves.get(moveId);
+    if (!mv?.exists) return '';
+
+    const name = this.dex.moveName(mv.id);
+    const foe = state.getFoeActive(0);
+    let effHtml = '';
+    if (foe && mv.category !== 'Status') {
+      const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(foe));
+      const badge = this.dex.effectivenessBadge(mult);
+      effHtml = `<span class="bt-eff ${badge.cls}">${esc(badge.label)}</span>`;
+    }
+
+    // Live PP if player owns this move
+    let ppText = `${mv.pp ?? '—'}`;
+    const selfAct = state.getMyActive(0);
+    const owned = selfAct?.moves?.find((m) => m.id === mv.id);
+    if (owned && owned.pp != null) ppText = `${owned.pp}/${owned.maxpp}`;
+
+    const acc = mv.accuracy === true ? '—' : `${mv.accuracy}%`;
+    const fallbackDesc = mv.shortDesc || mv.desc || 'Sin descripción.';
+
+    // Async enrich with Spanish PokéAPI description + MiniDex structured pills
+    this.dex.fetchRichInfo('move', mv.id).then((rich) => {
+      if (!rich || tok !== this._reqToken || this.el.hidden) return;
+      const dEl = this.el.querySelector('.bt-tip-desc');
+      const pEl = this.el.querySelector('.bt-tip-pills');
+      if (dEl) {
+        if (rich.desc) dEl.textContent = rich.desc;
+        else if (rich.pillsHtml) dEl.hidden = true;
+      }
+      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (this._activeEl) this._position(this._activeEl);
+    });
+
+    return `
+      <div class="bt-tip-hd">
+        <div>
+          <b>${esc(name)}</b>
+          <div class="bt-tip-types">
+            ${typePill(mv.type, this.dex)}
+            <span class="tp bt-tp">${this.bridge?.ic?.(mv.category.toLowerCase(), 13) || ''} ${esc(CAT_ES[mv.category] || mv.category)}</span>
+            ${effHtml}
+          </div>
+        </div>
+      </div>
+      <div class="bt-mv-grid">
+        <div><span>Potencia</span><b>${mv.basePower || '—'}</b></div>
+        <div><span>Precisión</span><b>${esc(acc)}</b></div>
+        <div><span>PP</span><b>${esc(ppText)}</b></div>
+        <div><span>Prioridad</span><b>${mv.priority > 0 ? '+' : ''}${mv.priority}</b></div>
+      </div>
+      <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
+      <ul class="dt bt-tip-pills"></ul>
+    `;
+  }
+
+  _renderAbility(anchor, tok) {
+    const abId = anchor.dataset.tipId;
+    const ab = Dex.abilities.get(abId);
+    if (!ab?.exists) return '';
+
+    const name = this.dex.abilityName(ab.id);
+    const fallbackDesc = ab.shortDesc || ab.desc || 'Sin descripción.';
+
+    this.dex.fetchRichInfo('ability', ab.id).then((rich) => {
+      if (!rich || tok !== this._reqToken || this.el.hidden) return;
+      const dEl = this.el.querySelector('.bt-tip-desc');
+      const pEl = this.el.querySelector('.bt-tip-pills');
+      if (dEl) {
+        if (rich.desc) dEl.textContent = rich.desc;
+        else if (rich.pillsHtml) dEl.hidden = true;
+      }
+      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (this._activeEl) this._position(this._activeEl);
+    });
+
+    return `
+      <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Habilidad</span></div>
+      <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
+      <ul class="dt bt-tip-pills"></ul>
+    `;
+  }
+
+  _renderItem(anchor, tok) {
+    const itemId = anchor.dataset.tipId;
+    const it = Dex.items.get(itemId);
+    if (!it?.exists) return '';
+
+    const name = this.dex.itemName(it.id);
+    const fallbackDesc = it.shortDesc || it.desc || 'Sin descripción.';
+
+    this.dex.fetchRichInfo('item', it.id).then((rich) => {
+      if (!rich || tok !== this._reqToken || this.el.hidden) return;
+      const dEl = this.el.querySelector('.bt-tip-desc');
+      const pEl = this.el.querySelector('.bt-tip-pills');
+      if (dEl) {
+        if (rich.desc) dEl.textContent = rich.desc;
+        else if (rich.pillsHtml) dEl.hidden = true;
+      }
+      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (this._activeEl) this._position(this._activeEl);
+    });
+
+    return `
+      <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Objeto</span></div>
+      <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
+      <ul class="dt bt-tip-pills"></ul>
+    `;
+  }
+}

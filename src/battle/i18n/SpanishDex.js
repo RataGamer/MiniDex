@@ -1,0 +1,427 @@
+import { Dex, toID } from '@pkmn/sim';
+
+export const TYPE_ES = {
+  normal: ['Normal', '#a8a77a'],
+  fire: ['Fuego', '#ee8130'],
+  water: ['Agua', '#6390f0'],
+  electric: ['Eléctrico', '#c9a10f'],
+  grass: ['Planta', '#4fa83d'],
+  ice: ['Hielo', '#5fbfb8'],
+  fighting: ['Lucha', '#c22e28'],
+  poison: ['Veneno', '#a33ea1'],
+  ground: ['Tierra', '#b08a3c'],
+  flying: ['Volador', '#8a74d8'],
+  psychic: ['Psíquico', '#f95587'],
+  bug: ['Bicho', '#8c9a12'],
+  rock: ['Roca', '#9c8a2a'],
+  ghost: ['Fantasma', '#735797'],
+  dragon: ['Dragón', '#6f35fc'],
+  dark: ['Siniestro', '#705746'],
+  steel: ['Acero', '#8a8aa8'],
+  fairy: ['Hada', '#d685ad'],
+  stellar: ['Astral', '#5ce1e6'],
+};
+
+export const STATUS_ES = {
+  brn: { short: 'QUE', name: 'Quemado', color: '#ff8a4c' },
+  par: { short: 'PAR', name: 'Paralizado', color: '#f2d14b' },
+  psn: { short: 'ENV', name: 'Envenenado', color: '#c27ee0' },
+  tox: { short: 'GRAV', name: 'Grav. envenenado', color: '#a84fd4' },
+  slp: { short: 'DOR', name: 'Dormido', color: '#9aa8d8' },
+  frz: { short: 'CON', name: 'Congelado', color: '#7fd6f0' },
+};
+
+export const STAT_SHORT_ES = {
+  hp: 'PS',
+  atk: 'Atq',
+  def: 'Def',
+  spa: 'AtE',
+  spd: 'DfE',
+  spe: 'Vel',
+  accuracy: 'Prec',
+  evasion: 'Eva',
+};
+
+export const STAT_NAME_ES = {
+  hp: 'PS',
+  atk: 'Ataque',
+  def: 'Defensa',
+  spa: 'At. Esp.',
+  spd: 'Def. Esp.',
+  spe: 'Velocidad',
+  accuracy: 'Precisión',
+  evasion: 'Evasión',
+};
+
+export const CAT_ES = {
+  Physical: 'Físico',
+  Special: 'Especial',
+  Status: 'Estado',
+};
+
+export const WEATHER_ES = {
+  sunnyday: { name: 'Sol intenso', icon: '☀️', color: '#ffb35e' },
+  desolateland: { name: 'Sol abrasador', icon: '🔥', color: '#ff7043' },
+  raindance: { name: 'Lluvia', icon: '🌧️', color: '#6390f0' },
+  primordialsea: { name: 'Diluvio', icon: '⛈️', color: '#4278e8' },
+  sandstorm: { name: 'Tormenta arena', icon: '🏜️', color: '#d4b06a' },
+  snow: { name: 'Nieve', icon: '❄️', color: '#8ad8f0' },
+  snowscape: { name: 'Nieve', icon: '❄️', color: '#8ad8f0' },
+  hail: { name: 'Granizo', icon: '🌨️', color: '#7fd6f0' },
+  deltastream: { name: 'Turbulencias', icon: '🌪️', color: '#8a74d8' },
+};
+
+export const TERRAIN_ES = {
+  electricterrain: { name: 'Campo Eléctrico', icon: '⚡', color: '#f2d14b' },
+  grassyterrain: { name: 'Campo de Hierba', icon: '🌿', color: '#65c458' },
+  psychicterrain: { name: 'Campo Psíquico', icon: '🔮', color: '#f95587' },
+  mistyterrain: { name: 'Campo de Niebla', icon: '🌫️', color: '#e69fc4' },
+};
+
+export const CONDITION_ES = {
+  stealthrock: 'Trampa Rocas',
+  spikes: 'Púas',
+  toxicspikes: 'Púas Tóxicas',
+  stickyweb: 'Red Viscosa',
+  reflect: 'Reflejo',
+  lightscreen: 'Pantalla de Luz',
+  auroraveil: 'Velo Aurora',
+  tailwind: 'Viento Afín',
+  safeguard: 'Velo Sagrado',
+  mist: 'Neblina',
+  trickroom: 'Espacio Raro',
+  gravity: 'Gravedad',
+  magicroom: 'Zona Mágica',
+  wonderroom: 'Zona Extraña',
+  confusion: 'Confusión',
+  substitute: 'Sustituto',
+  leechseed: 'Drenadoras',
+  taunt: 'Mofa',
+  encore: 'Otra Vez',
+  disable: 'Anulación',
+  yawn: 'Bostezo',
+  curse: 'Maldición',
+  perishsong: 'Canto Mortal',
+  attract: 'Enamorado',
+  aquaring: 'Acua Aro',
+  ingrain: 'Arraigo',
+  focusenergy: 'Foco Energía',
+  protect: 'Protección',
+  torment: 'Tormento',
+  healblock: 'Anticura',
+  embargo: 'Embargo',
+  saltcure: 'Salazón',
+  syrupbomb: 'Bomba Caramelo',
+  throatchop: 'Golpe Mordaza',
+  smackdown: 'Antiaéreo',
+  telekinesis: 'Telequinesis',
+  magnetrise: 'Levitón',
+};
+
+const REGION_ES = {
+  alola: 'Alola',
+  galar: 'Galar',
+  hisui: 'Hisui',
+  paldea: 'Paldea',
+};
+
+const FORM_ES = {
+  mega: 'Mega',
+  megax: 'Mega X',
+  megay: 'Mega Y',
+  gmax: 'Gigamax',
+  therian: 'Tótem',
+  incarnate: 'Avatar',
+  origin: 'Origen',
+  altered: 'Modificada',
+  sky: 'Cielo',
+  land: 'Tierra',
+  wash: 'Lavado',
+  heat: 'Calor',
+  frost: 'Frío',
+  fan: 'Ventilador',
+  mow: 'Corte',
+  attack: 'Ataque',
+  defense: 'Defensa',
+  speed: 'Velocidad',
+  sandy: 'Arena',
+  trash: 'Basura',
+  black: 'Negro',
+  white: 'Blanco',
+  resolute: 'Brío',
+  aria: 'Lírica',
+  pirouette: 'Danza',
+  blade: 'Filo',
+  shield: 'Escudo',
+  unbound: 'Desatado',
+  dusk: 'Crepúsculo',
+  midnight: 'Noche',
+  midday: 'Día',
+  dawn: 'Alba',
+  rapidstrike: 'Fluido',
+  singlestrike: 'Brusco',
+  ice: 'Jinete Glacial',
+  shadow: 'Jinete Espectral',
+  bloodmoon: 'Luna Carmesí',
+  wellspring: 'Fuente',
+  hearthflame: 'Horno',
+  cornerstone: 'Cimiento',
+  crowned: 'Espada Suprema',
+  male: '♂',
+  female: '♀',
+};
+
+export function stageMultiplier(stage) {
+  if (!stage) return '×1';
+  const mult = stage > 0 ? (2 + stage) / 2 : 2 / (2 - stage);
+  return '×' + String(Math.round(mult * 100) / 100).replace('.', ',');
+}
+
+export function stageAccuracyMultiplier(stage) {
+  if (!stage) return '×1';
+  const mult = stage > 0 ? (3 + stage) / 3 : 3 / (3 - stage);
+  return '×' + String(Math.round(mult * 100) / 100).replace('.', ',');
+}
+
+export function statRangeAtLevel(base, level, isHp = false) {
+  if (isHp) {
+    if (base === 1) return [1, 1];
+    const min = Math.floor((2 * base * level) / 100) + level + 10;
+    const max = Math.floor(((2 * base + 31 + 63) * level) / 100) + level + 10;
+    return [min, max];
+  }
+  const min = Math.floor((Math.floor((2 * base * level) / 100) + 5) * 0.9);
+  const max = Math.floor((Math.floor(((2 * base + 31 + 63) * level) / 100) + 5) * 1.1);
+  return [min, max];
+}
+
+export class SpanishDex {
+  constructor(bridge) {
+    this.bridge = bridge || window.__MINIDEX__;
+    this.maps = {
+      pokemon: new Map(),
+      movimiento: new Map(),
+      habilidad: new Map(),
+      objeto: new Map(),
+    };
+    this.ready = false;
+    this._richCache = new Map();
+    this._listeners = new Set();
+    this.initPromise = this._buildMaps();
+  }
+
+  onReady(fn) {
+    if (this.ready) fn();
+    else this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  async _buildMaps() {
+    try {
+      await this.bridge?.idxP;
+      const NAMES = this.bridge?.NAMES;
+      if (NAMES) {
+        for (const kind of ['pokemon', 'movimiento', 'habilidad', 'objeto']) {
+          const table = NAMES[kind];
+          if (!table) continue;
+          const map = this.maps[kind];
+          for (const entry of Object.values(table)) {
+            if (!entry?.en) continue;
+            const id = toID(entry.en);
+            if (!id) continue;
+            if (!map.has(id) || (entry.id < 10000 && map.get(id).id >= 10000)) {
+              map.set(id, entry);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('SpanishDex no pudo leer nombres de MiniDex:', err);
+    } finally {
+      this.ready = true;
+      for (const fn of this._listeners) fn();
+      this._listeners.clear();
+    }
+  }
+
+  typeInfo(typeName) {
+    const key = String(typeName || 'normal').toLowerCase();
+    return TYPE_ES[key] || [typeName || 'Normal', '#888'];
+  }
+
+  typeName(typeName) {
+    return this.typeInfo(typeName)[0];
+  }
+
+  speciesEntry(nameOrId) {
+    const sp = Dex.species.get(nameOrId);
+    const fullId = toID(sp.name || nameOrId);
+    const direct = this.maps.pokemon.get(fullId);
+    if (direct) return direct;
+    const baseId = toID(sp.baseSpecies || nameOrId);
+    return this.maps.pokemon.get(baseId) || null;
+  }
+
+  speciesName(nameOrId) {
+    const sp = Dex.species.get(nameOrId);
+    const rawName = sp.exists ? sp.name : String(nameOrId || '');
+    const fullId = toID(rawName);
+    const direct = this.maps.pokemon.get(fullId);
+    if (direct) return direct.es;
+
+    const baseId = toID(sp.baseSpecies || rawName);
+    const baseEntry = this.maps.pokemon.get(baseId);
+    const baseEs = baseEntry?.es || sp.baseSpecies || rawName;
+    if (!sp.forme) return baseEs;
+
+    const formeId = toID(sp.forme);
+    if (REGION_ES[formeId]) return `${baseEs} de ${REGION_ES[formeId]}`;
+    if (formeId.startsWith('mega')) return `Mega-${baseEs}${formeId === 'megax' ? ' X' : formeId === 'megay' ? ' Y' : ''}`;
+    if (formeId === 'gmax') return `${baseEs} Gigamax`;
+    const mapped = FORM_ES[formeId];
+    if (mapped) return `${baseEs} (${mapped})`;
+    return `${baseEs} (${sp.forme})`;
+  }
+
+  moveName(nameOrId) {
+    const mv = Dex.moves.get(nameOrId);
+    const id = mv.id || toID(nameOrId);
+    return this.maps.movimiento.get(id)?.es || mv.name || String(nameOrId || '');
+  }
+
+  abilityName(nameOrId) {
+    const ab = Dex.abilities.get(nameOrId);
+    const id = ab.id || toID(nameOrId);
+    return this.maps.habilidad.get(id)?.es || ab.name || String(nameOrId || '');
+  }
+
+  itemName(nameOrId) {
+    const it = Dex.items.get(nameOrId);
+    const id = it.id || toID(nameOrId);
+    return this.maps.objeto.get(id)?.es || it.name || String(nameOrId || '');
+  }
+
+  conditionName(raw) {
+    if (!raw) return '';
+    const clean = String(raw).replace(/^(move|ability|item):\s*/i, '').trim();
+    const id = toID(clean);
+    if (CONDITION_ES[id]) return CONDITION_ES[id];
+    if (WEATHER_ES[id]) return WEATHER_ES[id].name;
+    if (TERRAIN_ES[id]) return TERRAIN_ES[id].name;
+    if (Dex.moves.get(id).exists) return this.moveName(id);
+    if (Dex.abilities.get(id).exists) return this.abilityName(id);
+    if (Dex.items.get(id).exists) return this.itemName(id);
+    return clean;
+  }
+
+  fromLabel(fromRaw) {
+    if (!fromRaw) return '';
+    if (fromRaw.startsWith('ability: ')) return this.abilityName(fromRaw.slice(9));
+    if (fromRaw.startsWith('item: ')) return this.itemName(fromRaw.slice(6));
+    if (fromRaw.startsWith('move: ')) return this.moveName(fromRaw.slice(6));
+    if (fromRaw === 'brn') return 'la quemadura';
+    if (fromRaw === 'psn' || fromRaw === 'tox') return 'el veneno';
+    if (fromRaw === 'Recoil') return 'retroceso';
+    if (fromRaw === 'stealthrock') return 'Trampa Rocas';
+    if (fromRaw === 'spikes') return 'las Púas';
+    return this.conditionName(fromRaw);
+  }
+
+  effectiveness(moveType, targetTypes) {
+    if (!moveType || !targetTypes?.length) return 1;
+    const t = Dex.types.get(moveType);
+    if (!t.exists) return 1;
+    let mult = 1;
+    for (const defTypeRaw of targetTypes) {
+      const defType = Dex.types.get(defTypeRaw);
+      if (!defType.exists) continue;
+      if (!Dex.getImmunity(t.name, defType.name)) return 0;
+      const eff = Dex.getEffectiveness(t.name, defType.name);
+      if (eff > 0) mult *= 2 ** eff;
+      else if (eff < 0) mult *= 0.5 ** (-eff);
+    }
+    return mult;
+  }
+
+  effectivenessBadge(mult) {
+    if (mult === 0) return { label: 'Inmune ×0', cls: 'eff-0' };
+    if (mult >= 4) return { label: 'Supereficaz ×4', cls: 'eff-4' };
+    if (mult >= 2) return { label: 'Supereficaz ×2', cls: 'eff-2' };
+    if (mult <= 0.25) return { label: 'Poco eficaz ×¼', cls: 'eff-q' };
+    if (mult <= 0.5) return { label: 'Poco eficaz ×½', cls: 'eff-h' };
+    return { label: 'Normal ×1', cls: 'eff-1' };
+  }
+
+  spriteUrl(speciesName, { side = 'front', shiny = false } = {}) {
+    const sp = Dex.species.get(speciesName);
+    const num = sp.num || 0;
+    const entry = this.speciesEntry(speciesName);
+    const apiId = entry?.id || num;
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const shinySeg = shiny ? 'shiny/' : '';
+    const backSeg = side === 'back' ? 'back/' : '';
+    const fallback = apiId
+      ? `${base}${backSeg}${shinySeg}${apiId}.png`
+      : '';
+    const artFallback = apiId
+      ? `${base}other/official-artwork/${shinySeg}${apiId}.png`
+      : '';
+    const primary = apiId
+      ? `${base}other/showdown/${backSeg}${shinySeg}${apiId}.gif`
+      : '';
+    return { primary, fallback, artFallback };
+  }
+
+  /**
+   * Fetches enriched Spanish description + structured pills from MiniDex's API cache.
+   * Returns null gracefully if not available or offline.
+   */
+  async fetchRichInfo(kind, nameOrId) {
+    const idKey = `${kind}:${toID(nameOrId)}`;
+    if (this._richCache.has(idKey)) return this._richCache.get(idKey);
+
+    const p = (async () => {
+      await this.initPromise;
+      const b = this.bridge;
+      if (!b?.api) return null;
+
+      let entry = null;
+      let endpoint = null;
+      if (kind === 'move') {
+        entry = this.maps.movimiento.get(toID(nameOrId));
+        endpoint = entry ? `move/${entry.id}` : null;
+      } else if (kind === 'ability') {
+        entry = this.maps.habilidad.get(toID(nameOrId));
+        endpoint = entry ? `ability/${entry.id}` : null;
+      } else if (kind === 'item') {
+        entry = this.maps.objeto.get(toID(nameOrId));
+        endpoint = entry ? `item/${entry.id}` : null;
+      }
+      if (!endpoint) return null;
+
+      const data = await b.api(endpoint);
+      if (!data) return null;
+
+      let desc = '';
+      let pillsHtml = '';
+      if (kind === 'move') {
+        desc = b.ftg?.(data.flavor_text_entries, 9) || b.en?.(data.effect_entries, 'short_effect') || '';
+        desc = desc.replace(/\$effect_chance/g, data.effect_chance ?? '');
+        pillsHtml = b.detalles?.(data, 9) || '';
+      } else if (kind === 'ability') {
+        const tx = b.en?.(data.effect_entries) || '';
+        desc = b.flavor?.(data.flavor_text_entries, 9) || tx;
+        pillsHtml = b.detAb?.(tx, data.name, 9) || '';
+      } else if (kind === 'item') {
+        const richDesc = b.flavor?.(data.flavor_text_entries, 9) || '';
+        const pillsHtml = b.detObj?.(data) || '';
+        desc = richDesc || (pillsHtml ? '' : b.en?.(data.effect_entries, 'short_effect') || '');
+        return { desc: desc.trim(), pillsHtml };
+      }
+      return { desc: desc.trim(), pillsHtml };
+    })().catch(() => null);
+
+    this._richCache.set(idKey, p);
+    return p;
+  }
+}

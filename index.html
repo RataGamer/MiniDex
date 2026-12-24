@@ -261,14 +261,28 @@ th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--t
 #ev .ea span{flex-direction:column;max-width:100%;text-align:center}#ev .ea em{text-align:center;overflow-wrap:anywhere}
 #ev .evo>.mini{max-width:100%}
 }
+.top-row{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:24px}
+.top-row #logo{margin-bottom:0}
+body:not(.has) .top-row{margin-bottom:30px}
+.mode-nav{display:inline-flex;padding:3px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);gap:2px}
+.mode-nav a{display:inline-flex;align-items:center;gap:6px;padding:6px 16px;border-radius:99px;font-size:13px;font-weight:600;color:var(--mu);transition:background .25s,color .25s,transform .2s;white-space:nowrap}
+.mode-nav a:hover:not(.on){color:var(--tx)}
+.mode-nav a.on{background:var(--p);color:#0c0d06;font-weight:700;box-shadow:0 0 14px rgba(var(--a),.3)}
+body.battle-mode #top{max-width:none;width:100%;padding:10px 24px 6px}
+body.battle-mode .top-row{flex-direction:row;justify-content:space-between;align-items:center;margin-bottom:0;width:100%;flex-wrap:wrap;gap:12px}
+body.battle-mode #logo{font-size:26px;margin-bottom:0}
+body.battle-mode #sb,body.battle-mode #more,body.battle-mode footer{display:none!important}
+body.battle-mode main{max-width:none;width:100%;padding:6px 24px 14px;display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+@media(min-width:961px) and (min-height:680px){body.battle-mode{height:100vh;height:100dvh;overflow:hidden}}
+@media(max-width:600px){body.battle-mode #top{padding:10px 12px 4px}body.battle-mode main{padding:4px 10px 24px}body.battle-mode #logo{font-size:23px}.mode-nav a{padding:5px 12px;font-size:12px}}
 </style>
 </head>
 <body>
 <div id="aura"></div><canvas id="auragl"></canvas>
-<div id="top"><a id="logo" href="#/"><b>Mini</b><i>Dex</i></a><div id="sb"><input id="q" placeholder="Busca algo…" autocomplete="off"><div id="sug" hidden></div></div></div>
+<div id="top"><div class="top-row"><a id="logo" href="#/"><b>Mini</b><i>Dex</i></a><nav class="mode-nav" aria-label="Modo de MiniDex"><a href="#/" data-mode="dex" class="on">Pokédex</a><a href="#/combate" data-mode="battle">Combate</a></nav></div><div id="sb"><input id="q" placeholder="Busca algo…" autocomplete="off"><div id="sug" hidden></div></div></div>
 <button id="more" aria-label="Seguir bajando"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <main id="v"></main>
-<footer>Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company. Pokémon y sus nombres e imágenes son © de sus propietarios. Datos: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.</footer>
+<footer>Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company. Pokémon y sus nombres e imágenes son © de sus propietarios. Datos: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). 3D: <a href="https://threejs.org" target="_blank" rel="noopener">Three.js</a> (MIT).</footer>
 <script>
 "use strict";
 
@@ -512,7 +526,23 @@ async function route(){
   const my=++navTok;
   const [,k,rawId]=location.hash.split("/"),id=decId(rawId),hadContent=document.body.classList.contains("has");
   const noGL=document.documentElement.classList.contains("no-gl");
-  const isHome=!k||!id;
+  const isBattle=k==="combate";
+  const isHome=!isBattle&&(!k||!id);
+  document.querySelectorAll(".mode-nav a").forEach(a=>a.classList.toggle("on",a.dataset.mode===(isBattle?"battle":"dex")));
+  if(!isBattle&&document.body.classList.contains("battle-mode")){
+    window.__MINIDEX_UNMOUNT_BATTLE__?.();
+    document.body.classList.remove("battle-mode");
+  }
+  if(isBattle){
+    document.body.classList.add("has","battle-mode");
+    theme(null,!noGL);
+    window.scrollTo({top:0});
+    placeAura();
+    document.title="Combate · MiniDex";
+    if(window.__MINIDEX_MOUNT_BATTLE__)window.__MINIDEX_MOUNT_BATTLE__(my);
+    else window.__MINIDEX_PENDING_BATTLE__=my;
+    return;
+  }
   if(isHome)home();
   document.body.classList.toggle("has",!isHome);
   theme(null,!noGL);
@@ -1238,6 +1268,8 @@ async function objeto(id,my=navTok){
   const draw=g=>{$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";$("#idt").innerHTML=detObj(o)};
   hook("ig",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
+window.__MINIDEX__={NAMES,idxP,api,theme,TIPOS,STAT,CLASE,detalles,detAb,detObj,flavor,ftg,en,norm,esc,ICONS,ic,tipo,V,isCur,placeAura};
 </script>
+<script type="module" src="/src/battle-entry.js"></script>
 </body>
 </html>
