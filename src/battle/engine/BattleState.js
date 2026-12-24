@@ -173,6 +173,7 @@ export class BattleState {
     this.gametype = 'singles';
     this.gen = 9;
     this.tier = '';
+    this.terastalDisabled = false;
     this.turn = 0;
     this.weather = null; // { id, name }
     this.terrain = null; // { id, name }
@@ -182,6 +183,7 @@ export class BattleState {
       p2: createSideState('p2', 'Bot MiniDex'),
     };
     this.request = null;
+    this.requestSeq = 0;
     this.waiting = false;
     this.pickedTeamSize = null;
     this.ended = false;
@@ -267,6 +269,7 @@ export class BattleState {
   _syncFromRequest(req) {
     this.error = null;
     this.request = req;
+    this.requestSeq += 1;
     this.waiting = Boolean(req?.wait);
 
     if (req?.side) {
@@ -300,12 +303,16 @@ export class BattleState {
         prev.level = det.level;
         prev.gender = det.gender;
         prev.shiny = det.shiny;
-        if (det.teraType) prev.teraType = det.teraType;
-        if (rp.teraType) prev.teraType = rp.teraType;
-        if (rp.terastallized) {
-          prev.terastallized = true;
-          prev.teraRevealed = true;
-          prev.teraType = rp.terastallized;
+        if (this.terastalDisabled) {
+          prev.teraType = null;
+        } else {
+          if (det.teraType) prev.teraType = det.teraType;
+          if (rp.teraType) prev.teraType = rp.teraType;
+          if (rp.terastallized) {
+            prev.terastallized = true;
+            prev.teraRevealed = true;
+            prev.teraType = rp.terastallized;
+          }
         }
         if (isMegaSpecies(det.species)) {
           prev.isMega = true;
@@ -403,7 +410,7 @@ export class BattleState {
             target: m.target,
             disabled: Boolean(m.disabled),
           }));
-          if (act.canTerastallize) {
+          if (!this.terastalDisabled && act.canTerastallize) {
             poke.teraType = act.canTerastallize;
           }
         });
@@ -552,7 +559,24 @@ export class BattleState {
 
       case 'tier':
         this.tier = args[0] || '';
+        if (/champions/i.test(this.tier)) {
+          this.terastalDisabled = true;
+          for (const side of Object.values(this.sides)) {
+            for (const p of side.pokemon) p.teraType = null;
+          }
+        }
         break;
+
+      case 'rule': {
+        const ruleText = (args[0] || '').toLowerCase();
+        if (ruleText.startsWith('terastal clause')) {
+          this.terastalDisabled = true;
+          for (const side of Object.values(this.sides)) {
+            for (const p of side.pokemon) p.teraType = null;
+          }
+        }
+        break;
+      }
 
       case 'player': {
         const [sideId, name] = args;
@@ -621,7 +645,7 @@ export class BattleState {
       case 'error': {
         const msg = args.join('|');
         this._pushEvent({ type: 'error', text: msg });
-        if (msg.startsWith('[Invalid choice]')) {
+        if (msg.startsWith('[Invalid choice]') || msg.startsWith('[Unavailable choice]')) {
           this.waiting = false;
         } else {
           this.error = msg;
@@ -1241,8 +1265,14 @@ export class BattleState {
         break;
       }
       case '-miss': {
-        const p = this._findPokemon(args[0]);
-        this._pushEvent({ type: 'miss', side: p?.side, pokemon: p ? this._ref(p) : null });
+        const attacker = this._findPokemon(args[0]);
+        const target = args[1] ? this._findPokemon(args[1]) : null;
+        this._pushEvent({
+          type: 'miss',
+          side: (target || attacker)?.side,
+          pokemon: attacker ? this._ref(attacker) : null,
+          target: target ? this._ref(target) : null,
+        });
         break;
       }
       case '-fail': {

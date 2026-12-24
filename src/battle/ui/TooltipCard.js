@@ -231,7 +231,7 @@ export class TooltipCard {
     const megaLine = poke.isMega
       ? `<span class="bt-mega-tag">✦ Mega</span>`
       : '';
-    const teraLine = (isSelf || poke.teraRevealed) && poke.teraType
+    const teraLine = !state.terastalDisabled && (isSelf || poke.teraRevealed) && poke.teraType
       ? `<span class="bt-tera-tag">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
       : '';
 

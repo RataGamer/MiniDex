@@ -158,6 +158,7 @@ export class BattleView {
     this._dReqKey = '';
     this.busy = false;
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this._lastMovesHtml = '';
     this.mobileTab = 'battle';
     this.screen = 'lobby';
@@ -215,6 +216,7 @@ export class BattleView {
         const hasReq = lines.some((l) => l.startsWith('|request|'));
         const hasTurn = lines.some((l) => l.startsWith('|turn|'));
         const hasSwapOrFaint = lines.some((l) => l.startsWith('|switch|') || l.startsWith('|drag|') || l.startsWith('|faint|'));
+        const hasChoiceErr = lines.some((l) => l.startsWith('|error|[Invalid choice]') || l.startsWith('|error|[Unavailable choice]'));
         if (hasSwapOrFaint && !this.tooltip._pinned) {
           this.tooltip.hide();
         }
@@ -224,8 +226,23 @@ export class BattleView {
           this.music?.stop();
           this._syncAudioUi();
         }
+        if (hasChoiceErr) {
+          const isCantUndo = lines.some((l) => l.includes("Can't undo"));
+          if (isCantUndo) {
+            this._cancellingChoice = false;
+            this.stage?.pushCallout?.('No se puede cancelar esta jugada en este turno.', 'ev-miss');
+          } else {
+            this.waitingChoice = false;
+            this._cancellingChoice = false;
+            this.busy = this.turnQueue.isPlaying();
+            this._resetDoublesTurn();
+            this.stage?.pushCallout?.('Jugada no disponible, elige otra opción.', 'ev-miss');
+          }
+        }
         if ((hasReq && !this.state.waiting) || this.state.ended) {
           this.waitingChoice = false;
+          this._cancellingChoice = false;
+          this.busy = this.turnQueue.isPlaying();
         }
         if (hasTurn || (hasReq && !this.state.waiting) || this.state.ended) {
           this.online.opponentReady = false;
@@ -275,6 +292,7 @@ export class BattleView {
       bestOf: 1,
       series: { bestOf: 1, game: 1, p1Wins: 0, p2Wins: 0, winnerSide: null },
       disconnectReason: '',
+      intentionalLeave: false,
       rematch: 'idle',
       opponentReady: false,
     };
@@ -1570,7 +1588,7 @@ export class BattleView {
     }
   }
 
-  _applyResumedHistory({ side, hostName, guestName, roomCode, formatId, teamMode, bestOf, series, history }) {
+  _applyResumedHistory({ side, hostName, guestName, roomCode, formatId, teamMode, bestOf, series, history, myChosen = false, opponentReady = false }) {
     this._resetOnlineMatchState(side, hostName, guestName, { formatId, teamMode, bestOf, series });
     this.online.roomCode = roomCode;
     for (const chunk of history || []) {
@@ -1579,9 +1597,13 @@ export class BattleView {
     }
     this._lastSeenEventCount = this._countEvents();
     this._lastCalloutEventCount = this._lastSeenEventCount;
-    this.busy = false;
-    this.waitingChoice = Boolean(this.state.waiting);
+    this.waitingChoice = Boolean(this.state.waiting || myChosen);
+    this.busy = this.waitingChoice;
+    this._cancellingChoice = false;
+    this.online.opponentReady = Boolean(opponentReady);
     if (this.state.ended) {
+      this.waitingChoice = false;
+      this.busy = false;
       this.music?.stop();
       this._syncAudioUi();
     }
@@ -1626,6 +1648,7 @@ export class BattleView {
     this._dReqKey = '';
     this.busy = false;
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this._lastMovesHtml = '';
     this.online.rematch = 'idle';
     this.online.opponentReady = false;
@@ -1684,6 +1707,7 @@ export class BattleView {
 
     this.mode = 'online';
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this.online = {
       ...this._emptyOnlineState(),
       role: 'host',
@@ -1753,6 +1777,25 @@ export class BattleView {
         this.online.opponentReady = true;
         this._renderDock();
       },
+      onOpponentUndo: () => {
+        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
+        this.online.opponentReady = false;
+        this._renderDock();
+      },
+      onCancelResult: ({ ok, stale, reason }) => {
+        if (this._destroyed || this.transport !== transport || !this.state) return;
+        this._cancellingChoice = false;
+        if (ok) {
+          this.waitingChoice = false;
+          this.busy = this.turnQueue.isPlaying();
+          this._resetDoublesTurn();
+          this._tpSelection = [];
+          this._renderDock();
+        } else if (!stale) {
+          if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
+          this._renderDock();
+        }
+      },
       onSeriesUpdate: (series) => {
         if (this._destroyed || this.transport !== transport) return;
         this.online.series = { ...series };
@@ -1798,8 +1841,13 @@ export class BattleView {
     this.tooltip.hide();
 
     const isResume = Boolean(opts.resumeSnapshot);
+    const savedSession = !isResume ? loadOnlineSession() : null;
+    const savedGuestSecret = savedSession?.role === 'guest' && savedSession.roomCode === code && savedSession.guestSecret
+      ? savedSession.guestSecret
+      : '';
     this.mode = 'online';
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this._needTeamInfo = null;
     this.online = {
       ...this._emptyOnlineState(),
@@ -1821,6 +1869,7 @@ export class BattleView {
     const transport = new OnlineGuestTransport({
       roomCode: code,
       playerName: name,
+      guestSecret: savedGuestSecret,
       resumeSnapshot: opts.resumeSnapshot || null,
       onStatus: ({ status, roomCode, message }) => {
         if (this._destroyed || this.transport !== transport) return;
@@ -1878,6 +1927,50 @@ export class BattleView {
         this.online.opponentReady = true;
         this._renderDock();
       },
+      onOpponentUndo: () => {
+        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
+        this.online.opponentReady = false;
+        this._renderDock();
+      },
+      onCancelResult: ({ ok, stale, reason }) => {
+        if (this._destroyed || this.transport !== transport || !this.state) return;
+        this._cancellingChoice = false;
+        if (ok) {
+          this.waitingChoice = false;
+          this.busy = this.turnQueue.isPlaying();
+          this._resetDoublesTurn();
+          this._tpSelection = [];
+          this._renderDock();
+        } else if (!stale) {
+          if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
+          this._renderDock();
+        }
+      },
+      onSyncState: ({ opponentReady, myChosen, reqSeq, hasPendingChoice }) => {
+        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
+        const oppChanged = this.online.opponentReady !== Boolean(opponentReady);
+        this.online.opponentReady = Boolean(opponentReady);
+        if (this.turnQueue.isPlaying() || this._cancellingChoice || hasPendingChoice) {
+          if (oppChanged) this._renderDock();
+          return;
+        }
+        if (reqSeq != null && reqSeq === this.state.requestSeq && this.state.request && !this.state.request.wait) {
+          if (this.waitingChoice && !myChosen) {
+            this.waitingChoice = false;
+            this.busy = false;
+            this._resetDoublesTurn();
+            this._renderDock();
+            return;
+          }
+          if (!this.waitingChoice && myChosen) {
+            this.waitingChoice = true;
+            this.busy = true;
+            this._renderDock();
+            return;
+          }
+        }
+        if (oppChanged) this._renderDock();
+      },
       onSeriesUpdate: (series) => {
         if (this._destroyed || this.transport !== transport) return;
         this.online.series = { ...series };
@@ -1918,9 +2011,13 @@ export class BattleView {
 
   _handleOnlineDisconnect(reason) {
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this.busy = false;
     this.online.status = 'disconnected';
     this.online.disconnectReason = reason || 'El otro jugador se desconectó.';
+    this.online.intentionalLeave = Boolean(
+      reason && (reason.includes('cerró la sala') || reason.includes('salió de la sala'))
+    );
     this.online.opponentReady = false;
     this.turnQueue?.clear();
     if (this.state) {
@@ -1938,6 +2035,7 @@ export class BattleView {
     clearOnlineSession();
     this.mode = 'bot';
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this._needTeamInfo = null;
     this.online = this._emptyOnlineState();
     this._closeOnlineModal();
@@ -1960,6 +2058,7 @@ export class BattleView {
 
     this.mode = 'bot';
     this.waitingChoice = false;
+    this._cancellingChoice = false;
     this._lastMovesHtml = '';
     if (!keepOnlineState) {
       this.online = this._emptyOnlineState();
@@ -2066,7 +2165,7 @@ export class BattleView {
   _initDoublesTurnIfNeeded(req, myPokeList) {
     if (!this.state?.isDoubles() || !req || req.teamPreview || req.wait) return;
     const isForce = Boolean(req.forceSwitch);
-    const key = `${req.rqid ?? ''}|${isForce ? 'fs' : 'act'}|${this.state.turn}`;
+    const key = `${this.state.requestSeq}|${isForce ? 'fs' : 'act'}|${this.state.turn}`;
     if (this._dReqKey === key && this._dChoices.length === 2) return;
     this._dReqKey = key;
     this._dPendingMove = null;
@@ -2130,7 +2229,7 @@ export class BattleView {
     if (this.mode === 'online') this.waitingChoice = true;
     this.tooltip.hide();
     this._renderDock();
-    this.transport?.sendChoice(fullChoice);
+    this.transport?.sendChoice(fullChoice, this.state?.requestSeq);
   }
 
   _undoDoublesSlot() {
@@ -2227,7 +2326,7 @@ export class BattleView {
       if (this.mode === 'online') this.waitingChoice = true;
       this.tooltip.hide();
       this._renderDock();
-      this.transport?.sendChoice(choice);
+      this.transport?.sendChoice(choice, this.state?.requestSeq);
       return;
     }
 
@@ -2244,7 +2343,7 @@ export class BattleView {
       if (this.mode === 'online') this.waitingChoice = true;
       this.tooltip.hide();
       this._renderDock();
-      this.transport?.sendChoice(`switch ${slot}`);
+      this.transport?.sendChoice(`switch ${slot}`, this.state?.requestSeq);
     }
   }
 
@@ -2346,7 +2445,7 @@ export class BattleView {
     if (this.mode === 'online' && this.online.status === 'reconnecting' && !s.ended) {
       const reconnBtn = this.online.role === 'guest'
         ? '<button type="button" class="btn on" id="bt-reconn-now">Reconectar ahora</button>'
-        : '';
+        : '<button type="button" class="btn on" id="bt-reopen-room">Reabrir conexión</button>';
       this.dockEl.innerHTML = `
         ${infoStrip}
         <div class="bt-dock-primary">
@@ -2364,11 +2463,15 @@ export class BattleView {
         <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
       `;
       this.dockEl.querySelector('#bt-reconn-now')?.addEventListener('click', () => this.transport?.reconnectNow?.());
+      this.dockEl.querySelector('#bt-reopen-room')?.addEventListener('click', () => this.transport?.reopenRoom?.());
       this.dockEl.querySelector('#bt-reconn-leave')?.addEventListener('click', () => this._leaveOnlineRoom({ startBot: false }));
       return;
     }
 
     if (this.mode === 'online' && this.online.status === 'disconnected' && !s.ended) {
+      const retryBtn = !this.online.intentionalLeave
+        ? '<button type="button" class="btn on" id="bt-disc-retry">Reintentar reconectar</button>'
+        : '';
       this.dockEl.innerHTML = `
         ${infoStrip}
         <div class="bt-dock-primary">
@@ -2378,13 +2481,21 @@ export class BattleView {
               <p class="mu">${esc(this.online.disconnectReason || 'El otro jugador se desconectó de la sala.')}</p>
             </div>
             <div class="bt-end-actions">
-              <button type="button" class="btn on" id="bt-disc-lobby">Volver a Sala online</button>
+              ${retryBtn}
+              <button type="button" class="btn${retryBtn ? ' bt-btn-ghost' : ' on'}" id="bt-disc-lobby">Volver a Sala online</button>
               <button type="button" class="btn bt-btn-ghost" id="bt-disc-bot">Jugar vs Bot</button>
             </div>
           </div>
         </div>
         <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
       `;
+      this.dockEl.querySelector('#bt-disc-retry')?.addEventListener('click', () => {
+        if (this.online.role === 'host') {
+          this.transport?.reopenRoom?.();
+        } else {
+          this.transport?.reconnectNow?.();
+        }
+      });
       this.dockEl.querySelector('#bt-disc-lobby')?.addEventListener('click', () => this._showLobby({ section: 'online', intentional: true }));
       this.dockEl.querySelector('#bt-disc-bot')?.addEventListener('click', () => this._leaveOnlineRoom({ startBot: true }));
       return;
@@ -2498,14 +2609,30 @@ export class BattleView {
       const waitMsg = this.mode === 'online' && !this.turnQueue.isPlaying()
         ? (req ? `Esperando la jugada de ${esc(this._foeDisplayName())}…` : 'Preparando equipos online…')
         : 'Resolviendo turno…';
+      const canCancel = this.mode === 'online'
+        && this.online.status === 'connected'
+        && this.waitingChoice
+        && !this.turnQueue.isPlaying()
+        && Boolean(req)
+        && !req.wait
+        && !req.noCancel;
+      const cancelBtnHtml = canCancel
+        ? `<button type="button" class="bt-cancel-btn" id="bt-cancel-choice" ${this._cancellingChoice ? 'disabled' : ''}>${this._cancellingChoice ? 'Cancelando…' : 'Cancelar'}</button>`
+        : '';
       const primaryWaitHtml = this._lastMovesHtml
-        ? `<div class="bt-moves-dimmed" aria-hidden="true">${this._lastMovesHtml}</div><div class="bt-wait-pill"><span class="bt-dot"></span>${waitMsg}</div>`
-        : `<div class="bt-wait"><span class="bt-dot"></span>${waitMsg}</div>`;
+        ? `<div class="bt-moves-dimmed" aria-hidden="true">${this._lastMovesHtml}</div><div class="bt-wait-pill"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`
+        : `<div class="bt-wait"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`;
       this.dockEl.innerHTML = `
         ${infoStrip}
         <div class="bt-dock-primary bt-wait-slot">${primaryWaitHtml}</div>
         <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
       `;
+      this.dockEl.querySelector('#bt-cancel-choice')?.addEventListener('click', () => {
+        if (this._cancellingChoice) return;
+        this._cancellingChoice = true;
+        this._renderDock();
+        this.transport?.cancelChoice?.(this.state?.requestSeq);
+      });
       return;
     }
 
@@ -2588,7 +2715,7 @@ export class BattleView {
           if (this.mode === 'online') this.waitingChoice = true;
           this.tooltip.hide();
           this._renderDock();
-          this.transport?.sendChoice(choice);
+          this.transport?.sendChoice(choice, this.state?.requestSeq);
         });
         return;
       }
@@ -2624,7 +2751,7 @@ export class BattleView {
           if (this.mode === 'online') this.waitingChoice = true;
           this.tooltip.hide();
           this._renderDock();
-          this.transport?.sendChoice(`team ${order.join('')}`);
+          this.transport?.sendChoice(`team ${order.join('')}`, this.state?.requestSeq);
         });
       });
       return;

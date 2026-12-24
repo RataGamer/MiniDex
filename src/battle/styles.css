@@ -923,6 +923,36 @@
   white-space: nowrap;
 }
 
+.bt-cancel-btn {
+  margin-left: 4px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 110, 110, .45);
+  background: rgba(255, 92, 92, .14);
+  color: #ffd0d0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .12s ease;
+}
+
+.bt-cancel-btn:hover:not(:disabled) {
+  background: rgba(255, 92, 92, .26);
+  border-color: rgba(255, 120, 120, .75);
+  color: #fff;
+}
+
+.bt-cancel-btn:active:not(:disabled) {
+  transform: scale(.96);
+}
+
+.bt-cancel-btn:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
 @media (min-width: 961px) {
   .bt-dock {
     height: auto;

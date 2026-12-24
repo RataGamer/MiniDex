@@ -239,6 +239,7 @@ class BasePeerTransport {
     this._hbTimer = null;
     this._onBeforeUnload = null;
     this._iceHandler = null;
+    this._iceDiscTimer = null;
   }
 
   _ensureChannelOpen(conn = this.conn) {
@@ -269,7 +270,7 @@ class BasePeerTransport {
     }
   }
 
-  _startHeartbeat(onTimeout) {
+  _startHeartbeat(onTimeout, buildPingPayload = null) {
     this._stopHeartbeat();
     this._lastSeen = Date.now();
     this._hbTimer = setInterval(() => {
@@ -279,7 +280,8 @@ class BasePeerTransport {
         else this._triggerDisconnect('El rival dejó de responder (tiempo de espera agotado).');
         return;
       }
-      this._send({ type: 'ping', t: Date.now() });
+      const extra = buildPingPayload ? (buildPingPayload() || {}) : {};
+      this._send({ type: 'ping', t: Date.now(), ...extra });
     }, HEARTBEAT_INTERVAL_MS);
 
     this._onBeforeUnload = () => {
@@ -311,7 +313,31 @@ class BasePeerTransport {
     this._iceHandler = () => {
       if (this.destroyed || this._disconnected) return;
       const state = pc.iceConnectionState;
+      if (state === 'connected' || state === 'completed') {
+        if (this._iceDiscTimer) {
+          clearTimeout(this._iceDiscTimer);
+          this._iceDiscTimer = null;
+        }
+        return;
+      }
+      if (state === 'disconnected') {
+        if (!this._iceDiscTimer) {
+          this._iceDiscTimer = setTimeout(() => {
+            this._iceDiscTimer = null;
+            if (this.destroyed || this._disconnected) return;
+            if (pc.iceConnectionState === 'disconnected') {
+              if (onFailed) onFailed('Se ha perdido la conexión directa (WebRTC) con el rival.');
+              else this._triggerDisconnect('Se ha perdido la conexión directa (WebRTC) con el rival.');
+            }
+          }, 5000);
+        }
+        return;
+      }
       if (state === 'failed' || state === 'closed') {
+        if (this._iceDiscTimer) {
+          clearTimeout(this._iceDiscTimer);
+          this._iceDiscTimer = null;
+        }
         if (onFailed) onFailed('Se ha perdido la conexión directa (WebRTC) con el rival.');
         else this._triggerDisconnect('Se ha perdido la conexión directa (WebRTC) con el rival.');
       }
@@ -320,6 +346,10 @@ class BasePeerTransport {
   }
 
   _detachIceState() {
+    if (this._iceDiscTimer) {
+      clearTimeout(this._iceDiscTimer);
+      this._iceDiscTimer = null;
+    }
     if (this.conn?.peerConnection && this._iceHandler) {
       try {
         this.conn.peerConnection.removeEventListener('iceconnectionstatechange', this._iceHandler);
@@ -376,6 +406,8 @@ export class OnlineHostTransport extends BasePeerTransport {
     onReconnecting,
     onChunk,
     onOpponentReady,
+    onOpponentUndo,
+    onCancelResult,
     onSeriesUpdate,
     onRematchRequest,
     onRematchStart,
@@ -411,23 +443,43 @@ export class OnlineHostTransport extends BasePeerTransport {
     this.onReconnecting = onReconnecting || (() => {});
     this.onChunk = onChunk || (() => {});
     this.onOpponentReady = onOpponentReady || (() => {});
+    this.onOpponentUndo = onOpponentUndo || (() => {});
+    this.onCancelResult = onCancelResult || (() => {});
     this.onSeriesUpdate = onSeriesUpdate || (() => {});
     this.onRematchRequest = onRematchRequest || (() => {});
     this.onRematchStart = onRematchStart || (() => {});
 
+    this._battleStream = null;
     this.streams = null;
     this.started = false;
     this._retries = 0;
     this._hostRematch = false;
     this._guestRematch = false;
     this._streamGen = 0;
+    this._p1ReqSeq = 0;
+    this._p2ReqSeq = 0;
+    this._signalBackoffMs = 1500;
     this._guestWelcomed = false;
     this._guestDisconnected = false;
     this._reconnectTimer = null;
   }
 
+  _getSyncMeta() {
+    const b = this._battleStream?.battle;
+    return {
+      p2Seq: this._p2History.length,
+      p1Chosen: Boolean(b?.p1?.isChoiceDone?.()),
+      p2Chosen: Boolean(b?.p2?.isChoiceDone?.()),
+      p2ReqSeq: this._p2ReqSeq,
+    };
+  }
+
   _saveSnapshot() {
     if (this.destroyed || !this.roomCode || !this._seed) return;
+    const inputLog = this._battleStream?.battle?.inputLog;
+    const commands = Array.isArray(inputLog) && inputLog.length >= 3
+      ? inputLog.slice(3)
+      : this._commands;
     saveOnlineSession({
       role: 'host',
       roomCode: this.roomCode,
@@ -441,7 +493,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       seed: this._seed,
       p1Team: this._p1Team,
       p2Team: this._p2Team,
-      commands: this._commands,
+      commands,
     });
   }
 
@@ -463,13 +515,34 @@ export class OnlineHostTransport extends BasePeerTransport {
           bestOf: this.bestOf,
           series: { ...this.series },
           history: [...this._p1History],
+          myChosen: Boolean(this._battleStream?.battle?.p1?.isChoiceDone?.()),
+          opponentReady: Boolean(this._battleStream?.battle?.p2?.isChoiceDone?.()),
         });
       }
     }
     this._createPeer();
   }
 
-  async _createPeer() {
+  reopenRoom() {
+    if (this.destroyed) return;
+    this._disconnected = false;
+    this._guestDisconnected = true;
+    this._retries = 0;
+    this._signalBackoffMs = 1500;
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
+    this._stopHeartbeat();
+    this._detachIceState();
+    try { this.conn?.close(); } catch { /* ignore */ }
+    this.conn = null;
+    try { this.peer?.destroy(); } catch { /* ignore */ }
+    this.peer = null;
+    void this._createPeer({ keepRoomCode: true });
+  }
+
+  async _createPeer({ keepRoomCode = false } = {}) {
     if (this.destroyed) return;
     let Peer;
     try {
@@ -480,7 +553,7 @@ export class OnlineHostTransport extends BasePeerTransport {
     }
     if (this.destroyed) return;
 
-    const isResume = Boolean(this.resumeSnapshot && this.roomCode);
+    const isResume = Boolean((keepRoomCode || this.resumeSnapshot) && this.roomCode);
     if (!isResume) this.roomCode = generateRoomCode();
     this.onStatus({
       status: isResume ? 'reconnecting' : 'creating',
@@ -499,6 +572,8 @@ export class OnlineHostTransport extends BasePeerTransport {
     peer.on('open', () => {
       if (this.destroyed || this.peer !== peer) return;
       opened = true;
+      this._signalBackoffMs = 1500;
+      if (this._guestWelcomed && !this._guestDisconnected && this.conn?.open) return;
       if (isResume || this._guestDisconnected) {
         this.onStatus({
           status: 'reconnecting',
@@ -516,8 +591,9 @@ export class OnlineHostTransport extends BasePeerTransport {
 
     peer.on('disconnected', () => {
       if (this.destroyed || this.peer !== peer || peer.destroyed) return;
-      if (this._guestWelcomed && !this._guestDisconnected) return;
       if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+      const delay = this._signalBackoffMs;
+      this._signalBackoffMs = Math.min(15000, this._signalBackoffMs * 2);
       this._reconnectTimer = setTimeout(() => {
         this._reconnectTimer = null;
         if (this.destroyed || this.peer !== peer || peer.destroyed) return;
@@ -526,7 +602,7 @@ export class OnlineHostTransport extends BasePeerTransport {
         } catch {
           // Handled by peer error event
         }
-      }, 1500);
+      }, delay);
     });
 
     peer.on('connection', (conn) => {
@@ -563,7 +639,7 @@ export class OnlineHostTransport extends BasePeerTransport {
           if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
           this._reconnectTimer = setTimeout(() => {
             this._reconnectTimer = null;
-            if (!this.destroyed) void this._createPeer();
+            if (!this.destroyed) void this._createPeer({ keepRoomCode: true });
           }, 2500);
           return;
         }
@@ -587,14 +663,22 @@ export class OnlineHostTransport extends BasePeerTransport {
     this._guestDisconnected = true;
     this._stopHeartbeat();
     this._detachIceState();
+    try { this.conn?.close(); } catch { /* ignore */ }
+    this.conn = null;
+    if (!this.peer || this.peer.destroyed) {
+      void this._createPeer({ keepRoomCode: true });
+    } else if (this.peer.disconnected) {
+      try { this.peer.reconnect(); } catch { /* ignore */ }
+    }
     const msg = `${reason} Si vuelve a entrar con el código ${this.roomCode}, el combate continuará.`;
     this.onStatus({ status: 'reconnecting', roomCode: this.roomCode, message: msg });
     this.onReconnecting(msg);
   }
 
   _attachGuestConnection(conn) {
-    // Reject extra peer if another active guest is currently welcomed and connected
-    if (this.conn && this.conn !== conn && this._guestWelcomed && !this._guestDisconnected && this.conn.open) {
+    // Reject extra peer only if another active guest is currently welcomed, open, and recently heard from
+    const recentlyAlive = Date.now() - this._lastSeen <= 6000;
+    if (this.conn && this.conn !== conn && this._guestWelcomed && !this._guestDisconnected && this.conn.open && recentlyAlive) {
       let checked = false;
       conn.on('data', (msg) => {
         if (checked) return;
@@ -656,7 +740,10 @@ export class OnlineHostTransport extends BasePeerTransport {
         this._guestWelcomed = true;
         this._guestDisconnected = false;
         if (!this.guestSecret) this.guestSecret = msg.guestSecret || generateSecret();
-        this._startHeartbeat((reason) => this._markGuestTemporarilyGone(reason));
+        this._startHeartbeat(
+          (reason) => this._markGuestTemporarilyGone(reason),
+          () => ({ sync: this._getSyncMeta() }),
+        );
         this._watchIceState(conn, (reason) => this._markGuestTemporarilyGone(reason));
         this._send({
           type: 'resume-start',
@@ -668,10 +755,10 @@ export class OnlineHostTransport extends BasePeerTransport {
           bestOf: this.bestOf,
           series: this.series,
         });
-        for (const chunk of this._p2History) {
-          this._sendChunkWithType('resume-chunk', chunk);
+        for (let i = 0; i < this._p2History.length; i++) {
+          this._send({ type: 'resume-chunk', seq: i, data: this._p2History[i] });
         }
-        this._send({ type: 'resume-end' });
+        this._send({ type: 'resume-end', ...this._getSyncMeta() });
         this._saveSnapshot();
         this.onStatus({
           status: 'connected',
@@ -740,7 +827,10 @@ export class OnlineHostTransport extends BasePeerTransport {
         series: this.series,
         side: 'p2',
       });
-      this._startHeartbeat((reason) => this._markGuestTemporarilyGone(reason));
+      this._startHeartbeat(
+        (reason) => this._markGuestTemporarilyGone(reason),
+        () => ({ sync: this._getSyncMeta() }),
+      );
       this._watchIceState(conn, (reason) => this._markGuestTemporarilyGone(reason));
       this.onStatus({
         status: 'connected',
@@ -760,6 +850,56 @@ export class OnlineHostTransport extends BasePeerTransport {
       void this._startBattleStream({ replay: false });
     };
 
+    const applyGuestChoice = async (clean, reqSeq) => {
+      if (this.destroyed || !this.streams) return;
+      await this.streams.p2.write(clean);
+      const b = this._battleStream?.battle;
+      const err = b?.p2?.choice?.error || '';
+      this._send({ type: 'choice-ack', reqSeq, ok: !err, sync: this._getSyncMeta() });
+      if (!err) {
+        this._saveSnapshot();
+        if (b?.p2?.isChoiceDone?.()) this.onOpponentReady();
+      }
+    };
+
+    const applyGuestUndo = async (reqSeq) => {
+      const b = this._battleStream?.battle;
+      const p2 = b?.p2;
+      if (!p2 || (reqSeq != null && reqSeq !== this._p2ReqSeq)) {
+        this._send({ type: 'undo-result', ok: false, stale: true, reqSeq, sync: this._getSyncMeta() });
+        return;
+      }
+      if (!p2.isChoiceDone()) {
+        this._send({ type: 'undo-result', ok: true, reqSeq, sync: this._getSyncMeta() });
+        this.onOpponentUndo();
+        return;
+      }
+      if (p2.choice.cantUndo) {
+        this._send({
+          type: 'undo-result',
+          ok: false,
+          reason: 'No se puede cancelar esta jugada en este turno.',
+          reqSeq,
+          sync: this._getSyncMeta(),
+        });
+        return;
+      }
+      await this.streams.p2.write('undo');
+      if (!p2.isChoiceDone()) {
+        this._saveSnapshot();
+        this._send({ type: 'undo-result', ok: true, reqSeq, sync: this._getSyncMeta() });
+        this.onOpponentUndo();
+      } else {
+        this._send({
+          type: 'undo-result',
+          ok: false,
+          reason: 'No se pudo cancelar la jugada.',
+          reqSeq,
+          sync: this._getSyncMeta(),
+        });
+      }
+    };
+
     conn.on('data', (msg) => {
       if (this.destroyed || this.conn !== conn) return;
       this._ensureChannelOpen(conn);
@@ -768,13 +908,21 @@ export class OnlineHostTransport extends BasePeerTransport {
 
       switch (msg.type) {
         case 'ping':
-          this._send({ type: 'pong', t: msg.t });
+          this._send({ type: 'pong', t: msg.t, sync: this._getSyncMeta() });
           break;
         case 'pong':
           break;
         case 'hello':
           handleHello(msg);
           break;
+        case 'sync-missing': {
+          if (!welcomed) break;
+          const fromSeq = Math.max(0, Number(msg.fromSeq) || 0);
+          for (let i = fromSeq; i < this._p2History.length; i++) {
+            this._send({ type: 'chunk', seq: i, data: this._p2History[i] });
+          }
+          break;
+        }
         case 'submit-team': {
           if (!awaitingTeam || this.teamMode !== 'custom') break;
           const check = validatePackedTeam(msg.team, this.formatId);
@@ -795,11 +943,17 @@ export class OnlineHostTransport extends BasePeerTransport {
         }
         case 'choice': {
           if (!welcomed || !this.streams || !isValidChoice(msg.choice)) break;
+          if (msg.reqSeq != null && msg.reqSeq !== this._p2ReqSeq) {
+            this._send({ type: 'choice-ack', reqSeq: msg.reqSeq, ok: true, stale: true, sync: this._getSyncMeta() });
+            break;
+          }
           const clean = msg.choice.trim();
-          this._commands.push(`>p2 ${clean}`);
-          this._saveSnapshot();
-          void this.streams.p2.write(clean);
-          this.onOpponentReady();
+          void applyGuestChoice(clean, msg.reqSeq ?? null);
+          break;
+        }
+        case 'undo': {
+          if (!welcomed || !this.streams) break;
+          void applyGuestUndo(msg.reqSeq ?? null);
           break;
         }
         case 'forfeit': {
@@ -889,6 +1043,7 @@ export class OnlineHostTransport extends BasePeerTransport {
 
   _closeBattleStream() {
     this._streamGen += 1;
+    this._battleStream = null;
     if (this.streams) {
       try {
         this.streams.omniscient.writeEnd();
@@ -906,9 +1061,12 @@ export class OnlineHostTransport extends BasePeerTransport {
     const myGen = this._streamGen;
     const battleStream = new BattleStreams.BattleStream();
     const streams = BattleStreams.getPlayerStreams(battleStream);
+    this._battleStream = battleStream;
     this.streams = streams;
     this._p1History = [];
     this._p2History = [];
+    this._p1ReqSeq = 0;
+    this._p2ReqSeq = 0;
     this._battleEnded = false;
     this._seriesUpdatedForGame = false;
     this._replaying = replay;
@@ -938,6 +1096,7 @@ export class OnlineHostTransport extends BasePeerTransport {
           if (this.destroyed || myGen !== this._streamGen) break;
           if (!chunk) continue;
           lastChunkAt = Date.now();
+          if (chunk.includes('|request|')) this._p1ReqSeq += 1;
           this._p1History.push(chunk);
           if (!this._replaying) {
             this._recordSeriesResultFromChunk(chunk);
@@ -956,9 +1115,14 @@ export class OnlineHostTransport extends BasePeerTransport {
           if (this.destroyed || myGen !== this._streamGen || this._disconnected) break;
           if (!chunk) continue;
           lastChunkAt = Date.now();
-          this._p2History.push(chunk);
-          if (!this._replaying && !this._guestDisconnected) {
-            this._sendChunkWithType('chunk', chunk);
+          if (chunk.includes('|request|')) this._p2ReqSeq += 1;
+          const parts = splitLongString(chunk, 9000);
+          for (const part of parts) {
+            const seq = this._p2History.length;
+            this._p2History.push(part);
+            if (!this._replaying && !this._guestDisconnected) {
+              this._send({ type: 'chunk', seq, data: part });
+            }
           }
         }
       } catch (err) {
@@ -1023,13 +1187,52 @@ export class OnlineHostTransport extends BasePeerTransport {
     });
   }
 
-  sendChoice(choice) {
+  async sendChoice(choice, reqSeq = null) {
     if (this.destroyed || this._disconnected || !this.streams) return;
+    if (reqSeq != null && reqSeq !== this._p1ReqSeq) return;
     const clean = String(choice || '').trim();
-    this._commands.push(`>p1 ${clean}`);
-    this._saveSnapshot();
-    void this.streams.p1.write(clean);
-    this._send({ type: 'opponent-ready' });
+    await this.streams.p1.write(clean);
+    const b = this._battleStream?.battle;
+    const err = b?.p1?.choice?.error || '';
+    if (!err) {
+      this._saveSnapshot();
+      if (b?.p1?.isChoiceDone?.()) {
+        this._send({ type: 'opponent-ready', sync: this._getSyncMeta() });
+      }
+    }
+  }
+
+  async cancelChoice(reqSeq = null) {
+    const b = this._battleStream?.battle;
+    const p1 = b?.p1;
+    if (!p1 || (reqSeq != null && reqSeq !== this._p1ReqSeq)) {
+      this.onCancelResult({ ok: false, stale: true, reqSeq });
+      return;
+    }
+    if (!p1.isChoiceDone()) {
+      this.onCancelResult({ ok: true, reqSeq });
+      return;
+    }
+    if (p1.choice.cantUndo) {
+      this.onCancelResult({
+        ok: false,
+        reason: 'No se puede cancelar esta jugada en este turno.',
+        reqSeq,
+      });
+      return;
+    }
+    await this.streams.p1.write('undo');
+    if (!p1.isChoiceDone()) {
+      this._saveSnapshot();
+      this._send({ type: 'opponent-undo', sync: this._getSyncMeta() });
+      this.onCancelResult({ ok: true, reqSeq });
+    } else {
+      this.onCancelResult({
+        ok: false,
+        reason: 'No se pudo cancelar la jugada.',
+        reqSeq,
+      });
+    }
   }
 
   forfeit() {
@@ -1101,6 +1304,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
     roomCode,
     playerName = 'Invitado',
     team = null,
+    guestSecret = '',
     resumeSnapshot = null,
     onStatus,
     onReady,
@@ -1109,6 +1313,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
     onReconnecting,
     onChunk,
     onOpponentReady,
+    onOpponentUndo,
+    onCancelResult,
+    onSyncState,
     onSeriesUpdate,
     onRematchRequest,
     onRematchStart,
@@ -1120,7 +1327,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this.roomCode = normalizeRoomInput(resumeSnapshot?.roomCode || roomCode);
     this.playerName = sanitizeTrainerName(resumeSnapshot?.guestName || playerName, 'Invitado');
     this.team = team || resumeSnapshot?.team || null;
-    this.guestSecret = resumeSnapshot?.guestSecret || '';
+    this.guestSecret = resumeSnapshot?.guestSecret || guestSecret || '';
     this.hostName = resumeSnapshot?.hostName || 'Anfitrión';
     this.guestName = this.playerName;
     this.formatId = resumeSnapshot?.formatId || 'gen9randombattle';
@@ -1136,6 +1343,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this.onReconnecting = onReconnecting || (() => {});
     this.onChunk = onChunk || (() => {});
     this.onOpponentReady = onOpponentReady || (() => {});
+    this.onOpponentUndo = onOpponentUndo || (() => {});
+    this.onCancelResult = onCancelResult || (() => {});
+    this.onSyncState = onSyncState || (() => {});
     this.onSeriesUpdate = onSeriesUpdate || (() => {});
     this.onRematchRequest = onRematchRequest || (() => {});
     this.onRematchStart = onRematchStart || (() => {});
@@ -1147,6 +1357,12 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this._signalingTimer = null;
     this._connectTimer = null;
     this._helloRetryTimer = null;
+    this._choiceRetryTimer = null;
+    this._nextChunkSeq = 0;
+    this._reqSeq = 0;
+    this._pendingChoice = null;
+    this._syncReqCooldown = 0;
+    this._leftByHost = false;
   }
 
   _saveSnapshot() {
@@ -1166,12 +1382,67 @@ export class OnlineGuestTransport extends BasePeerTransport {
   }
 
   _clearGuestTimers() {
-    for (const key of ['_signalingTimer', '_connectTimer', '_helloRetryTimer', '_reconnectTimer']) {
+    for (const key of ['_signalingTimer', '_connectTimer', '_helloRetryTimer', '_reconnectTimer', '_choiceRetryTimer']) {
       if (this[key]) {
         clearTimeout(this[key]);
         this[key] = null;
       }
     }
+  }
+
+  _clearPendingChoice() {
+    if (this._choiceRetryTimer) {
+      clearTimeout(this._choiceRetryTimer);
+      this._choiceRetryTimer = null;
+    }
+    this._pendingChoice = null;
+  }
+
+  _scheduleChoiceRetry() {
+    if (this._choiceRetryTimer) clearTimeout(this._choiceRetryTimer);
+    this._choiceRetryTimer = setTimeout(() => {
+      this._choiceRetryTimer = null;
+      const pc = this._pendingChoice;
+      if (!pc || this.destroyed || this._disconnected) return;
+      if (!this.conn?.open) {
+        this._scheduleReconnect('Se perdió la conexión al enviar tu jugada.');
+        return;
+      }
+      if (pc.retries >= 3) {
+        this._clearPendingChoice();
+        return;
+      }
+      pc.retries += 1;
+      this._send({ type: 'choice', choice: pc.choice, reqSeq: pc.reqSeq });
+      this._scheduleChoiceRetry();
+    }, 2500);
+  }
+
+  _requestMissingChunks() {
+    const now = Date.now();
+    if (now - this._syncReqCooldown < 1500) return;
+    this._syncReqCooldown = now;
+    this._send({ type: 'sync-missing', fromSeq: this._nextChunkSeq });
+  }
+
+  _handleSyncMeta(sync) {
+    if (!sync || typeof sync !== 'object') return;
+    if (typeof sync.p2Seq === 'number' && sync.p2Seq > this._nextChunkSeq) {
+      this._requestMissingChunks();
+    }
+    if (this._pendingChoice) {
+      if (sync.p2Chosen || (typeof sync.p2ReqSeq === 'number' && sync.p2ReqSeq !== this._pendingChoice.reqSeq)) {
+        this._clearPendingChoice();
+      } else if (typeof sync.p2ReqSeq === 'number' && sync.p2ReqSeq === this._pendingChoice.reqSeq && !sync.p2Chosen) {
+        this._send({ type: 'choice', choice: this._pendingChoice.choice, reqSeq: this._pendingChoice.reqSeq });
+      }
+    }
+    this.onSyncState({
+      opponentReady: Boolean(sync.p1Chosen),
+      myChosen: Boolean(sync.p2Chosen),
+      reqSeq: sync.p2ReqSeq,
+      hasPendingChoice: Boolean(this._pendingChoice),
+    });
   }
 
   async start() {
@@ -1181,7 +1452,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
   }
 
   reconnectNow() {
-    if (this.destroyed || this._disconnected) return;
+    if (this.destroyed || this._leftByHost) return;
+    this._disconnected = false;
+    this._reconnectStartedAt = Date.now();
     this._clearGuestTimers();
     this._closePeer();
     this._connectAttempt({ isAutoRetry: true });
@@ -1358,8 +1631,10 @@ export class OnlineGuestTransport extends BasePeerTransport {
         switch (msg.type) {
           case 'ping':
             this._send({ type: 'pong', t: msg.t });
+            if (welcomed) this._handleSyncMeta(msg.sync);
             break;
           case 'pong':
+            if (welcomed) this._handleSyncMeta(msg.sync);
             break;
           case 'reject':
             this._everConnected = false;
@@ -1390,6 +1665,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
             welcomed = true;
             this._everConnected = true;
             this._reconnectStartedAt = 0;
+            this._nextChunkSeq = 0;
+            this._reqSeq = 0;
+            this._clearPendingChoice();
             this._clearGuestTimers();
             this.hostName = sanitizeTrainerName(msg.hostName, 'Anfitrión');
             this.guestName = sanitizeTrainerName(msg.guestName, this.playerName);
@@ -1420,6 +1698,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
           }
           case 'resume-start': {
             resumeBuf = [];
+            this._nextChunkSeq = 0;
+            this._reqSeq = 0;
+            this._clearPendingChoice();
             this.hostName = sanitizeTrainerName(msg.hostName, this.hostName);
             this.guestName = sanitizeTrainerName(msg.guestName, this.guestName);
             this.guestSecret = msg.guestSecret || this.guestSecret;
@@ -1430,12 +1711,17 @@ export class OnlineGuestTransport extends BasePeerTransport {
             break;
           }
           case 'resume-chunk':
-            if (typeof msg.data === 'string' && msg.data) resumeBuf.push(msg.data);
+            if (typeof msg.data === 'string' && msg.data) {
+              resumeBuf.push(msg.data);
+              if (msg.data.includes('|request|')) this._reqSeq += 1;
+            }
             break;
           case 'resume-end': {
             welcomed = true;
             this._everConnected = true;
             this._reconnectStartedAt = 0;
+            this._nextChunkSeq = typeof msg.p2Seq === 'number' ? msg.p2Seq : resumeBuf.length;
+            if (typeof msg.p2ReqSeq === 'number') this._reqSeq = msg.p2ReqSeq;
             this._clearGuestTimers();
             this._saveSnapshot();
             this._startHeartbeat((reason) => this._scheduleReconnect(reason));
@@ -1455,17 +1741,52 @@ export class OnlineGuestTransport extends BasePeerTransport {
               bestOf: this.bestOf,
               series: { ...this.series },
               history: resumeBuf,
+              myChosen: Boolean(msg.p2Chosen),
+              opponentReady: Boolean(msg.p1Chosen),
             });
             resumeBuf = [];
             break;
           }
           case 'chunk':
             if (welcomed && typeof msg.data === 'string' && msg.data) {
+              if (typeof msg.seq === 'number') {
+                if (msg.seq < this._nextChunkSeq) break;
+                if (msg.seq > this._nextChunkSeq) {
+                  this._requestMissingChunks();
+                  break;
+                }
+                this._nextChunkSeq = msg.seq + 1;
+              }
+              if (msg.data.includes('|request|')) {
+                this._reqSeq += 1;
+                this._clearPendingChoice();
+              }
               this.onChunk(msg.data);
             }
             break;
+          case 'choice-ack':
+            if (this._pendingChoice && msg.reqSeq === this._pendingChoice.reqSeq) {
+              this._clearPendingChoice();
+            }
+            if (welcomed) this._handleSyncMeta(msg.sync);
+            break;
           case 'opponent-ready':
-            if (welcomed) this.onOpponentReady();
+            if (welcomed) {
+              this._handleSyncMeta(msg.sync);
+              this.onOpponentReady();
+            }
+            break;
+          case 'opponent-undo':
+            if (welcomed) {
+              this._handleSyncMeta(msg.sync);
+              this.onOpponentUndo();
+            }
+            break;
+          case 'undo-result':
+            if (welcomed) {
+              this._handleSyncMeta(msg.sync);
+              this.onCancelResult(msg);
+            }
             break;
           case 'series-update':
             if (msg.series) {
@@ -1479,6 +1800,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
             break;
           case 'rematch-start':
             if (welcomed) {
+              this._nextChunkSeq = 0;
+              this._reqSeq = 0;
+              this._clearPendingChoice();
               this.hostName = sanitizeTrainerName(msg.hostName, this.hostName);
               this.guestName = sanitizeTrainerName(msg.guestName, this.guestName);
               if (msg.series) this.series = { ...msg.series };
@@ -1496,6 +1820,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
             }
             break;
           case 'leave':
+            this._leftByHost = true;
             clearOnlineSession();
             this._clearGuestTimers();
             this._triggerDisconnect(`${this.hostName} cerró la sala.`);
@@ -1544,9 +1869,25 @@ export class OnlineGuestTransport extends BasePeerTransport {
     this._send({ type: 'submit-team', team: packedTeam });
   }
 
-  sendChoice(choice) {
+  sendChoice(choice, reqSeq = null) {
     if (this.destroyed || this._disconnected) return;
-    this._send({ type: 'choice', choice });
+    const targetReqSeq = reqSeq ?? this._reqSeq;
+    this._pendingChoice = { choice, reqSeq: targetReqSeq, retries: 0 };
+    if (!this._send({ type: 'choice', choice, reqSeq: targetReqSeq })) {
+      this._scheduleReconnect('Se perdió la conexión al enviar tu jugada.');
+      return;
+    }
+    this._scheduleChoiceRetry();
+  }
+
+  cancelChoice(reqSeq = null) {
+    if (this.destroyed) return;
+    this._clearPendingChoice();
+    const ok = this._send({ type: 'undo', reqSeq: reqSeq ?? this._reqSeq });
+    if (!ok) {
+      this.onCancelResult({ ok: false, reason: 'Sin conexión con la sala.' });
+      this._scheduleReconnect('Se perdió la conexión al cancelar la jugada.');
+    }
   }
 
   forfeit() {

@@ -194,7 +194,14 @@ export function formatEvent(ev, dex, mySide) {
     case 'immune':
       return { cls: 'ev-imm', html: `No afecta a ${p(ev.pokemon)}${fromSuffix}.` };
     case 'miss':
-      return { cls: 'ev-miss', html: `${p(ev.pokemon)} evitó el ataque.` };
+      return {
+        cls: 'ev-miss',
+        html: ev.target
+          ? `¡${pCap(ev.target)} evitó el ataque!`
+          : ev.pokemon
+            ? `${pCap(ev.pokemon)} falló el ataque.`
+            : '¡El ataque falló!',
+      };
     case 'fail':
       return { cls: 'ev-miss', html: '¡Pero falló!' };
     case 'hitcount':
