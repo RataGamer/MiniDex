@@ -2775,8 +2775,11 @@ export class BattleView {
         if (!poke) return;
         const urls = this.dex.spriteUrl(poke.species, { side: 'front', shiny: poke.shiny });
         const alive = !poke.fainted;
+        const isCmd = alive && Boolean(poke.commanding || poke.volatiles?.has?.('commanding'));
         let effBadge = '';
-        if (alive && !isAlly && mv.category !== 'Status' && mv.basePower > 0) {
+        if (isCmd) {
+          effBadge = '<span class="bt-cmd-pill">Intocable</span>';
+        } else if (alive && !isAlly && mv.category !== 'Status' && mv.basePower > 0) {
           const mult = this.dex.effectiveness(mv.type, s.getEffectiveTypes(poke));
           if (mult === 0) effBadge = '<span class="bt-eff eff-0">×0</span>';
           else if (mult >= 4) effBadge = '<span class="bt-eff eff-4">×4</span>';
@@ -2784,12 +2787,17 @@ export class BattleView {
           else if (mult <= 0.25) effBadge = '<span class="bt-eff eff-q">×¼</span>';
           else if (mult <= 0.5) effBadge = '<span class="bt-eff eff-h">×½</span>';
         }
+        const subText = !alive
+          ? `${roleLabel} · DEB`
+          : isCmd
+            ? `${roleLabel} · En ${this.dex.speciesName(poke.commandedTarget || 'Dondozo')} (no recibe ataques)`
+            : `${roleLabel} · ${Math.round(poke.hpPercent)}% PS`;
         targets.push(`
-          <button type="button" class="bt-target-btn${isAlly ? ' ally' : ''}" data-target-num="${num}" ${alive ? '' : 'disabled'}>
+          <button type="button" class="bt-target-btn${isAlly ? ' ally' : ''}${isCmd ? ' is-untargetable' : ''}" data-target-num="${num}" ${alive ? '' : 'disabled'}>
             <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
             <div class="bt-target-tx">
               <b>${esc(this.dex.speciesName(poke.species))}</b>
-              <small>${esc(roleLabel)} · ${alive ? `${Math.round(poke.hpPercent)}% PS` : 'DEB'}</small>
+              <small>${esc(subText)}</small>
             </div>
             ${effBadge}
           </button>
@@ -2831,8 +2839,8 @@ export class BattleView {
 
       const foe0 = s.getFoeActive(0);
       const foe1 = isDoubles ? s.getFoeActive(1) : null;
-      const aliveFoe0 = foe0 && !foe0.fainted ? foe0 : null;
-      const aliveFoe1 = foe1 && !foe1.fainted ? foe1 : null;
+      const aliveFoe0 = foe0 && !foe0.fainted && !foe0.commanding ? foe0 : null;
+      const aliveFoe1 = foe1 && !foe1.fainted && !foe1.commanding ? foe1 : null;
 
       const moveBtns = activeReq.moves.map((m, idx) => {
         const rawId = m.id || m.move || '';

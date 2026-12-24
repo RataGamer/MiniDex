@@ -86,6 +86,9 @@ function createPokemonState(sideId) {
     stats: null, // Only populated for self from |request|
     revealed: false,
     active: false,
+    commanding: false,
+    commanded: false,
+    commandedTarget: null,
     typesOverride: null,
     transformedSpecies: null,
   };
@@ -229,6 +232,33 @@ export class BattleState {
     bucket.events.push(event);
   }
 
+  _clearCommanderLink(side, leftPoke) {
+    if (!leftPoke) return;
+    const wasCommanded = Boolean(leftPoke.commanded);
+    const wasCommanding = Boolean(leftPoke.commanding);
+    leftPoke.commanding = false;
+    leftPoke.commanded = false;
+    leftPoke.commandedTarget = null;
+    if (!side?.active) return;
+    if (wasCommanded) {
+      for (const ally of side.active) {
+        if (ally && ally !== leftPoke && ally.commanding) {
+          ally.commanding = false;
+          ally.commandedTarget = null;
+          ally.volatiles.delete('commanding');
+        }
+      }
+    }
+    if (wasCommanding) {
+      for (const ally of side.active) {
+        if (ally && ally !== leftPoke && ally.commanded) {
+          ally.commanded = false;
+          ally.volatiles.delete('commanded');
+        }
+      }
+    }
+  }
+
   _getSide(sideId) {
     return this.sides[sideId] || this.sides.p1;
   }
@@ -338,7 +368,16 @@ export class BattleState {
         prev.stats = rp.stats || prev.stats;
         prev.active = Boolean(rp.active);
         prev.reviving = Boolean(rp.reviving);
-        prev.commanding = Boolean(rp.commanding);
+        const nowCmd = Boolean(rp.commanding);
+        prev.commanding = nowCmd;
+        if (nowCmd) {
+          if (!prev.volatiles.has('commanding')) {
+            prev.volatiles.set('commanding', { id: 'commanding', name: 'Comandar', extra: null });
+          }
+        } else {
+          prev.volatiles.delete('commanding');
+          prev.commandedTarget = null;
+        }
         prev.revealed = true;
 
         if (rp.baseAbility) {
@@ -677,6 +716,7 @@ export class BattleState {
         // Reset previous active Pokémon's boosts/volatiles
         const prev = side.active[parsedIdent.slotIndex];
         if (prev && cmd !== 'replace') {
+          this._clearCommanderLink(side, prev);
           prev.active = false;
           prev.boosts = createEmptyBoosts();
           prev.volatiles.clear();
@@ -847,6 +887,7 @@ export class BattleState {
       case 'faint': {
         const p = this._findPokemon(args[0]);
         if (!p) break;
+        this._clearCommanderLink(this._getSide(p.side), p);
         p.hp = 0;
         p.hpPercent = 0;
         p.fainted = true;
@@ -1315,13 +1356,30 @@ export class BattleState {
         const [ident, effectRaw] = args;
         const p = this._findPokemon(ident);
         const clean = (effectRaw || '').replace(/^(move|ability|item):\s*/i, '').trim();
+        const effectId = toID(clean);
         this._recordFromTag(p, tags);
-        if (!tags.silent && clean && !['confusion'].includes(toID(clean))) {
+        let ally = null;
+        if (effectId === 'commander' && p) {
+          p.commanding = true;
+          p.volatiles.set('commanding', { id: 'commanding', name: 'Comandar', extra: null });
+          if (!p.ability) {
+            p.ability = 'Commander';
+            p.abilityId = 'commander';
+          }
+          ally = tags.of ? this._findPokemon(tags.of) : null;
+          if (ally) {
+            ally.commanded = true;
+            ally.volatiles.set('commanded', { id: 'commanded', name: 'Comandado', extra: p.species });
+            p.commandedTarget = ally.species;
+          }
+        }
+        if (!tags.silent && clean && !['confusion'].includes(effectId)) {
           this._pushEvent({
             type: 'activate',
             side: p?.side,
             pokemon: p ? this._ref(p) : null,
-            effectId: toID(clean),
+            target: ally ? this._ref(ally) : null,
+            effectId,
             effectName: clean,
           });
         }

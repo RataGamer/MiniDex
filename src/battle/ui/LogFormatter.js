@@ -221,6 +221,12 @@ export function formatEvent(ev, dex, mySide) {
       return { cls: 'ev-status', html: `${p(ev.pokemon)} ${esc(reason)}.` };
     }
     case 'activate':
+      if (ev.effectId === 'commander') {
+        return {
+          cls: 'ev-meta',
+          html: `${p(ev.pokemon)} se metió dentro de ${ev.target ? p(ev.target) : 'Dondozo'} (<b>Comandar</b>) y no puede ser atacado.`,
+        };
+      }
       return {
         cls: 'ev-meta',
         html: `${p(ev.pokemon)} activó <b>${esc(dex.conditionName(ev.effectName))}</b>.`,

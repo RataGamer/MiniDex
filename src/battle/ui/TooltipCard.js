@@ -370,6 +370,7 @@ export class TooltipCard {
         <span>${esc(hpText)}</span>
         <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${poke.hpPercent > 50 ? '#4fd17a' : poke.hpPercent > 20 ? '#f2c94c' : '#ff6b5e'}"></i></div>
       </div>
+      ${poke.commanding ? `<div class="bt-tip-cmd">Dentro de ${esc(this.dex.speciesName(poke.commandedTarget || 'Dondozo'))} (Comandar): no puede recibir ataques ni actuar hasta que se debilite.</div>` : ''}
       ${boostChips ? `<div class="bt-bchips">${boostChips}</div>` : ''}
       <div class="bt-tip-kv">
         <div><span>Habilidad</span>${abHtml}</div>

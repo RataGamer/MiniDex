@@ -376,21 +376,32 @@ export class Stage2D {
           return `<span class="bt-tera-badge" style="--tc:${tc}">✦ ${esc(tn)}</span>`;
         })()
       : '';
+    const isCmd = Boolean(poke.commanding);
+    const isCmdHost = Boolean(poke.commanded);
+    const cmdBadge = isCmd
+      ? `<span class="bt-cmd-badge">En ${esc(this.dex.speciesName(poke.commandedTarget || 'Dondozo'))}</span>`
+      : '';
+    const cmdHostBadge = isCmdHost
+      ? '<span class="bt-cmd-host-badge">Comandar</span>'
+      : '';
     const gender = poke.gender === 'M' ? '<em style="color:#8fbcff">♂</em>' : poke.gender === 'F' ? '<em style="color:#ff9fc0">♀</em>' : '';
 
     return `
-      <div class="bt-plate ${isSelf ? 'self' : 'foe'}">
+      <div class="bt-plate ${isSelf ? 'self' : 'foe'}${isCmd ? ' is-commanding' : ''}">
         <div class="bt-plate-top">
           <b>${esc(name)}</b> ${gender}
           <span class="bt-lvl">Nv.${poke.level}</span>
           ${st ? `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>` : ''}
           ${mega}
           ${tera}
+          ${cmdBadge}
+          ${cmdHostBadge}
         </div>
         <div class="bt-hp-row">
           <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${hpColor(poke.hpPercent)}"></i></div>
           <span class="bt-hptx">${esc(hpText)}</span>
         </div>
+        ${isCmd ? '<div class="bt-cmd-note">Intocable · No se puede atacar</div>' : ''}
         ${boosts ? `<div class="bt-bchips">${boosts}</div>` : ''}
       </div>
     `;
@@ -410,7 +421,7 @@ export class Stage2D {
     if (cachedDims) styles.push(`--nat-w:${cachedDims.w}`, `--nat-h:${cachedDims.h}`);
 
     return `
-      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
+      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
           <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}"
@@ -591,6 +602,16 @@ export class Stage2D {
       const newBoosts = tmp.querySelector('.bt-bchips');
       const oldBoosts = slotEl.querySelector('.bt-bchips');
       const plate = slotEl.querySelector('.bt-plate');
+      if (plate) plate.classList.toggle('is-commanding', Boolean(poke.commanding));
+
+      const newCmdNote = tmp.querySelector('.bt-cmd-note');
+      const oldCmdNote = slotEl.querySelector('.bt-cmd-note');
+      const hpRow = slotEl.querySelector('.bt-hp-row');
+      if (newCmdNote && oldCmdNote) oldCmdNote.innerHTML = newCmdNote.innerHTML;
+      else if (newCmdNote && hpRow) hpRow.insertAdjacentElement('afterend', newCmdNote);
+      else if (newCmdNote && plate) plate.appendChild(newCmdNote);
+      else if (oldCmdNote) oldCmdNote.remove();
+
       if (newBoosts && oldBoosts) oldBoosts.innerHTML = newBoosts.innerHTML;
       else if (newBoosts && plate) plate.appendChild(newBoosts);
       else if (oldBoosts) oldBoosts.remove();
@@ -612,6 +633,7 @@ export class Stage2D {
       const existing = slotEl.querySelector('.bt-unit');
       if (existing && poke) {
         existing.classList.toggle('fnt', Boolean(poke.fainted));
+        existing.classList.toggle('commanding', Boolean(poke.commanding));
         if (!poke.fainted) existing.classList.remove('anim-fnt');
       }
       return;
