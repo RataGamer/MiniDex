@@ -198,6 +198,38 @@ export class TooltipCard {
       const act = side.active[idx] || null;
       return act && !act.fainted ? act : null;
     }
+    if (anchor.dataset.tipPreview !== '' && anchor.dataset.tipPreview != null) {
+      const idx = parseInt(anchor.dataset.tipPreview, 10);
+      const prev = !Number.isNaN(idx) ? (side.preview?.[idx] || null) : null;
+      if (!prev) return null;
+      return {
+        side: sideId,
+        species: prev.species,
+        speciesId: prev.speciesId,
+        level: prev.level || 50,
+        gender: prev.gender || '',
+        shiny: Boolean(prev.shiny),
+        hpPercent: 100,
+        hpExact: false,
+        fainted: false,
+        status: '',
+        boosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
+        volatiles: new Map(),
+        ability: null,
+        baseAbility: null,
+        item: null,
+        itemConsumed: false,
+        lastItemAction: null,
+        moves: [],
+        stats: null,
+        teraType: null,
+        teraRevealed: false,
+        terastallized: false,
+        isMega: false,
+        isPreview: true,
+        hasItem: Boolean(prev.hasItem),
+      };
+    }
     if (anchor.dataset.tipSlot !== '' && anchor.dataset.tipSlot != null) {
       const idx = parseInt(anchor.dataset.tipSlot, 10);
       return !Number.isNaN(idx) ? (side.pokemon[idx] || null) : null;
@@ -288,6 +320,10 @@ export class TooltipCard {
       itemHtml = `<span class="bt-meta-val">${esc(this.dex.itemName(poke.item))}</span>`;
     } else if (poke.itemConsumed && poke.lastItemAction) {
       itemHtml = `<span class="mu">Sin objeto (perdió/usó ${esc(this.dex.itemName(poke.lastItemAction))})</span>`;
+    } else if (poke.isPreview) {
+      itemHtml = poke.hasItem
+        ? '<span class="mu">Lleva objeto (sin revelar)</span>'
+        : '<span class="mu">Ninguno</span>';
     } else {
       itemHtml = '<span class="mu">Sin revelar</span>';
     }
@@ -298,21 +334,25 @@ export class TooltipCard {
     const foeTypes = foeAct && !foeAct.fainted ? state.getEffectiveTypes(foeAct) : [];
     if (poke.moves.length) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
-        const mv = Dex.moves.get(m.id || m.name);
-        const [, color] = this.dex.typeInfo(mv.type);
+        const rawMv = String(m.id || m.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const normMv = /^return\d+$/.test(rawMv) ? 'return' : /^frustration\d+$/.test(rawMv) ? 'frustration' : (m.id || m.name);
+        const mv = Dex.moves.get(normMv);
+        const moveType = mv.type || 'Normal';
+        const moveCat = mv.category || 'Status';
+        const [, color] = this.dex.typeInfo(moveType);
         const ppText = isSelf
           ? `${m.pp ?? '—'}/${m.maxpp ?? '—'} PP`
           : `${m.ppUsed || 0} uso${(m.ppUsed || 0) === 1 ? '' : 's'}${m.maxpp ? ` / ~${m.maxpp} PP` : ''}`;
         let effHtml = '';
-        if (isSelf && foeTypes.length && mv.category !== 'Status' && mv.basePower > 0) {
-          const mult = this.dex.effectiveness(mv.type, foeTypes);
+        if (isSelf && foeTypes.length && mv.exists && moveCat !== 'Status' && mv.basePower > 0) {
+          const mult = this.dex.effectiveness(moveType, foeTypes);
           if (mult === 0) effHtml = '<span class="bt-eff eff-0">×0</span>';
           else if (mult >= 4) effHtml = '<span class="bt-eff eff-4">×4</span>';
           else if (mult >= 2) effHtml = '<span class="bt-eff eff-2">×2</span>';
           else if (mult <= 0.25) effHtml = '<span class="bt-eff eff-q">×¼</span>';
           else if (mult <= 0.5) effHtml = '<span class="bt-eff eff-h">×½</span>';
         }
-        return `<div class="bt-tip-mv" style="--tc:${color}"><div class="bt-tip-mv-hd"><b>${esc(this.dex.moveName(m.id || m.name))}</b>${effHtml}</div><small>${esc(ppText)}</small></div>`;
+        return `<div class="bt-tip-mv" style="--tc:${color}"><div class="bt-tip-mv-hd"><b>${esc(this.dex.moveName(normMv))}</b>${effHtml}</div><small>${esc(ppText)}</small></div>`;
       }).join('')}</div></div>`;
     } else if (!isSelf) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">Movimientos revelados</span><p class="mu" style="margin-top:4px">Ninguno revelado todavía.</p></div>`;
@@ -345,12 +385,27 @@ export class TooltipCard {
 
   _renderMove(anchor, state, tok) {
     const moveId = anchor.dataset.tipId;
+    if (moveId === 'recharge') {
+      return `
+        <div class="bt-tip-hd">
+          <div>
+            <b>Recargar</b>
+            <div class="bt-tip-types">
+              ${typePill('normal', this.dex)}
+              <span class="tp bt-tp">${this.bridge?.ic?.('status', 13) || ''} Estado</span>
+            </div>
+          </div>
+        </div>
+        <p class="bt-tip-desc">Este Pokémon necesita descansar un turno tras usar un ataque de gran potencia.</p>
+      `;
+    }
     const mv = Dex.moves.get(moveId);
     if (!mv?.exists) return '';
 
+    const moveCat = mv.category || 'Status';
     const name = this.dex.moveName(mv.id);
     let effHtml = '';
-    if (mv.category !== 'Status') {
+    if (moveCat !== 'Status') {
       if (state.isDoubles()) {
         const parts = [];
         for (const sl of [0, 1]) {
@@ -404,7 +459,7 @@ export class TooltipCard {
           <b>${esc(name)}</b>
           <div class="bt-tip-types">
             ${typePill(mv.type, this.dex)}
-            <span class="tp bt-tp">${this.bridge?.ic?.(mv.category.toLowerCase(), 13) || ''} ${esc(CAT_ES[mv.category] || mv.category)}</span>
+            <span class="tp bt-tp">${this.bridge?.ic?.(moveCat.toLowerCase(), 13) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
             ${effHtml}
           </div>
         </div>

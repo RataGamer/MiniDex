@@ -10,9 +10,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) {
-            return 'three';
-          }
           if (id.includes('node_modules/@pkmn/sim') || id.includes('node_modules/@pkmn/sets') || id.includes('node_modules/@pkmn/streams') || id.includes('node_modules/ts-chacha20')) {
             return 'pkmn-sim';
           }

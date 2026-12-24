@@ -28,6 +28,13 @@ const FIXED_DURATION = {
   tailwind: 4,
 };
 
+export function normalizeMoveId(raw) {
+  const id = toID(raw || '');
+  if (/^return\d+$/.test(id)) return 'return';
+  if (/^frustration\d+$/.test(id)) return 'frustration';
+  return id;
+}
+
 function createEmptyBoosts() {
   return { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
 }
@@ -186,6 +193,7 @@ export class BattleState {
     this.requestSeq = 0;
     this.waiting = false;
     this.pickedTeamSize = null;
+    this.started = false;
     this.ended = false;
     this.winner = null; // name or null for tie
     this.winnerSide = null;
@@ -329,6 +337,8 @@ export class BattleState {
         prev.status = cond.status;
         prev.stats = rp.stats || prev.stats;
         prev.active = Boolean(rp.active);
+        prev.reviving = Boolean(rp.reviving);
+        prev.commanding = Boolean(rp.commanding);
         prev.revealed = true;
 
         if (rp.baseAbility) {
@@ -358,8 +368,9 @@ export class BattleState {
         if (Array.isArray(rp.moves)) {
           const existingMoves = new Map(prev.moves.map((m) => [m.id, m]));
           prev.moves = rp.moves.map((mStr) => {
-            const mv = Dex.moves.get(mStr);
-            const id = mv.id || toID(mStr);
+            const normId = normalizeMoveId(mStr);
+            const mv = Dex.moves.get(normId);
+            const id = mv.id || normId;
             const ex = existingMoves.get(id);
             return ex || {
               id,
@@ -403,11 +414,11 @@ export class BattleState {
           const poke = side.pokemon[idx];
           if (!poke || !act?.moves) return;
           poke.moves = act.moves.map((m) => ({
-            id: m.id || toID(m.move),
+            id: normalizeMoveId(m.id || m.move),
             name: m.move,
             pp: m.pp,
             maxpp: m.maxpp,
-            target: m.target,
+            target: m.target ?? null,
             disabled: Boolean(m.disabled),
           }));
           if (!this.terastalDisabled && act.canTerastallize) {
@@ -622,6 +633,7 @@ export class BattleState {
       }
 
       case 'start': {
+        this.started = true;
         if (this.pickedTeamSize) {
           this.sides.p1.totalPokemon = Math.min(this.sides.p1.totalPokemon || 6, this.pickedTeamSize);
           this.sides.p2.totalPokemon = Math.min(this.sides.p2.totalPokemon || 6, this.pickedTeamSize);
@@ -630,6 +642,7 @@ export class BattleState {
       }
 
       case 'turn': {
+        this.started = true;
         this.turn = parseInt(args[0], 10) || this.turn + 1;
         this._ensureTurnBucket(this.turn);
         this._tickEffect(this.weather);
@@ -656,6 +669,7 @@ export class BattleState {
       case 'switch':
       case 'drag':
       case 'replace': {
+        this.started = true;
         const [ident, details, condStr] = args;
         const parsedIdent = parseIdent(ident);
         const side = this._getSide(parsedIdent.side);

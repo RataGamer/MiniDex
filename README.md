@@ -24,10 +24,10 @@ Desde los accesos directos bajo el buscador puedes entrar directamente a cada mo
   > *Nota:* las salas online usan conexión directa P2P (PeerJS / WebRTC), por lo que requieren tener WebRTC habilitado en el navegador.
 - **Jugar contra Bot:** partidas locales individuales 6v6 contra el bot de MiniDex eligiendo entre equipos **aleatorios** o **uno de tus equipos guardados**.
 - **Motor real de reglas:** impulsado por [`@pkmn/sim`](https://github.com/pkmn/ps) y `@pkmn/randoms` (Gen 9), sin mecánicas programadas a mano.
-- **Estadio 3D y fondos 2D:**
-  - Estadio 3D propio con **Three.js** (5 escenarios seleccionables o aleatorio) y modo 2D con fondos ilustrados.
-  - Sprites animados de frente y espalda, animaciones de entrada, ataque, daño, teracristalización y debilitado, barras de PS suaves y ritmo de turnos pausado.
-  - **Peligros visuales en el campo** (Trampa Rocas, Púas, Púas Tóxicas, Red Viscosa y pantallas como Reflejo, Pantalla de Luz o Velo Aurora) que se muestran directamente sobre el terreno y desaparecen al ser despejados.
+- **Escenarios 2D de Pokémon Showdown:**
+  - 16 fondos oficiales de **Pokémon Showdown** (o modo aleatorio en cada combate) con selector de miniaturas en ajustes.
+  - Sprites animados de frente y espalda, animaciones de entrada, ataque, daño, megaevolución, teracristalización y debilitado, barras de PS suaves y ritmo de turnos pausado.
+  - **Peligros visuales en el campo** (Trampa Rocas, Púas, Púas Tóxicas y Red Viscosa con los recursos de Pokémon Showdown, además de pantallas como Reflejo, Pantalla de Luz o Velo Aurora) que desaparecen al ser despejados.
   - **Iconos pixel-art** del equipo en la barra superior (con Poké Balls para los huecos sin revelar del rival).
   - **Fichas desplegables y niebla de guerra:** pasa el ratón (o mantén pulsado en móvil) sobre un Pokémon, movimiento, habilidad u objeto para ver sus datos completos. En tus Pokémon del banquillo se muestra la **eficacia (`×4`, `×2`, `×½`, `×¼`, `×0`)** de cada movimiento frente al rival activo.
   - **Registro de turnos** en español para repasar todo lo ocurrido, con tarjetas de resumen en la parte inferior de la arena.
@@ -86,10 +86,9 @@ pnpm run preview   # Vista previa del build de producción
 
 - Datos, nombres, sprites y gritos: [PokéAPI](https://pokeapi.co/) y sus repositorios públicos ([datos](https://github.com/PokeAPI/pokeapi) y [sprites](https://github.com/PokeAPI/sprites)).
 - Motor de combate y validación de equipos: [`@pkmn/sim` y `@pkmn/randoms`](https://github.com/pkmn/ps) (MIT).
-- Escenarios 3D: [Three.js](https://threejs.org/) (MIT).
 - Salas online P2P: [PeerJS](https://peerjs.com/) (MIT).
 - Empaquetado web: [Vite](https://vite.dev/) (MIT).
-- Música de combate de referencia: fuentes de [Pokémon Showdown](https://pokemonshowdown.com/) (sin copiar código del cliente AGPL) y pistas locales opcionales en `public/audio/`.
+- Fondos 2D, efectos de peligros y música de combate: [Pokémon Showdown](https://play.pokemonshowdown.com/) (sin copiar código del cliente AGPL) y pistas locales opcionales en `public/audio/`.
 - Tipografía del logo: Inter, distribuida bajo la [SIL Open Font License](https://github.com/rsms/inter/blob/master/LICENSE.txt) y servida por Google Fonts.
 
 ## Aviso legal

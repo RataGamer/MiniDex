@@ -32,9 +32,7 @@ import { TurnQueue } from '../engine/TurnQueue.js';
 import { SpanishDex, CAT_ES, STATUS_ES } from '../i18n/SpanishDex.js';
 import { formatEvent } from './LogFormatter.js';
 import { Stage2D } from './Stage2D.js';
-import { Stage3D } from '../stage3d/Stage3D.js';
-import { SCENARIOS, pickRandomScenario, getScenarioMeta } from '../stage3d/scenarios.js';
-import { SCENARIOS_2D, getScenario2DMeta } from './backdrops2d.js';
+import { SCENARIOS_2D, getScenario2DMeta, normalizeScenarioId, pickRandomScenario } from './backdrops2d.js';
 import { MusicPlayer, MUSIC_TRACKS, getTrackMeta } from '../audio/MusicPlayer.js';
 import { SfxPlayer } from '../audio/SfxPlayer.js';
 import { TooltipCard } from './TooltipCard.js';
@@ -45,8 +43,6 @@ const LEGACY_SETTINGS_KEYS = ['minidex_battle_settings_v2', 'minidex_battle_sett
 const DEFAULT_SETTINGS = {
   scenario: 'random',
   speed: 'normal',
-  cameraMotion: true,
-  renderer: '3d',
   effects2d: 'full',
   music: 'random',
   volume: 0.1,
@@ -60,7 +56,11 @@ function loadSettings() {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        scenario: normalizeScenarioId(parsed.scenario || DEFAULT_SETTINGS.scenario),
+      };
     }
     for (const key of LEGACY_SETTINGS_KEYS) {
       const legacyRaw = localStorage.getItem(key);
@@ -68,10 +68,8 @@ function loadSettings() {
       const legacy = JSON.parse(legacyRaw);
       const migrated = {
         ...DEFAULT_SETTINGS,
-        scenario: legacy.scenario ?? DEFAULT_SETTINGS.scenario,
+        scenario: normalizeScenarioId(legacy.scenario ?? DEFAULT_SETTINGS.scenario),
         speed: legacy.speed ?? DEFAULT_SETTINGS.speed,
-        cameraMotion: legacy.cameraMotion ?? DEFAULT_SETTINGS.cameraMotion,
-        renderer: legacy.renderer ?? DEFAULT_SETTINGS.renderer,
         music: legacy.music ?? DEFAULT_SETTINGS.music,
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(migrated));
@@ -193,8 +191,7 @@ export class BattleView {
     this.settings = loadSettings();
     this.activeScenarioId = this.settings.scenario === 'random'
       ? pickRandomScenario()
-      : this.settings.scenario;
-    this.webglFailed = false;
+      : normalizeScenarioId(this.settings.scenario);
 
     this.music = new MusicPlayer({
       volume: this.settings.volume,
@@ -327,23 +324,33 @@ export class BattleView {
         <section class="bt-tb-screen" id="bt-teambuilder" hidden></section>
 
         <div class="bt-battle-screen" id="bt-battle-screen" hidden>
-          <div class="bt-toolbar">
-            <div class="bt-title-grp">
-              <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-back-lobby" aria-label="Volver a la configuración">← Volver</button>
-              <h1 id="bt-title">Combate Aleatorio 6v6</h1>
-              <span class="bt-badge" id="bt-mode-badge">Individuales · Gen 9 · vs Bot</span>
+          <header class="bt-toolbar">
+            <div class="bt-tb-left">
+              <button type="button" class="bt-tb-back" id="bt-back-lobby" aria-label="Volver a la configuración" title="Volver">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                <span>Volver</span>
+              </button>
+              <span class="bt-tb-div" aria-hidden="true"></span>
+              <div class="bt-title-grp">
+                <h1 id="bt-title">Aleatorio 6v6</h1>
+                <span class="bt-badge" id="bt-mode-badge">Individuales · Gen 9 · vs Bot</span>
+              </div>
             </div>
             <div class="bt-actions">
               <div class="bt-audio-ctl" title="Música de combate">
                 <button type="button" class="bt-mute-btn" id="bt-mute-btn" aria-label="Silenciar música"></button>
                 <input type="range" id="bt-vol-slider" min="0" max="100" step="1" aria-label="Volumen de la música">
               </div>
-              <button type="button" class="btn bt-btn-ghost bt-gear-btn bt-online-btn" id="bt-online-btn" aria-haspopup="dialog">${GLOBE_SVG}<span>Online</span></button>
-              <button type="button" class="btn bt-btn-ghost bt-gear-btn" id="bt-settings-btn" aria-haspopup="dialog">${GEAR_SVG}<span>Ajustes</span></button>
-              <button type="button" class="btn bt-btn-ghost" id="bt-forfeit">Rendirse</button>
-              <button type="button" class="btn" id="bt-new">Nuevo combate</button>
+              <div class="bt-tb-seg">
+                <button type="button" class="bt-tb-btn bt-online-btn" id="bt-online-btn" aria-haspopup="dialog">${GLOBE_SVG}<span>Online</span></button>
+                <button type="button" class="bt-tb-btn" id="bt-settings-btn" aria-haspopup="dialog">${GEAR_SVG}<span>Ajustes</span></button>
+              </div>
+              <div class="bt-tb-match">
+                <button type="button" class="bt-tb-btn danger" id="bt-forfeit">Rendirse</button>
+                <button type="button" class="bt-tb-btn primary" id="bt-new">Nuevo combate</button>
+              </div>
             </div>
-          </div>
+          </header>
 
           <div class="bt-mobile-tabs" role="tablist">
             <button type="button" class="on" data-tab="battle" role="tab">Combate</button>
@@ -387,7 +394,7 @@ export class BattleView {
         </div>
 
         <div class="bt-credits">
-          <b>Créditos y aviso legal:</b> Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT). 3D: <a href="https://threejs.org" target="_blank" rel="noopener">Three.js</a> (MIT). Audio: <a href="https://play.pokemonshowdown.com/audio/" target="_blank" rel="noopener">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.
+          <b>Créditos y aviso legal:</b> Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT). Audio y fondos: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.
         </div>
       </div>
     `;
@@ -544,19 +551,6 @@ export class BattleView {
 
   _initStage() {
     this.stage?.destroy();
-    this.stage = null;
-    if (this.settings.renderer === '3d' && !this.webglFailed) {
-      try {
-        this.stage = new Stage3D(this.stageHost, this.dex, {
-          scenarioId: this.activeScenarioId,
-          cameraMotion: this.settings.cameraMotion,
-        });
-        return;
-      } catch (err) {
-        console.warn('WebGL no disponible, usando estadio 2D:', err);
-        this.webglFailed = true;
-      }
-    }
     this.stage = new Stage2D(this.stageHost, this.dex, {
       scenarioId: this.activeScenarioId,
       effects2d: this.settings.effects2d || 'full',
@@ -577,23 +571,17 @@ export class BattleView {
 
   _renderSettings() {
     if (!this.settingsBody) return;
-    const is2D = this.settings.renderer === '2d' || this.webglFailed;
-    const scenarioList = is2D ? SCENARIOS_2D : SCENARIOS;
-    const activeMeta = is2D
-      ? getScenario2DMeta(this.activeScenarioId)
-      : getScenarioMeta(this.activeScenarioId);
-    const scenCards = scenarioList.map((sc) => {
-      const on = this.settings.scenario === sc.id;
-      const sub = sc.id === 'random'
-        ? `${sc.desc} (ahora: ${activeMeta.name})`
-        : sc.desc;
-      return `
-        <button type="button" class="bt-sc-btn${on ? ' on' : ''}" data-sc="${sc.id}">
-          <span class="bt-sc-ic">${sc.icon}</span>
-          <span class="bt-sc-tx"><b>${esc(sc.name)}</b><small>${esc(sub)}</small></span>
-        </button>
-      `;
+    const activeMeta = getScenario2DMeta(this.activeScenarioId);
+    const scenOptions = SCENARIOS_2D.map((sc) => {
+      const selected = this.settings.scenario === sc.id ? 'selected' : '';
+      return `<option value="${sc.id}" ${selected}>${esc(`${sc.icon} ${sc.name}`)}</option>`;
     }).join('');
+    const scenDesc = this.settings.scenario === 'random'
+      ? `Aleatorio (ahora: ${activeMeta.name})`
+      : `${activeMeta.name} · ${activeMeta.desc}`;
+    const scenPreview = activeMeta.bgUrl
+      ? `<img class="bt-sc-thumb bt-sc-preview" src="${esc(activeMeta.bgUrl)}" alt="" loading="lazy" style="background:${activeMeta.fallback}">`
+      : `<span class="bt-sc-ic">${activeMeta.icon}</span>`;
 
     const playingMeta = this.music?.activeTrackId ? getTrackMeta(this.music.activeTrackId) : null;
     const musicCards = MUSIC_TRACKS.map((tr) => {
@@ -627,20 +615,18 @@ export class BattleView {
     }).join('');
 
     this.settingsBody.innerHTML = `
-      <div class="bt-set-row bt-set-mode-row">
-        <div>
-          <b>Modo de escenario</b>
-          <small class="mu">${this.webglFailed ? 'WebGL no está disponible en este navegador (usando 2D).' : 'Elige entre estadio 3D con Three.js o fondos ilustrados estilo Showdown en 2D'}</small>
+      <div class="bt-set-row bt-sc-picker">
+        <div class="bt-sc-picker-info">
+          ${scenPreview}
+          <div>
+            <b>Escenario</b>
+            <small class="mu">${esc(scenDesc)}</small>
+          </div>
         </div>
-        <div class="sw2">
-          <button type="button" data-ren="3d" class="${!is2D ? 'on' : ''}" ${this.webglFailed ? 'disabled' : ''}>Estadio 3D</button>
-          <button type="button" data-ren="2d" class="${is2D ? 'on' : ''}">Escenario 2D</button>
+        <div class="bt-sc-picker-ctl">
+          <select class="bt-online-input bt-sc-select" id="bt-set-scenario" aria-label="Elegir escenario">${scenOptions}</select>
+          ${this.settings.scenario === 'random' ? '<button type="button" class="btn bt-btn-ghost bt-sc-reroll" id="bt-set-sc-reroll" title="Probar otro escenario aleatorio" aria-label="Probar otro escenario aleatorio">🎲</button>' : ''}
         </div>
-      </div>
-
-      <div class="bt-set-sec bt-set-divider">
-        <span class="eyb">${is2D ? 'Fondo y efectos 2D' : 'Escenario y efectos 3D'}</span>
-        <div class="bt-sc-grid">${scenCards}</div>
       </div>
 
       <div class="bt-set-sec bt-set-divider">
@@ -692,42 +678,33 @@ export class BattleView {
         </div>
       </div>
 
-      ${is2D ? `
       <div class="bt-set-row">
         <div>
           <b>Efectos de combate 2D</b>
-          <small class="mu">Nivel de animaciones y partículas en el modo 2D</small>
+          <small class="mu">Nivel de animaciones y partículas de los movimientos</small>
         </div>
         <div class="sw2">
           <button type="button" data-fx2d="full" class="${(this.settings.effects2d || 'full') === 'full' ? 'on' : ''}">Completos</button>
           <button type="button" data-fx2d="simple" class="${this.settings.effects2d === 'simple' ? 'on' : ''}">Sencillos</button>
         </div>
       </div>
-      ` : `
-      <div class="bt-set-row">
-        <div>
-          <b>Cámara dinámica</b>
-          <small class="mu">Movimiento suave de cámara en el estadio 3D</small>
-        </div>
-        <div class="sw2">
-          <button type="button" data-cam="on" class="${this.settings.cameraMotion ? 'on' : ''}">Activada</button>
-          <button type="button" data-cam="off" class="${!this.settings.cameraMotion ? 'on' : ''}">Fija</button>
-        </div>
-      </div>
-      `}
     `;
 
-    this.settingsBody.querySelectorAll('[data-sc]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const next = btn.dataset.sc;
-        this.settings.scenario = next;
-        saveSettings(this.settings);
-        this.activeScenarioId = next === 'random'
-          ? pickRandomScenario(this.activeScenarioId)
-          : next;
-        this.stage?.setScenario?.(this.activeScenarioId);
-        this._renderSettings();
-      });
+    this.settingsBody.querySelector('#bt-set-scenario')?.addEventListener('change', (e) => {
+      const next = e.target.value;
+      this.settings.scenario = next;
+      saveSettings(this.settings);
+      this.activeScenarioId = next === 'random'
+        ? pickRandomScenario(this.activeScenarioId)
+        : next;
+      this.stage?.setScenario?.(this.activeScenarioId);
+      this._renderSettings();
+    });
+
+    this.settingsBody.querySelector('#bt-set-sc-reroll')?.addEventListener('click', () => {
+      this.activeScenarioId = pickRandomScenario(this.activeScenarioId);
+      this.stage?.setScenario?.(this.activeScenarioId);
+      this._renderSettings();
     });
 
     this.settingsBody.querySelectorAll('[data-track]').forEach((btn) => {
@@ -821,30 +798,6 @@ export class BattleView {
         this._renderSettings();
       });
     });
-
-    this.settingsBody.querySelectorAll('[data-cam]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.settings.cameraMotion = btn.dataset.cam === 'on';
-        saveSettings(this.settings);
-        this.stage?.setCameraMotion?.(this.settings.cameraMotion);
-        this._renderSettings();
-      });
-    });
-
-    this.settingsBody.querySelectorAll('[data-ren]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.disabled) return;
-        const next = btn.dataset.ren;
-        if (next === this.settings.renderer) return;
-        this.settings.renderer = next;
-        saveSettings(this.settings);
-        if (this.screen === 'battle') {
-          this._initStage();
-          if (this.state) this.stage?.render(this.state);
-        }
-        this._renderSettings();
-      });
-    });
   }
 
   _syncToolbarUi() {
@@ -853,8 +806,8 @@ export class BattleView {
     if (this.mode === 'online' || o.status === 'creating' || o.status === 'waiting' || o.status === 'connecting' || o.status === 'reconnecting' || o.status === 'need-team') {
       const regMeta = getRegulationMeta(o.formatId);
       const baseTitle = regMeta
-        ? `Combate Online · ${regMeta.name}`
-        : o.bestOf === 3 ? 'Combate Online · BO3' : 'Combate Online';
+        ? `Online · ${regMeta.name}`
+        : o.bestOf === 3 ? 'Online · BO3' : 'Online';
       this.titleEl.textContent = baseTitle;
       this.newBtn.textContent = 'Salir de sala';
       this.modeBadgeEl.className = 'bt-badge';
@@ -893,7 +846,7 @@ export class BattleView {
         : regMeta
           ? `${regMeta.name} (${regMeta.badge})`
           : 'Gen 9';
-      this.titleEl.textContent = `Combate · ${fmtName}`;
+      this.titleEl.textContent = fmtName;
       this.modeBadgeEl.className = 'bt-badge';
       this.modeBadgeEl.textContent = this._botConfig?.teamMode === 'custom'
         ? `Equipo propio · ${fmtName} · vs Bot`
@@ -1000,6 +953,7 @@ export class BattleView {
     this.teraArmed = false;
     this.megaArmed = false;
     this._tpSelection = [];
+    this.stage?.setPreviewSelection?.([], 0);
     this._lastMovesHtml = '';
     this._needTeamInfo = null;
     this.online = this._emptyOnlineState();
@@ -1640,6 +1594,7 @@ export class BattleView {
     this.teraArmed = false;
     this.megaArmed = false;
     this._tpSelection = [];
+    this.stage?.setPreviewSelection?.([], 0);
     this._dChoices = [];
     this._dSlot = 0;
     this._dPendingMove = null;
@@ -1790,6 +1745,7 @@ export class BattleView {
           this.busy = this.turnQueue.isPlaying();
           this._resetDoublesTurn();
           this._tpSelection = [];
+          this.stage?.setPreviewSelection?.([], 0);
           this._renderDock();
         } else if (!stale) {
           if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
@@ -1940,6 +1896,7 @@ export class BattleView {
           this.busy = this.turnQueue.isPlaying();
           this._resetDoublesTurn();
           this._tpSelection = [];
+          this.stage?.setPreviewSelection?.([], 0);
           this._renderDock();
         } else if (!stale) {
           if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
@@ -2088,6 +2045,7 @@ export class BattleView {
     this.teraArmed = false;
     this.megaArmed = false;
     this._tpSelection = [];
+    this.stage?.setPreviewSelection?.([], 0);
     this._dChoices = [];
     this._dSlot = 0;
     this._dPendingMove = null;
@@ -2138,9 +2096,9 @@ export class BattleView {
     this.transport.start();
   }
 
-  _moveNeedsTarget(mv) {
-    if (!this.state?.isDoubles() || !mv) return false;
-    return ['normal', 'any', 'adjacentFoe', 'adjacentAlly', 'adjacentAllyOrSelf'].includes(mv.target);
+  _moveNeedsTarget(target) {
+    if (!this.state?.isDoubles() || !target) return false;
+    return ['normal', 'any', 'adjacentFoe', 'adjacentAlly', 'adjacentAllyOrSelf'].includes(target);
   }
 
   _resetDoublesTurn() {
@@ -2177,16 +2135,21 @@ export class BattleView {
 
     if (isForce) {
       for (let i = 0; i < 2; i++) {
-        if (!req.forceSwitch[i]) this._dChoices[i] = 'pass';
-      }
-      const availBench = myPokeList.filter((p, idx) => idx >= 2 && !p.fainted).length;
-      if (availBench === 0) {
-        for (let i = 0; i < 2; i++) if (this._dChoices[i] === null) this._dChoices[i] = 'pass';
+        if (!req.forceSwitch[i]) {
+          this._dChoices[i] = 'pass';
+          continue;
+        }
+        const isRev = Boolean(req.side?.pokemon?.[i]?.reviving);
+        const hasValid = isRev
+          ? myPokeList.some((p) => !p.active && p.fainted)
+          : myPokeList.some((p, idx) => idx >= 2 && !p.fainted);
+        if (!hasValid) this._dChoices[i] = 'pass';
       }
     } else if (Array.isArray(req.active)) {
       for (let i = 0; i < 2; i++) {
         const poke = myPokeList[i];
-        if (!poke || poke.fainted || !req.active[i] || poke.volatiles?.has?.('commanding')) {
+        const isCmd = Boolean(req.side?.pokemon?.[i]?.commanding || poke?.volatiles?.has?.('commanding'));
+        if (!poke || poke.fainted || !req.active[i] || isCmd) {
           this._dChoices[i] = 'pass';
         }
       }
@@ -2209,7 +2172,10 @@ export class BattleView {
       const used = this._usedSwitchSlots();
       for (let i = 0; i < 2; i++) {
         if (this._dChoices[i] === null) {
-          const canPick = myPokeList.some((p, idx) => idx >= 2 && !p.fainted && !used.has(idx + 1));
+          const isRev = Boolean(req.side?.pokemon?.[i]?.reviving);
+          const canPick = isRev
+            ? myPokeList.some((p, idx) => !p.active && p.fainted && !used.has(idx + 1))
+            : myPokeList.some((p, idx) => idx >= 2 && !p.fainted && !used.has(idx + 1));
           if (!canPick) this._dChoices[i] = 'pass';
         }
       }
@@ -2307,8 +2273,10 @@ export class BattleView {
       const useTera = this.teraArmed;
 
       if (isDoubles) {
-        if (this._moveNeedsTarget(mv)) {
-          this._dPendingMove = { slot: moveSlot, mvId, moveName: mv.name, target: mv.target, slotIdx: curSlot, mega: useMega, tera: useTera };
+        const reqMove = this.state.request?.active?.[curSlot]?.moves?.[moveSlot - 1] || null;
+        const reqTarget = reqMove?.target || null;
+        if (this._moveNeedsTarget(reqTarget)) {
+          this._dPendingMove = { slot: moveSlot, mvId, moveName: mv.name, target: reqTarget, slotIdx: curSlot, mega: useMega, tera: useTera };
           this.tooltip.hide();
           this._renderDock();
           return;
@@ -2398,13 +2366,15 @@ export class BattleView {
     return chips.length ? `<div class="bt-info-strip">${chips.join('')}</div>` : '';
   }
 
-  _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false, usedSlots = null } = {}) {
+  _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false, usedSlots = null, reviving = false } = {}) {
     if (!myPokeList?.length) return '';
     const switchBtns = myPokeList.map((p, idx) => {
       const esName = this.dex.speciesName(p.species);
       const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
       const alreadyPicked = Boolean(usedSlots?.has(idx + 1));
-      const canSwitch = !disabledAll && !alreadyPicked && !p.active && !p.fainted && (forceSwitch || !trapped);
+      const canSwitch = reviving
+        ? (!disabledAll && !alreadyPicked && !p.active && p.fainted)
+        : (!disabledAll && !alreadyPicked && !p.active && !p.fainted && (forceSwitch || !trapped));
       const st = STATUS_ES[p.status];
       return `
         <button type="button"
@@ -2429,7 +2399,7 @@ export class BattleView {
     return `
       <div class="bt-dock-sec">
         <div class="bt-dock-hd">
-          <span class="eyb">Equipo${!disabledAll && trapped && !forceSwitch ? ' · Atrapado' : ''}</span>
+          <span class="eyb">Equipo${reviving ? ' · Elige a quién revivir' : !disabledAll && trapped && !forceSwitch ? ' · Atrapado' : ''}</span>
         </div>
         <div class="bt-sw-grid">${switchBtns}</div>
       </div>
@@ -2637,26 +2607,23 @@ export class BattleView {
     }
 
     if (req.teamPreview) {
-      const foePreview = s.getFoeSide().preview || [];
       const pickCount = req.maxChosenTeamSize || s.pickedTeamSize || 0;
       const isMultiPick = pickCount > 0 && pickCount < myPokeList.length;
       const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
         ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió</span>`
         : '';
-      const foeCards = foePreview.map((p) => {
-        const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
-        return `<div class="bt-tp-foe"><img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy"><span>${esc(this.dex.speciesName(p.species))}</span></div>`;
-      }).join('');
 
       if (isMultiPick) {
         this._tpSelection = this._tpSelection.filter((slot) => slot >= 1 && slot <= myPokeList.length);
         const sel = this._tpSelection;
-        const myCards = myPokeList.map((p, idx) => {
+        this.stage?.setPreviewSelection?.(sel, pickCount);
+        const myCardsHtml = myPokeList.map((p, idx) => {
           const slot = idx + 1;
           const orderIdx = sel.indexOf(slot);
           const isPicked = orderIdx >= 0;
           const fullAndUnpicked = sel.length >= pickCount && !isPicked;
           const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
+          const name = this.dex.speciesName(p.species);
           const subTxt = isPicked
             ? (s.isDoubles()
                 ? (orderIdx === 0 ? '1.º Izq.' : orderIdx === 1 ? '2.º Der.' : `${orderIdx + 1}.º`)
@@ -2664,30 +2631,37 @@ export class BattleView {
             : 'Elegir';
           return `
             <button type="button"
-                    class="bt-tp-pick${isPicked ? ' picked' : ''}${fullAndUnpicked ? ' dimmed' : ''}"
+                    class="bt-tp-card bt-tp-pick${isPicked ? ' picked' : ''}${fullAndUnpicked ? ' dimmed' : ''}"
                     data-pick-slot="${slot}"
                     data-tip-kind="pokemon"
                     data-tip-side="${p.side}"
                     data-tip-slot="${idx}">
               ${isPicked ? `<span class="bt-tp-order">${orderIdx + 1}</span>` : ''}
-              <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
-              <b>${esc(this.dex.speciesName(p.species))}</b>
-              <small>${subTxt}</small>
+              <img src="${esc(urls.fallback || urls.artFallback)}" alt="${esc(name)}" loading="lazy">
+              <div class="bt-tp-card-info">
+                <b>${esc(name)}</b>
+                <small>${subTxt}</small>
+              </div>
             </button>
           `;
         }).join('');
         this.dockEl.innerHTML = `
           <div class="bt-dock-primary">
             <div class="bt-tp-wrap">
-              <div class="bt-dock-hd">
-                <span class="eyb">Vista previa · Elige ${pickCount} de ${myPokeList.length} Pokémon en orden (${sel.length}/${pickCount}) ${rivalReadyBadge}</span>
+              <div class="bt-tp-head">
+                <span class="eyb">Vista previa · Elige ${pickCount} de ${myPokeList.length} Pokémon en orden ${rivalReadyBadge}</span>
+                <div class="bt-tp-actions">
+                  <button type="button" class="btn bt-btn-ghost" id="bt-tp-clear" ${sel.length ? '' : 'disabled'}>Limpiar</button>
+                  <button type="button" class="btn on" id="bt-tp-confirm" ${sel.length === pickCount ? '' : 'disabled'}>Confirmar equipo (${sel.length}/${pickCount})</button>
+                </div>
               </div>
-              ${foeCards ? `<div class="bt-tp-foe-row"><span class="mu">Rival:</span>${foeCards}</div>` : ''}
-              <div class="bt-tp-grid">${myCards}</div>
-              <div class="bt-tp-bar">
-                <button type="button" class="btn bt-btn-ghost" id="bt-tp-clear" ${sel.length ? '' : 'disabled'}>Limpiar</button>
-                <button type="button" class="btn on" id="bt-tp-confirm" ${sel.length === pickCount ? '' : 'disabled'}>Confirmar equipo (${sel.length}/${pickCount})</button>
-              </div>
+              <section class="bt-tp-panel self">
+                <header class="bt-tp-panel-hd">
+                  <b>Tu equipo</b>
+                  <span class="bt-tp-panel-tag self">Elige ${pickCount} (${sel.length}/${pickCount})</span>
+                </header>
+                <div class="bt-tp-grid">${myCardsHtml}</div>
+              </section>
             </div>
           </div>
         `;
@@ -2700,17 +2674,20 @@ export class BattleView {
             } else if (this._tpSelection.length < pickCount) {
               this._tpSelection.push(slot);
             }
+            this.stage?.setPreviewSelection?.(this._tpSelection, pickCount);
             this._renderDock();
           });
         });
         this.dockEl.querySelector('#bt-tp-clear')?.addEventListener('click', () => {
           this._tpSelection = [];
+          this.stage?.setPreviewSelection?.([], pickCount);
           this._renderDock();
         });
         this.dockEl.querySelector('#bt-tp-confirm')?.addEventListener('click', () => {
           if (this._tpSelection.length !== pickCount) return;
           const choice = `team ${this._tpSelection.join('')}`;
           this._tpSelection = [];
+          this.stage?.setPreviewSelection?.([], 0);
           this.busy = true;
           if (this.mode === 'online') this.waitingChoice = true;
           this.tooltip.hide();
@@ -2720,24 +2697,33 @@ export class BattleView {
         return;
       }
 
-      const myCards = myPokeList.map((p, idx) => {
+      this.stage?.setPreviewSelection?.([], 0);
+      const myCardsHtml = myPokeList.map((p, idx) => {
         const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
+        const name = this.dex.speciesName(p.species);
         return `
-          <button type="button" class="bt-tp-pick" data-lead-slot="${idx + 1}" data-tip-kind="pokemon" data-tip-side="${p.side}" data-tip-slot="${idx}">
-            <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
-            <b>${esc(this.dex.speciesName(p.species))}</b>
-            <small>Sacar 1.º</small>
+          <button type="button" class="bt-tp-card bt-tp-pick" data-lead-slot="${idx + 1}" data-tip-kind="pokemon" data-tip-side="${p.side}" data-tip-slot="${idx}">
+            <img src="${esc(urls.fallback || urls.artFallback)}" alt="${esc(name)}" loading="lazy">
+            <div class="bt-tp-card-info">
+              <b>${esc(name)}</b>
+              <small>Sacar 1.º</small>
+            </div>
           </button>
         `;
       }).join('');
       this.dockEl.innerHTML = `
         <div class="bt-dock-primary">
           <div class="bt-tp-wrap">
-            <div class="bt-dock-hd">
+            <div class="bt-tp-head">
               <span class="eyb">Vista previa del equipo · Elige tu Pokémon inicial ${rivalReadyBadge}</span>
             </div>
-            ${foeCards ? `<div class="bt-tp-foe-row"><span class="mu">Rival:</span>${foeCards}</div>` : ''}
-            <div class="bt-tp-grid">${myCards}</div>
+            <section class="bt-tp-panel self">
+              <header class="bt-tp-panel-hd">
+                <b>Tu equipo</b>
+                <span class="bt-tp-panel-tag self">Elige tu inicial</span>
+              </header>
+              <div class="bt-tp-grid">${myCardsHtml}</div>
+            </section>
           </div>
         </div>
       `;
@@ -2766,6 +2752,7 @@ export class BattleView {
     const activeReq = req.active?.[curSlot] || null;
     const trapped = Boolean(activeReq?.trapped || activeReq?.maybeTrapped);
     const selfAct = s.getMyActive(curSlot) || myPokeList[curSlot] || null;
+    const isReviving = Boolean(forceSwitch && (req.side?.pokemon?.[curSlot]?.reviving || selfAct?.reviving));
     const foeAct = s.getFoeActive(0);
     const foeTypes = foeAct && !foeAct.fainted ? s.getEffectiveTypes(foeAct) : [];
     const canUndoDoubles = isDoubles && this._dChoices.some((c, i) => i < curSlot && c && c !== 'pass');
@@ -2848,17 +2835,21 @@ export class BattleView {
       const aliveFoe1 = foe1 && !foe1.fainted ? foe1 : null;
 
       const moveBtns = activeReq.moves.map((m, idx) => {
-        const mv = Dex.moves.get(m.id || m.move);
-        const [tName, tColor] = this.dex.typeInfo(mv.type);
-        const esName = this.dex.moveName(mv.id || m.move);
+        const rawId = m.id || m.move || '';
+        const mv = Dex.moves.get(rawId);
+        const isRecharge = rawId === 'recharge' || mv.id === 'recharge';
+        const moveType = mv.type || 'Normal';
+        const moveCat = mv.category || 'Status';
+        const [tName, tColor] = this.dex.typeInfo(moveType);
+        const esName = isRecharge ? 'Recargar' : this.dex.moveName(mv.id || m.move);
         const disabled = Boolean(m.disabled) || m.pp === 0;
         let effBadge = '';
-        const isDamaging = mv.category !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
+        const isDamaging = mv.exists && moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
         if (isDamaging) {
           if (isDoubles) {
             if (aliveFoe0 && aliveFoe1) {
-              const m0 = this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe0));
-              const m1 = this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe1));
+              const m0 = this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe0));
+              const m1 = this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe1));
               if (m0 === m1) {
                 effBadge = effPill(m0, '', 'vs ambos rivales');
               } else {
@@ -2867,20 +2858,23 @@ export class BattleView {
                 if (p0 || p1) effBadge = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
               }
             } else if (aliveFoe0) {
-              effBadge = effPill(this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe0)));
+              effBadge = effPill(this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe0)));
             } else if (aliveFoe1) {
-              effBadge = effPill(this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe1)));
+              effBadge = effPill(this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe1)));
             }
           } else if (foeTypes.length) {
-            effBadge = effPill(this.dex.effectiveness(mv.type, foeTypes));
+            effBadge = effPill(this.dex.effectiveness(moveType, foeTypes));
           }
         }
+        const ppLabel = m.pp != null && m.maxpp != null
+          ? `${m.pp}/${m.maxpp} PP`
+          : (isRecharge ? 'Turno de recarga' : '—');
         return `
           <button type="button"
                   class="bt-mv-btn"
                   data-move-slot="${idx + 1}"
                   data-tip-kind="move"
-                  data-tip-id="${esc(mv.id)}"
+                  data-tip-id="${esc(mv.id || rawId)}"
                   style="--tc:${tColor}"
                   ${disabled ? 'disabled' : ''}>
             <div class="bt-mv-top">
@@ -2889,9 +2883,9 @@ export class BattleView {
             </div>
             <div class="bt-mv-meta">
               <span class="bt-mv-tp"><i style="background:${tColor}"></i>${esc(tName)}</span>
-              <span class="bt-mv-cat">${this.bridge?.ic?.(mv.category.toLowerCase(), 12) || ''} ${esc(CAT_ES[mv.category] || mv.category)}</span>
+              <span class="bt-mv-cat">${this.bridge?.ic?.(moveCat.toLowerCase(), 12) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
               <span class="bt-mv-pw">${mv.basePower ? `Pot. ${mv.basePower}` : '—'}</span>
-              <span class="bt-mv-pp">${m.pp}/${m.maxpp} PP</span>
+              <span class="bt-mv-pp">${esc(ppLabel)}</span>
             </div>
           </button>
         `;
@@ -2946,7 +2940,14 @@ export class BattleView {
       const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
         ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió jugada</span>`
         : '';
-      movesHtml = `
+      movesHtml = isReviving
+        ? `
+        <div class="bt-force-banner">
+          <b>Plegaria Vital · Elige un Pokémon para revivir ${dblStepHtml} ${rivalReadyBadge}</b>
+          <span>Selecciona un compañero debilitado del equipo para devolverlo al combate con la mitad de sus PS.</span>
+        </div>
+      `
+        : `
         <div class="bt-force-banner">
           <b>Debes cambiar de Pokémon ${dblStepHtml} ${rivalReadyBadge}</b>
           <span>Selecciona un compañero disponible para entrar al combate.</span>
@@ -2958,7 +2959,7 @@ export class BattleView {
     this.dockEl.innerHTML = `
       ${activeInfo}
       <div class="bt-dock-primary">${movesHtml}</div>
-      <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped, usedSlots })}</div>
+      <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped, usedSlots, reviving: isReviving })}</div>
     `;
   }
 
@@ -2998,12 +2999,11 @@ export class BattleView {
 
   _playAnimAudio(anims) {
     if (!this.sfx) return;
-    const is3D = this.settings.renderer === '3d' && !this.webglFailed;
     const bigHit = anims.some((ev) => ev.kind === 'crit' || ev.kind === 'supereffective');
     for (const ev of anims) {
       if (ev.kind === 'switch') {
-        if (is3D) this.sfx.playBallPop(320);
-        this.sfx.playCry(ev.species, this.dex, is3D ? 380 : 60);
+        this.sfx.playBallPop(120);
+        this.sfx.playCry(ev.species, this.dex, 180);
       } else if (ev.kind === 'damage') {
         this.sfx.playHit(bigHit ? 'super' : 'normal');
       } else if (ev.kind === 'heal') {

@@ -1,3 +1,4 @@
+import { Dex } from '@pkmn/sim';
 import {
   STATUS_ES,
   STAT_SHORT_ES,
@@ -5,10 +6,10 @@ import {
   TERRAIN_ES,
 } from '../i18n/SpanishDex.js';
 import { CalloutStack } from './CalloutStack.js';
-import { buildBackdropSvg, getScenario2DMeta } from './backdrops2d.js';
+import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
-const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
+const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
 
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
@@ -39,23 +40,184 @@ const MULTI_PUNCH_MOVES = new Set([
 ]);
 
 /**
- * 2D Arena Stage Renderer with Showdown-inspired illustrated SVG backdrops
- * and type-specific 2D battle effects.
+ * 2D Arena Stage Renderer using official Pokémon Showdown backgrounds
+ * and entry hazard FX sprites with type-specific 2D battle effects.
  */
 export class Stage2D {
-  constructor(container, dex, { scenarioId = 'champions', effects2d = 'full' } = {}) {
+  constructor(container, dex, { scenarioId = 'meadow', effects2d = 'full' } = {}) {
     this.container = container;
     this.dex = dex;
-    this.scenarioId = scenarioId || 'champions';
+    this.scenarioId = normalizeScenarioId(scenarioId);
     this.effects2d = effects2d === 'simple' ? 'simple' : 'full';
     this._spriteCache = new Map();
+    this._spriteSizeCache = new Map();
     this.callouts = null;
+    this._previewSelection = [];
+    this._previewMaxPick = 0;
+  }
+
+  _computeSpriteDims(img, species, minBase = 38) {
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    if (!nw || !nh) return null;
+    const src = img.currentSrc || img.src || '';
+    let w = nw;
+    let h = nh;
+    if (/official-artwork/i.test(src) || Math.max(nw, nh) > 260) {
+      const heightm = Dex.species.get(species)?.heightm || 1;
+      const target = Math.max(52, Math.min(132, 50 + Math.sqrt(heightm) * 44));
+      const scale = target / Math.max(nw, nh);
+      w = nw * scale;
+      h = nh * scale;
+    } else if (Math.max(nw, nh) < minBase) {
+      const scale = minBase / Math.max(nw, nh);
+      w = nw * scale;
+      h = nh * scale;
+    }
+    return { w: Math.round(w), h: Math.round(h) };
+  }
+
+  _bindProportionalSprite(img, species, key, minBase = 38) {
+    if (!img) return;
+    const cached = key ? this._spriteSizeCache.get(key) : null;
+    if (cached) {
+      img.style.setProperty('--nat-w', String(cached.w));
+      img.style.setProperty('--nat-h', String(cached.h));
+      img.classList.add('is-sized');
+    }
+    const apply = () => {
+      const dims = this._computeSpriteDims(img, species, minBase);
+      if (!dims) return;
+      if (key) this._spriteSizeCache.set(key, dims);
+      img.style.setProperty('--nat-w', String(dims.w));
+      img.style.setProperty('--nat-h', String(dims.h));
+      img.classList.add('is-sized');
+    };
+    img.addEventListener('load', apply);
+    if (img.complete && img.naturalWidth > 0) apply();
+  }
+
+  setPreviewSelection(slots = [], maxPick = 0) {
+    this._previewSelection = Array.isArray(slots) ? [...slots] : [];
+    this._previewMaxPick = maxPick || 0;
+    this._syncPreviewSelectionDom();
+  }
+
+  _syncPreviewSelectionDom() {
+    const mons = this.container.querySelectorAll('.bt-tp-arena .bt-tpa-mon.self');
+    if (!mons.length) return;
+    const sel = this._previewSelection;
+    const maxPick = this._previewMaxPick;
+    mons.forEach((el) => {
+      const slot = Number(el.dataset.pickIdx) || 0;
+      const orderIdx = sel.indexOf(slot);
+      const isPicked = orderIdx >= 0;
+      const dimmed = maxPick > 0 && sel.length >= maxPick && !isPicked;
+      el.classList.toggle('picked', isPicked);
+      el.classList.toggle('dimmed', dimmed);
+      let ordEl = el.querySelector('.bt-tpa-ord');
+      if (isPicked) {
+        if (!ordEl) {
+          ordEl = document.createElement('span');
+          ordEl.className = 'bt-tpa-ord';
+          el.appendChild(ordEl);
+        }
+        ordEl.textContent = String(orderIdx + 1);
+      } else if (ordEl) {
+        ordEl.remove();
+      }
+    });
+  }
+
+  _renderTeamPreviewArena(el, mySide, foeSide, inTeamPreview) {
+    if (!el) return;
+    if (!inTeamPreview) {
+      el.hidden = true;
+      if (el.dataset.tpkey) {
+        el.dataset.tpkey = '';
+        el.innerHTML = '';
+      }
+      return;
+    }
+    el.hidden = false;
+    const myList = (mySide.pokemon.length ? mySide.pokemon : mySide.preview).slice(0, 6);
+    const foeList = (foeSide.preview || []).slice(0, 6);
+    const keyPart = (list) => list.map((p) => `${p.speciesId}|${p.shiny ? 1 : 0}|${p.level || 50}`).join(',');
+    const tpKey = `${mySide.name}|${foeSide.name}|${keyPart(myList)}::${keyPart(foeList)}`;
+    if (el.dataset.tpkey === tpKey) {
+      this._syncPreviewSelectionDom();
+      return;
+    }
+    el.dataset.tpkey = tpKey;
+
+    const buildCard = (p, idx, isSelf, side) => {
+      const key = `${p.speciesId}|front|${p.shiny ? 1 : 0}`;
+      const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
+      const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
+      const name = this.dex.speciesName(p.species);
+      const tipAttr = isSelf
+        ? (side.pokemon[idx] ? `data-tip-slot="${idx}"` : `data-tip-preview="${idx}"`)
+        : `data-tip-preview="${idx}"`;
+      const pickAttr = isSelf ? `data-pick-idx="${idx + 1}"` : '';
+      const cachedDims = this._spriteSizeCache.get(key);
+      const sizeStyle = cachedDims ? `--nat-w:${cachedDims.w};--nat-h:${cachedDims.h};` : '';
+      return `
+        <div class="bt-tpa-mon ${isSelf ? 'self' : 'foe'}" ${pickAttr} data-tip-kind="pokemon" data-tip-side="${side.id}" ${tipAttr}>
+          <div class="bt-tpa-spr">
+            <img src="${esc(src)}"
+                 alt="${esc(name)}"
+                 data-species="${esc(p.species)}"
+                 data-key="${esc(key)}"
+                 data-fb1="${esc(urls.fallback)}"
+                 data-fb2="${esc(urls.artFallback)}"
+                 style="${sizeStyle}"
+                 draggable="false">
+            <span class="bt-tpa-pad" aria-hidden="true"></span>
+          </div>
+          <span class="bt-tpa-nm">${esc(name)}</span>
+        </div>
+      `;
+    };
+
+    el.innerHTML = `
+      <div class="bt-tpa-side self">
+        <div class="bt-tpa-hd self"><span>${esc(mySide.name || 'Tú')}</span></div>
+        <div class="bt-tpa-grid self">${myList.map((p, idx) => buildCard(p, idx, true, mySide)).join('')}</div>
+      </div>
+      <div class="bt-tpa-vs" aria-hidden="true"><span>VS</span></div>
+      <div class="bt-tpa-side foe">
+        <div class="bt-tpa-hd foe"><span>${esc(foeSide.name || 'Rival')}</span></div>
+        <div class="bt-tpa-grid foe">${foeList.map((p, idx) => buildCard(p, idx, false, foeSide)).join('')}</div>
+      </div>
+    `;
+
+    el.querySelectorAll('img[data-fb1]').forEach((img) => {
+      this._bindProportionalSprite(img, img.dataset.species, img.dataset.key, 38);
+      img.addEventListener('error', () => {
+        const fb1 = img.dataset.fb1;
+        const fb2 = img.dataset.fb2;
+        if (fb1 && img.src !== fb1 && img.dataset.step !== '1' && img.dataset.step !== '2') {
+          img.dataset.step = '1';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb1);
+          img.src = fb1;
+        } else if (fb2 && img.src !== fb2 && img.dataset.step !== '2') {
+          img.dataset.step = '2';
+          if (img.dataset.key) this._spriteCache.set(img.dataset.key, fb2);
+          img.src = fb2;
+        } else {
+          img.style.opacity = '0.25';
+        }
+      });
+    });
+
+    this._syncPreviewSelectionDom();
   }
 
   setScenario(scenarioId) {
-    this.scenarioId = scenarioId || 'champions';
+    this.scenarioId = normalizeScenarioId(scenarioId);
+    if (this.scenarioId === 'random') this.scenarioId = 'meadow';
     const bgEl = this.container.querySelector('.bt-arena-backdrop');
-    if (bgEl) bgEl.innerHTML = buildBackdropSvg(this.scenarioId);
+    if (bgEl) bgEl.innerHTML = buildBackdropHtml(this.scenarioId);
     const tagEl = this.container.querySelector('.bt-scenario-tag');
     if (tagEl) {
       const meta = getScenario2DMeta(this.scenarioId);
@@ -116,7 +278,7 @@ export class Stage2D {
     });
   }
 
-  _buildHazards2D(side) {
+  _buildHazards2D(side, isFoe = false) {
     const conds = side?.conditions || {};
     const sr = conds.stealthrock ? 1 : 0;
     const spk = conds.spikes ? Math.min(3, conds.spikes.layers || 1) : 0;
@@ -125,82 +287,59 @@ export class Stage2D {
     const ref = conds.reflect ? 1 : 0;
     const ls = conds.lightscreen ? 1 : 0;
     const av = conds.auroraveil ? 1 : 0;
-    const key = `sr${sr}|sp${spk}|ts${tspk}|w${web}|r${ref}|l${ls}|a${av}`;
-    if (!sr && !spk && !tspk && !web && !ref && !ls && !av) return { key, html: '' };
+    const sg = conds.safeguard ? 1 : 0;
+    const mst = conds.mist ? 1 : 0;
+    const key = `${isFoe ? 'f' : 's'}|sr${sr}|sp${spk}|ts${tspk}|w${web}|r${ref}|l${ls}|a${av}|g${sg}|m${mst}`;
+    if (!sr && !spk && !tspk && !web && !ref && !ls && !av && !sg && !mst) return { key, html: '' };
 
     const parts = [];
     if (web) {
-      parts.push(`<g stroke="rgba(244,248,255,0.68)" stroke-width="1.3" fill="none">
-        <ellipse cx="110" cy="84" rx="78" ry="19"/>
-        <ellipse cx="110" cy="84" rx="52" ry="12.5"/>
-        <ellipse cx="110" cy="84" rx="26" ry="6"/>
-        <line x1="32" y1="84" x2="188" y2="84"/>
-        <line x1="110" y1="65" x2="110" y2="103"/>
-        <line x1="55" y1="71" x2="165" y2="97"/>
-        <line x1="165" y1="71" x2="55" y2="97"/>
-      </g>`);
+      parts.push(`<img class="bt-hz-img hz-web" src="${SHOWDOWN_FX_BASE}/web.png" alt="" draggable="false" loading="eager">`);
     }
-    const drawCaltrop = (x, y, s, hi, mid, dk) => `
-      <g transform="translate(${x},${y}) scale(${s})">
-        <polygon points="-2,0 -9,-3 -1,2" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
-        <polygon points="2,0 9,-3 1,2" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
-        <polygon points="0,1 -5,6 0,3 5,6" fill="${mid}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
-        <polygon points="0,-10 -2.6,1 0,2.5 2.6,1" fill="${hi}" stroke="${dk}" stroke-width="0.9" stroke-linejoin="round"/>
-        <polygon points="0,-10 0,2.5 2.6,1" fill="${mid}" opacity="0.72"/>
-      </g>`;
     if (tspk > 0) {
-      parts.push(`<ellipse cx="110" cy="88" rx="${tspk > 1 ? 74 : 56}" ry="${tspk > 1 ? 13 : 9}" fill="rgba(168,79,212,0.22)"/>`);
       const coords = tspk > 1
-        ? [[52, 92, 0.96], [78, 97, 1.05], [104, 99, 1.02], [130, 97, 1.05], [156, 92, 0.96], [174, 86, 0.88]]
-        : [[64, 94, 1.04], [110, 98, 1.08], [156, 94, 1.04]];
+        ? [[20, 74, 0.9], [36, 86, 1.0], [52, 82, 0.96], [68, 86, 1.0], [82, 74, 0.9]]
+        : [[28, 82, 0.95], [50, 86, 1.02], [72, 82, 0.95]];
       for (const [x, y, s] of coords) {
-        parts.push(drawCaltrop(x, y, s, '#d384fa', '#8e32c2', '#3a0f52'));
+        parts.push(`<img class="bt-hz-img hz-tspike" src="${SHOWDOWN_FX_BASE}/poisoncaltrop.png" alt="" draggable="false" loading="eager" style="left:${x}%;top:${y}%;--hz-s:${s}">`);
       }
     }
     if (spk > 0) {
       const coords = spk >= 3
-        ? [[40, 92, 0.92], [60, 97, 1.0], [82, 93, 0.96], [102, 100, 1.08], [122, 94, 0.98], [142, 99, 1.04], [162, 92, 0.95], [180, 87, 0.88], [92, 86, 0.86]]
+        ? [[14, 78, 0.88], [26, 88, 0.98], [38, 74, 0.9], [50, 90, 1.06], [62, 74, 0.9], [74, 88, 0.98], [86, 78, 0.88]]
         : spk === 2
-          ? [[50, 93, 0.98], [76, 98, 1.04], [106, 99, 1.06], [136, 97, 1.02], [164, 92, 0.96], [118, 86, 0.86]]
-          : [[68, 95, 1.05], [110, 99, 1.1], [152, 94, 1.05]];
+          ? [[22, 82, 0.94], [36, 89, 1.0], [50, 78, 0.92], [64, 89, 1.0], [78, 82, 0.94]]
+          : [[30, 85, 0.98], [50, 89, 1.04], [70, 85, 0.98]];
       for (const [x, y, s] of coords) {
-        parts.push(drawCaltrop(x, y, s, '#eaf0f8', '#98a5b8', '#3c4554'));
+        parts.push(`<img class="bt-hz-img hz-spike" src="${SHOWDOWN_FX_BASE}/caltrop.png" alt="" draggable="false" loading="eager" style="left:${x}%;top:${y}%;--hz-s:${s}">`);
       }
     }
     if (sr) {
-      const drawSpire = (x, y, h, w) => `
-        <g transform="translate(${x},${y})">
-          <polygon points="0,${-h} ${-w},0 ${w},0" fill="#9a876a" stroke="#534634" stroke-width="1.1" stroke-linejoin="round"/>
-          <polygon points="0,${-h} ${-w},0 ${-w * 0.15},0" fill="#c9b89b" opacity="0.82"/>
-          <polygon points="0,${-h} ${w * 0.25},0 ${w},0" fill="#63543f" opacity="0.72"/>
-        </g>`;
-      const spires = [
-        [24, 94, 30, 9],
-        [44, 99, 22, 7.5],
-        [62, 101, 16, 6],
-        [158, 101, 17, 6],
-        [176, 98, 25, 8],
-        [196, 93, 33, 9.5],
+      const rocks = [
+        [14, 56, 1.05],
+        [36, 44, 0.88],
+        [64, 46, 0.92],
+        [84, 58, 1.08],
       ];
-      for (const [x, y, h, w] of spires) {
-        parts.push(drawSpire(x, y, h, w));
+      for (const [x, y, s] of rocks) {
+        parts.push(`<img class="bt-hz-img hz-rock" src="${SHOWDOWN_FX_BASE}/rocks.png" alt="" draggable="false" loading="eager" style="left:${x}%;top:${y}%;--hz-s:${s}">`);
       }
     }
-    if (ref || ls || av) {
-      const col = av ? 'rgba(142,245,228,0.45)' : ls ? 'rgba(100,216,255,0.45)' : 'rgba(255,183,77,0.45)';
-      const stroke = av ? '#8ef5e4' : ls ? '#64d8ff' : '#ffb74d';
-      parts.push(`<path d="M18,22 Q110,4 202,22 L202,74 Q110,56 18,74 Z" fill="${col}" fill-opacity="0.22" stroke="${stroke}" stroke-opacity="0.6" stroke-width="1.5"/>`);
-    }
+    if (ref) parts.push('<span class="bt-hz-screen reflect" aria-hidden="true"></span>');
+    if (ls) parts.push('<span class="bt-hz-screen lightscreen" aria-hidden="true"></span>');
+    if (av) parts.push('<span class="bt-hz-screen auroraveil" aria-hidden="true"></span>');
+    if (sg) parts.push('<span class="bt-hz-screen safeguard" aria-hidden="true"></span>');
+    if (mst) parts.push('<span class="bt-hz-screen mist" aria-hidden="true"></span>');
 
     return {
       key,
-      html: `<svg viewBox="0 0 220 110" preserveAspectRatio="xMidYMax meet">${parts.join('')}</svg>`,
+      html: parts.join(''),
     };
   }
 
-  _patchHazards2D(el, side) {
+  _patchHazards2D(el, side, isFoe = false) {
     if (!el) return;
-    const { key, html } = this._buildHazards2D(side);
+    const { key, html } = this._buildHazards2D(side, isFoe);
     if (el.dataset.hkey === key) return;
     el.dataset.hkey = key;
     el.innerHTML = html;
@@ -265,17 +404,23 @@ export class Stage2D {
     const src = this._spriteCache.get(key) || urls.primary || urls.fallback || urls.artFallback;
     const alt = esc(this.dex.speciesName(poke.species));
 
+    const cachedDims = this._spriteSizeCache.get(key);
+    const styles = [];
+    if (poke.terastallized) styles.push(`--tc:${this.dex.typeInfo(poke.teraType)[1]}`);
+    if (cachedDims) styles.push(`--nat-w:${cachedDims.w}`, `--nat-h:${cachedDims.h}`);
+
     return `
       <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
-          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
+          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}"
                src="${esc(src)}"
                alt="${alt}"
+               data-species="${esc(poke.species)}"
                data-key="${esc(key)}"
                data-fb1="${esc(urls.fallback)}"
                data-fb2="${esc(urls.artFallback)}"
-               style="${poke.terastallized ? `--tc:${this.dex.typeInfo(poke.teraType)[1]}` : ''}">
+               style="${styles.join(';')}">
         </div>
       </div>
     `;
@@ -308,18 +453,35 @@ export class Stage2D {
       const meta = getScenario2DMeta(this.scenarioId);
       this.container.innerHTML = `
         <div class="bt-stage bt-stage-2d">
-          <div class="bt-hud-bar">
-            <div class="bt-team-strip self"><span class="bt-side-nm"></span><div class="bt-balls"></div></div>
-            <div class="bt-center-hud"><span class="bt-turn-pill"></span><div class="bt-fields"></div></div>
-            <div class="bt-team-strip foe"><div class="bt-balls"></div><span class="bt-side-nm"></span></div>
-          </div>
           <div class="bt-arena bt-arena-2d" data-scenario="${esc(this.scenarioId)}">
-            <div class="bt-arena-backdrop">${buildBackdropSvg(this.scenarioId)}</div>
+            <div class="bt-arena-backdrop">${buildBackdropHtml(this.scenarioId)}</div>
             <div class="bt-arena-weather" aria-hidden="true"></div>
+            <div class="bt-hud-bar">
+              <div class="bt-hud-pill bt-team-strip self">
+                <div class="bt-team-meta">
+                  <span class="bt-side-nm"></span>
+                  <span class="bt-side-cnt"></span>
+                </div>
+                <div class="bt-balls"></div>
+              </div>
+              <div class="bt-hud-pill bt-center-hud">
+                <span class="bt-turn-pill"></span>
+                <span class="bt-hud-sep" aria-hidden="true" hidden>·</span>
+                <div class="bt-fields"></div>
+              </div>
+              <div class="bt-hud-pill bt-team-strip foe">
+                <div class="bt-team-meta">
+                  <span class="bt-side-nm"></span>
+                  <span class="bt-side-cnt"></span>
+                </div>
+                <div class="bt-balls"></div>
+              </div>
+            </div>
+            <div class="bt-hazards-2d foe" aria-hidden="true"></div>
+            <div class="bt-hazards-2d self" aria-hidden="true"></div>
             <div class="bt-field-row">
               <div class="bt-battler self" data-slot="0">
                 <div class="bt-slot-self-hud" data-slot="0"></div>
-                <div class="bt-hazards-2d self" aria-hidden="true"></div>
                 <div class="bt-slot-self-sprite" data-slot="0"></div>
               </div>
               <div class="bt-battler self slot-extra" data-slot="1" hidden>
@@ -328,7 +490,6 @@ export class Stage2D {
               </div>
               <div class="bt-battler foe" data-slot="0">
                 <div class="bt-slot-foe-hud" data-slot="0"></div>
-                <div class="bt-hazards-2d foe" aria-hidden="true"></div>
                 <div class="bt-slot-foe-sprite" data-slot="0"></div>
               </div>
               <div class="bt-battler foe slot-extra" data-slot="1" hidden>
@@ -336,6 +497,7 @@ export class Stage2D {
                 <div class="bt-slot-foe-sprite" data-slot="1"></div>
               </div>
             </div>
+            <div class="bt-tp-arena" hidden></div>
             <div class="bt-fx-layer" aria-hidden="true"></div>
             <div class="bt-scenario-tag" title="Fondo activo">${meta.icon} ${esc(meta.name)}</div>
             <div class="bt-callouts" aria-live="polite"></div>
@@ -346,24 +508,48 @@ export class Stage2D {
       this.callouts = new CalloutStack(shell.querySelector('.bt-callouts'));
     }
 
+    const aliveText = (side) => {
+      const total = side.totalPokemon || 6;
+      const fainted = (side.pokemon || []).filter((p) => p?.fainted).length;
+      return `${Math.max(0, total - fainted)}/${total}`;
+    };
     shell.querySelector('.bt-team-strip.self .bt-side-nm').textContent = mySide.name || 'Tú';
+    const selfCntEl = shell.querySelector('.bt-team-strip.self .bt-side-cnt');
+    if (selfCntEl) selfCntEl.textContent = aliveText(mySide);
     const selfBallsEl = shell.querySelector('.bt-team-strip.self .bt-balls');
     selfBallsEl.innerHTML = this._buildTeamBalls(mySide);
     this._bindMiniIconFallbacks(selfBallsEl);
     shell.querySelector('.bt-team-strip.foe .bt-side-nm').textContent = foeSide.name || 'Rival';
+    const foeCntEl = shell.querySelector('.bt-team-strip.foe .bt-side-cnt');
+    if (foeCntEl) foeCntEl.textContent = aliveText(foeSide);
     const foeBallsEl = shell.querySelector('.bt-team-strip.foe .bt-balls');
     foeBallsEl.innerHTML = this._buildTeamBalls(foeSide);
     this._bindMiniIconFallbacks(foeBallsEl);
-    shell.querySelector('.bt-turn-pill').textContent = state.turn > 0 ? `Turno ${state.turn}` : 'Inicio';
-    shell.querySelector('.bt-fields').innerHTML = fieldPills.join('');
+    const inTeamPreview = Boolean(
+      !state.started && (state.request?.teamPreview || (mySide.preview.length > 0 && foeSide.preview.length > 0))
+    );
+    shell.querySelector('.bt-turn-pill').textContent = state.turn > 0
+      ? `Turno ${state.turn}`
+      : inTeamPreview
+        ? 'Vista previa'
+        : 'Inicio';
+    const hudSep = shell.querySelector('.bt-hud-sep');
+    if (hudSep) hudSep.hidden = fieldPills.length === 0;
+    const fieldsEl = shell.querySelector('.bt-fields');
+    if (fieldsEl) {
+      fieldsEl.innerHTML = fieldPills.join('');
+      fieldsEl.classList.toggle('empty', fieldPills.length === 0);
+    }
 
     const isDoubles = state.gametype === 'doubles';
     const arena = shell.querySelector('.bt-arena');
-    arena.className = `bt-arena bt-arena-2d ${isDoubles ? 'is-doubles' : ''} ${weatherCls} ${terrainCls}`.trim();
+    arena.className = `bt-arena bt-arena-2d ${isDoubles ? 'is-doubles' : ''} ${inTeamPreview ? 'in-teampreview' : ''} ${weatherCls} ${terrainCls}`.trim();
     arena.dataset.scenario = this.scenarioId;
 
-    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.self'), mySide);
-    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.foe'), foeSide);
+    this._renderTeamPreviewArena(shell.querySelector('.bt-tp-arena'), mySide, foeSide, inTeamPreview);
+
+    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.self'), mySide, false);
+    this._patchHazards2D(shell.querySelector('.bt-hazards-2d.foe'), foeSide, true);
 
     const activeCount = isDoubles ? 2 : 1;
     for (let i = 0; i < 2; i++) {
@@ -435,6 +621,7 @@ export class Stage2D {
 
     const img = slotEl.querySelector('img.bt-sprite');
     if (img) {
+      this._bindProportionalSprite(img, poke?.species, img.dataset.key, 38);
       img.addEventListener('error', () => {
         const fb1 = img.dataset.fb1;
         const fb2 = img.dataset.fb2;
@@ -694,6 +881,7 @@ export class Stage2D {
                 : ev.kind === 'mega' ? 'anim-mega'
                   : ev.kind === 'tera' ? 'anim-tera' : '';
         if (animCls) {
+          if (el.classList.contains('fnt') && animCls !== 'anim-in' && animCls !== 'anim-fnt') continue;
           el.classList.remove('anim-atk', 'anim-hit', 'anim-in', 'anim-fnt', 'anim-mega', 'anim-tera');
           void el.offsetWidth;
           el.classList.add(animCls);

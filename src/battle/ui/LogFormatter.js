@@ -212,6 +212,10 @@ export function formatEvent(ev, dex, mySide) {
         slp: 'está profundamente dormido',
         frz: 'está congelado',
         flinch: 'retrocedió y no pudo atacar',
+        recharge: 'necesita recargar energía',
+        truant: 'está holgazaneando',
+        nopp: 'se quedó sin PP',
+        attract: 'está enamorado y no pudo atacar',
       };
       const reason = reasonMap[ev.reason] || `no pudo moverse (${ev.reason})`;
       return { cls: 'ev-status', html: `${p(ev.pokemon)} ${esc(reason)}.` };

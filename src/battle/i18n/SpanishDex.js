@@ -291,8 +291,17 @@ export class SpanishDex {
   }
 
   moveName(nameOrId) {
-    const mv = Dex.moves.get(nameOrId);
-    const id = mv.id || toID(nameOrId);
+    if (!nameOrId) return '';
+    const rawId = toID(nameOrId);
+    if (rawId === 'recharge') return 'Recargar';
+    if (rawId === 'fight') return 'Luchar';
+    const normId = /^return\d+$/.test(rawId)
+      ? 'return'
+      : /^frustration\d+$/.test(rawId)
+        ? 'frustration'
+        : nameOrId;
+    const mv = Dex.moves.get(normId);
+    const id = mv.id || toID(normId);
     return this.maps.movimiento.get(id)?.es || mv.name || String(nameOrId || '');
   }
 
