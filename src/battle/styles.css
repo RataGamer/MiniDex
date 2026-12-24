@@ -2122,116 +2122,7 @@
   }
 }
 
-@media (max-width: 640px) {
-  .bt-hud-bar {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 6px;
-  }
-
-  .bt-team-strip.foe {
-    justify-content: center;
-  }
-
-  .bt-arena {
-    flex: none;
-    min-height: 290px;
-    height: 290px;
-  }
-
-  .bt-callouts {
-    bottom: 8px;
-    max-width: 92%;
-    gap: 4px;
-  }
-
-  .bt-callout-item {
-    font-size: 11px;
-    padding: 4px 11px;
-  }
-
-  .bt-field-row {
-    padding: 8px 6px 38px;
-    gap: 8px;
-  }
-
-  .bt-arena-2d .bt-slot-self-hud,
-  .bt-arena-2d .bt-slot-foe-hud {
-    width: 158px;
-  }
-
-  .bt-arena-2d .bt-battler.self[data-slot="0"] {
-    left: 24%;
-    bottom: 10%;
-  }
-
-  .bt-arena-2d .bt-battler.foe[data-slot="0"] {
-    left: 74%;
-    bottom: 36%;
-  }
-
-  .bt-arena-2d.is-doubles .bt-battler.self[data-slot="0"] {
-    left: 18%;
-    bottom: 9%;
-  }
-
-  .bt-arena-2d.is-doubles .bt-battler.self[data-slot="1"] {
-    left: 38%;
-    bottom: 10.5%;
-  }
-
-  .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="0"] {
-    left: 60%;
-    bottom: 35%;
-  }
-
-  .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="1"] {
-    left: 82%;
-    bottom: 36.5%;
-  }
-
-  .bt-arena-2d .bt-battler.foe .bt-sprite {
-    --spr-scale: 0.9px;
-    --spr-max-w: 96px;
-    --spr-max-h: 88px;
-  }
-
-  .bt-battler {
-    max-width: 170px;
-    gap: 4px;
-  }
-
-  .bt-sprite {
-    width: clamp(84px, 14vh, 108px);
-    height: clamp(84px, 14vh, 108px);
-  }
-
-  .bt-pad {
-    width: 108px;
-    height: 24px;
-  }
-
-  .bt-mv-grid-btn {
-    grid-template-columns: 1fr;
-  }
-
-  .bt-sw-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .bt-plate {
-    padding: 7px 10px;
-  }
-
-  .bt-plate-top {
-    font-size: 12.5px;
-    margin-bottom: 4px;
-  }
-
-  .bt-hpb {
-    min-width: 72px;
-  }
-}
+/* Legacy narrow breakpoint superseded by authoritative Mobile Battle Mode block at end of file */
 
 /* Scenario tag & Settings thumbnails */
 .bt-sc-thumb {
@@ -5346,5 +5237,429 @@
 
   .bt-opt-custom {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Team Builder Drag-and-Drop & EV/IV Presets */
+.bt-tb-slot[draggable="true"] {
+  cursor: grab;
+  user-select: none;
+}
+
+.bt-tb-slot.dragging {
+  opacity: .42;
+  transform: scale(.97);
+  cursor: grabbing;
+}
+
+.bt-tb-slot.drag-over {
+  border-color: #5ce1e6;
+  box-shadow: 0 0 0 2px rgba(92, 225, 230, .45);
+  transform: translateY(-2px);
+}
+
+.bt-tb-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.bt-tb-preset-btn {
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, .13);
+  background: rgba(255, 255, 255, .045);
+  color: var(--tx);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.bt-tb-preset-btn:hover {
+  border-color: var(--p);
+  background: rgba(var(--a), .16);
+}
+
+.bt-tb-preset-btn.iv {
+  border-color: rgba(92, 225, 230, .28);
+  color: #a9f3f6;
+}
+
+.bt-tb-preset-btn.iv:hover {
+  border-color: #5ce1e6;
+  background: rgba(92, 225, 230, .18);
+}
+
+.bt-tb-preset-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, .14);
+  margin: 0 2px;
+}
+
+/* Authoritative Mobile Battle Mode (1344x2992 / 448x997, 412x915, 390x844) */
+@media (max-width: 720px) {
+  .bt-wrap {
+    gap: 6px;
+  }
+
+  .bt-toolbar {
+    padding: 5px 8px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+
+  .bt-tb-left {
+    gap: 6px;
+  }
+
+  .bt-tb-div,
+  .bt-badge,
+  .bt-vol-wrap {
+    display: none !important;
+  }
+
+  .bt-tb-back,
+  .bt-tb-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    border-radius: 8px;
+  }
+
+  .bt-tb-seg {
+    height: 28px;
+    border-radius: 9px;
+  }
+
+  .bt-tb-seg .bt-tb-btn {
+    height: 22px;
+    padding: 0 7px;
+  }
+
+  .bt-title-grp h1 {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 48vw;
+  }
+
+  .bt-actions {
+    gap: 5px;
+  }
+
+  .bt-mobile-tabs {
+    margin-bottom: 2px;
+  }
+
+  .bt-stage {
+    border-radius: 14px;
+  }
+
+  .bt-arena {
+    flex: none;
+    min-height: 310px;
+    height: clamp(320px, 41svh, 420px);
+  }
+
+  /* Compact single-row floating HUD (never covers battle area) */
+  .bt-hud-bar {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 4px;
+  }
+
+  .bt-team-strip {
+    padding: 4px 6px 5px;
+    gap: 3px;
+    border-radius: 11px;
+  }
+
+  .bt-team-meta {
+    gap: 4px;
+  }
+
+  .bt-side-nm {
+    font-size: 10.5px;
+    max-width: 66px;
+  }
+
+  .bt-side-cnt {
+    font-size: 9.5px;
+    padding: 0 5px;
+  }
+
+  .bt-balls {
+    gap: 2px;
+  }
+
+  .bt-ticon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  .bt-ticon img {
+    width: 20px;
+    height: 20px;
+  }
+
+  .bt-ticon.unknown svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .bt-center-hud {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .bt-turn-pill {
+    font-size: 10.5px;
+  }
+
+  .bt-fpill {
+    font-size: 9.5px;
+    padding: 1px 6px;
+  }
+
+  .bt-callouts {
+    bottom: 6px;
+    max-width: 94%;
+    gap: 3px;
+  }
+
+  .bt-callout-item {
+    font-size: 10.5px;
+    padding: 3px 10px;
+  }
+
+  .bt-scenario-tag {
+    font-size: 10px;
+    padding: 2px 7px;
+    bottom: 6px;
+    left: 6px;
+  }
+
+  /* Mobile Plate & Sprite Sizing */
+  .bt-arena-2d .bt-plate {
+    padding: 4px 7px;
+    border-radius: 10px;
+  }
+
+  .bt-arena-2d .bt-plate-top {
+    font-size: 11px;
+    margin-bottom: 3px;
+    gap: 4px;
+  }
+
+  .bt-arena-2d .bt-lvl {
+    font-size: 9.5px;
+  }
+
+  .bt-arena-2d .bt-hpb {
+    height: 6px;
+    min-width: 58px;
+  }
+
+  .bt-arena-2d .bt-hptx {
+    font-size: 10px;
+  }
+
+  /* Singles 1v1 Mobile Coordinates */
+  .bt-arena-2d .bt-slot-self-hud,
+  .bt-arena-2d .bt-slot-foe-hud {
+    width: 152px;
+    max-width: 160px;
+  }
+
+  .bt-arena-2d .bt-battler.self[data-slot="0"] {
+    left: 27%;
+    bottom: 10%;
+  }
+
+  .bt-arena-2d .bt-battler.foe[data-slot="0"] {
+    left: 73%;
+    bottom: 42%;
+  }
+
+  .bt-arena-2d .bt-sprite {
+    --spr-scale: 1.05px;
+    --spr-max-w: 132px;
+    --spr-max-h: 118px;
+  }
+
+  .bt-arena-2d .bt-battler.foe .bt-sprite {
+    --spr-scale: 0.9px;
+    --spr-max-w: 112px;
+    --spr-max-h: 100px;
+  }
+
+  /* Doubles 2v2 Portrait Formation (Zero Plate Collision!) */
+  .bt-arena-2d.is-doubles .bt-slot-self-hud,
+  .bt-arena-2d.is-doubles .bt-slot-foe-hud {
+    width: 144px;
+    max-width: 44vw;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.self[data-slot="0"] {
+    left: 25%;
+    bottom: 6%;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.self[data-slot="1"] {
+    left: 75%;
+    bottom: 9%;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="0"] {
+    left: 25%;
+    bottom: 47%;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="1"] {
+    left: 75%;
+    bottom: 50%;
+  }
+
+  .bt-arena-2d.is-doubles .bt-sprite {
+    --spr-scale: 0.88px;
+    --spr-max-w: 108px;
+    --spr-max-h: 96px;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.foe .bt-sprite {
+    --spr-scale: 0.78px;
+    --spr-max-w: 96px;
+    --spr-max-h: 84px;
+  }
+
+  /* Thumb-Friendly Mobile Dock */
+  .bt-dock {
+    padding: 8px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .bt-info-strip {
+    gap: 4px;
+  }
+
+  .bt-info-chip {
+    font-size: 10.5px;
+    padding: 3px 7px;
+  }
+
+  .bt-dock-primary {
+    min-height: 0;
+  }
+
+  .bt-mv-grid-btn {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .bt-mv-btn {
+    min-height: 54px;
+    padding: 7px 9px;
+    border-radius: 11px;
+  }
+
+  .bt-mv-top b {
+    font-size: 12.5px;
+  }
+
+  .bt-mv-meta {
+    font-size: 10px;
+  }
+
+  .bt-sw-grid,
+  .bt-sw-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .bt-sw-btn {
+    padding: 5px 7px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .bt-sw-btn img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .bt-sw-tx b {
+    font-size: 11.5px;
+  }
+
+  /* Mobile Team Preview */
+  .bt-tp-arena {
+    inset: 40px 6px 8px;
+    gap: 4px;
+  }
+
+  .bt-tpa-side {
+    padding: 6px 4px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+
+  .bt-tpa-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .bt-tpa-spr {
+    height: 44px;
+  }
+
+  .bt-tpa-spr img {
+    --spr-scale: 0.52px;
+    --spr-max-w: 50px;
+    --spr-max-h: 44px;
+  }
+
+  .bt-tpa-nm {
+    font-size: 9.5px;
+    padding: 1px 4px;
+  }
+
+  .bt-tpa-vs span {
+    width: 30px;
+    height: 30px;
+    font-size: 11px;
+  }
+
+  .bt-tp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+@media (max-width: 410px) {
+  .bt-ticon {
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+  }
+
+  .bt-ticon img {
+    width: 17px;
+    height: 17px;
+  }
+
+  .bt-side-nm {
+    max-width: 52px;
   }
 }

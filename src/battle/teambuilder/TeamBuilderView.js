@@ -72,6 +72,7 @@ export class TeamBuilderView {
     this._modalMode = null; // null | 'io'
     this._modalError = '';
     this._pendingAddFocus = false;
+    this._dragSlot = null;
     this._destroyed = false;
 
     this._onDocClick = (e) => {
@@ -171,7 +172,7 @@ export class TeamBuilderView {
         }).join('');
         const isSel = i === this.activeSlot;
         slotCards.push(`
-          <div class="bt-tb-slot${isSel ? ' on' : ''}" data-slot="${i}">
+          <div class="bt-tb-slot${isSel ? ' on' : ''}" data-slot="${i}" draggable="true">
             <div class="bt-tb-slot-acts">
               <button type="button" data-mv-slot="${i}" data-dir="-1" title="Mover izquierda" ${i === 0 ? 'disabled' : ''}>←</button>
               <button type="button" data-mv-slot="${i}" data-dir="1" title="Mover derecha" ${i === team.sets.length - 1 ? 'disabled' : ''}>→</button>
@@ -467,6 +468,19 @@ export class TeamBuilderView {
             <button type="button" class="bt-tb-icon-btn" id="bt-tb-ev-reset">0 EVs</button>
           </div>
 
+          <div class="bt-tb-presets" aria-label="Atajos de EVs e IVs">
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="atq-vel">Atq + Vel</button>
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="ate-vel">AtE + Vel</button>
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="ps-atq">PS + Atq</button>
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="ps-ate">PS + AtE</button>
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="ps-def">PS + Def</button>
+            <button type="button" class="bt-tb-preset-btn" data-ev-preset="ps-dfe">PS + DfE</button>
+            <span class="bt-tb-preset-sep" aria-hidden="true"></span>
+            <button type="button" class="bt-tb-preset-btn iv" data-iv-preset="0atk">0 IV Atq</button>
+            <button type="button" class="bt-tb-preset-btn iv" data-iv-preset="0spe">0 IV Vel</button>
+            <button type="button" class="bt-tb-preset-btn iv" data-iv-preset="all31">31 IVs</button>
+          </div>
+
           <div class="bt-tb-stat-head">
             <span>Stat</span>
             <span>Base</span>
@@ -698,6 +712,46 @@ export class TeamBuilderView {
         if (e.target.closest('button')) return;
         this.activeSlot = Number(el.dataset.slot) || 0;
         this._render();
+      });
+
+      const idx = Number(el.dataset.slot);
+      el.addEventListener('dragstart', (e) => {
+        if (e.target.closest('button')) {
+          e.preventDefault();
+          return;
+        }
+        this._dragSlot = idx;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+        el.classList.add('dragging');
+      });
+      el.addEventListener('dragover', (e) => {
+        if (this._dragSlot === null || this._dragSlot === idx) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        el.classList.add('drag-over');
+      });
+      el.addEventListener('dragleave', () => {
+        el.classList.remove('drag-over');
+      });
+      el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.classList.remove('drag-over');
+        const from = this._dragSlot;
+        const to = idx;
+        this._dragSlot = null;
+        if (from === null || from === to || from < 0 || from >= team.sets.length || to < 0 || to >= team.sets.length) return;
+        const [moved] = team.sets.splice(from, 1);
+        team.sets.splice(to, 0, moved);
+        this.activeSlot = to;
+        this._persist();
+        this._render();
+      });
+      el.addEventListener('dragend', () => {
+        this._dragSlot = null;
+        this.container.querySelectorAll('.bt-tb-slot.dragging, .bt-tb-slot.drag-over').forEach((node) => {
+          node.classList.remove('dragging', 'drag-over');
+        });
       });
     });
 
@@ -961,6 +1015,49 @@ export class TeamBuilderView {
       for (const k of STAT_KEYS) set.evs[k] = 0;
       this._persist();
       this._render();
+    });
+
+    const EV_PRESETS = {
+      'atq-vel': { hp: 4, atk: 252, def: 0, spa: 0, spd: 0, spe: 252 },
+      'ate-vel': { hp: 4, atk: 0, def: 0, spa: 252, spd: 0, spe: 252 },
+      'ps-atq': { hp: 252, atk: 252, def: 4, spa: 0, spd: 0, spe: 0 },
+      'ps-ate': { hp: 252, atk: 0, def: 4, spa: 252, spd: 0, spe: 0 },
+      'ps-def': { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 },
+      'ps-dfe': { hp: 252, atk: 0, def: 4, spa: 0, spd: 252, spe: 0 },
+    };
+
+    const syncStatInputs = () => {
+      for (const k of STAT_KEYS) {
+        const range = this.container.querySelector(`[data-ev-range="${k}"]`);
+        const num = this.container.querySelector(`[data-ev-num="${k}"]`);
+        const ivIn = this.container.querySelector(`[data-iv-num="${k}"]`);
+        if (range) range.value = String(set.evs[k] || 0);
+        if (num) num.value = String(set.evs[k] || 0);
+        if (ivIn) ivIn.value = String(set.ivs[k] ?? 31);
+      }
+      this._updateStatsDom(set);
+      this._persist();
+    };
+
+    this.container.querySelectorAll('[data-ev-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = EV_PRESETS[btn.dataset.evPreset];
+        if (!preset) return;
+        for (const k of STAT_KEYS) set.evs[k] = preset[k] || 0;
+        syncStatInputs();
+      });
+    });
+
+    this.container.querySelectorAll('[data-iv-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.ivPreset;
+        if (kind === '0atk') set.ivs.atk = 0;
+        else if (kind === '0spe') set.ivs.spe = 0;
+        else if (kind === 'all31') {
+          for (const k of STAT_KEYS) set.ivs[k] = 31;
+        }
+        syncStatInputs();
+      });
     });
 
     const applyEv = (k, rawVal) => {
