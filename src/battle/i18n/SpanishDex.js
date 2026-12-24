@@ -297,6 +297,7 @@ export class SpanishDex {
   }
 
   abilityName(nameOrId) {
+    if (!nameOrId) return '';
     const ab = Dex.abilities.get(nameOrId);
     const id = ab.id || toID(nameOrId);
     return this.maps.habilidad.get(id)?.es || ab.name || String(nameOrId || '');

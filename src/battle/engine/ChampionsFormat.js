@@ -47,14 +47,14 @@ export const REGULATION_GROUPS = [
         name: 'Caos Total Dobles',
         badge: 'Dobles 6v6',
         icon: '🌀',
-        desc: 'Cualquier Pokémon, habilidad, objeto y ataque',
+        desc: 'Últimas evoluciones, formas, legendarios y Megas · Sin reglas',
       },
       {
         id: CHAOS_SINGLES_ID,
         name: 'Caos Total Individual',
         badge: '6v6',
         icon: '🌀',
-        desc: 'Cualquier Pokémon, habilidad, objeto y ataque',
+        desc: 'Últimas evoluciones, formas, legendarios y Megas · Sin reglas',
       },
     ],
   },
@@ -450,11 +450,20 @@ export function buildChampionsTeam() {
 let _chaosPools = null;
 function getChaosPools() {
   if (_chaosPools) return _chaosPools;
-  const species = Dex.species.all().filter((sp) => (
-    sp.exists && sp.num > 0 && !sp.battleOnly &&
-    !['CAP', 'Custom', 'LGPE', 'Gigantamax'].includes(sp.isNonstandard) &&
-    !sp.name.includes('-Totem') && !sp.name.includes('-Gmax')
-  ));
+  const byBase = new Map();
+  for (const sp of Dex.species.all()) {
+    if (!sp.exists || sp.num <= 0) continue;
+    if (['CAP', 'Custom', 'LGPE', 'Gigantamax'].includes(sp.isNonstandard)) continue;
+    if (sp.name.includes('-Totem') || sp.name.includes('-Gmax') || sp.name.includes('-Starter') || sp.name.endsWith('-Tera')) continue;
+    if (sp.id === 'xerneasneutral' || sp.id === 'greninjabond' || sp.id === 'rockruffdusk') continue;
+    // Keep only final evolutions across all variations (regional, alt, legendaries, mythicals, primals, Megas).
+    if (sp.evos && sp.evos.length > 0) continue;
+    const base = Dex.species.get(sp.baseSpecies);
+    if (base.evos && base.evos.length > 0 && !isMegaSpecies(sp)) continue;
+    if (!byBase.has(sp.baseSpecies)) byBase.set(sp.baseSpecies, []);
+    byBase.get(sp.baseSpecies).push(sp);
+  }
+  const speciesGroups = [...byBase.values()];
   const abilities = Dex.abilities.all().filter((a) => (
     a.exists && a.id !== 'noability' && !['CAP', 'Custom'].includes(a.isNonstandard)
   ));
@@ -471,29 +480,31 @@ function getChaosPools() {
   ));
   const natures = Dex.natures.all().filter((n) => n.exists);
   const teraTypes = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
-  _chaosPools = { species, abilities, items, moves, natures, teraTypes };
+  _chaosPools = { speciesGroups, abilities, items, moves, natures, teraTypes };
   return _chaosPools;
 }
 
 /**
- * Generates a Hackmons Cup / Caos Total 6-Pokémon team: any Pokémon, any ability,
- * any item (15% chance of compatible Mega Stone), and 4 random moves.
+ * Generates a Hackmons Cup / Caos Total 6-Pokémon team using ONLY final evolutions
+ * across all variations (regional/alt forms, legendaries, mythicals, pseudo-legendaries,
+ * primals, and all 97 classic + Z-A/Champions Mega Evolutions).
  */
 export function buildChaosTeam() {
-  const { species, abilities, items, moves, natures, teraTypes } = getChaosPools();
+  const { speciesGroups, abilities, items, moves, natures, teraTypes } = getChaosPools();
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const usedBase = new Set();
+  const usedGroup = new Set();
   const team = [];
   while (team.length < 6) {
-    const sp = pick(species);
-    if (usedBase.has(sp.baseSpecies)) continue;
-    usedBase.add(sp.baseSpecies);
+    const gIdx = Math.floor(Math.random() * speciesGroups.length);
+    if (usedGroup.has(gIdx)) continue;
+    usedGroup.add(gIdx);
+    const sp = pick(speciesGroups[gIdx]);
     const chosenMoves = new Set();
     while (chosenMoves.size < 4) chosenMoves.add(pick(moves).name);
     const bst = Object.values(sp.baseStats || {}).reduce((a, b) => a + (b || 0), 0) || 400;
     const level = Math.max(65, Math.min(100, Math.round(100 * Math.pow(520 / bst, 0.35))));
     let item = pick(items).name;
-    if (Math.random() < 0.18) {
+    if (!isMegaSpecies(sp) && Math.random() < 0.15) {
       const stones = getCompatibleMegaStones(sp.name);
       if (stones.length) item = pick(stones).name;
     }

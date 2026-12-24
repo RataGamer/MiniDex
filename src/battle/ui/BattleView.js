@@ -218,7 +218,12 @@ export class BattleView {
         if (hasSwapOrFaint && !this.tooltip._pinned) {
           this.tooltip.hide();
         }
+        const wasEnded = this.state.ended;
         this.state.applyLines(lines);
+        if (!wasEnded && this.state.ended) {
+          this.music?.stop();
+          this._syncAudioUi();
+        }
         if ((hasReq && !this.state.waiting) || this.state.ended) {
           this.waitingChoice = false;
         }
@@ -1576,6 +1581,10 @@ export class BattleView {
     this._lastCalloutEventCount = this._lastSeenEventCount;
     this.busy = false;
     this.waitingChoice = Boolean(this.state.waiting);
+    if (this.state.ended) {
+      this.music?.stop();
+      this._syncAudioUi();
+    }
     this._syncToolbarUi();
     this._renderAll();
     this.stage?.pushCallout?.(`¡Sesión reanudada! (Sala ${roomCode})`, 'ev-tera');
@@ -1969,7 +1978,7 @@ export class BattleView {
       this.music.playTrack(desiredMusic);
     }
     void this.music.ready.then(() => {
-      if (this._destroyed) return;
+      if (this._destroyed || this.state?.ended) return;
       if (desiredMusic !== 'random' && this.music.hasSource(desiredMusic) && this.music.activeTrackId !== desiredMusic) {
         this.music.playTrack(desiredMusic);
       }

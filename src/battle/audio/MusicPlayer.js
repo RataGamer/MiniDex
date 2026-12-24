@@ -393,6 +393,8 @@ export class MusicPlayer {
     this.audio.currentTime = 0;
     this.playing = false;
     this.awaitingGesture = false;
+    this.activeTrackId = null;
+    if (!this._destroyed) this.onStateChange();
   }
 
   destroy() {

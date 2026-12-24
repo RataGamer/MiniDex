@@ -656,6 +656,7 @@ export class BattleState {
         p.level = det.level;
         p.gender = det.gender;
         p.shiny = det.shiny;
+        p.isMega = isMegaSpecies(det.species);
         p.revealed = true;
         p.active = true;
         p.boosts = createEmptyBoosts();
@@ -1043,8 +1044,8 @@ export class BattleState {
             type: 'ability',
             side: p.side,
             pokemon: this._ref(p),
-            abilityId: toID(abName),
-            abilityName: Dex.abilities.get(abName).name || abName,
+            abilityId: toID(abName || ''),
+            abilityName: (abName && Dex.abilities.get(abName).name) || abName || '',
             from: tags.from || null,
           });
         }
