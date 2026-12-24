@@ -1,5 +1,6 @@
 import { BattleStreams, Teams, RandomPlayerAI } from '@pkmn/sim';
 import { TeamGenerators } from '@pkmn/randoms';
+import { SmartBotAI } from './SmartBotAI.js';
 import {
   RANDOM_DOUBLES_ID,
   RANDOM_SINGLES_ID,
@@ -23,6 +24,7 @@ export class LocalBotTransport {
     formatId = 'gen9randombattle',
     playerName = 'Tú',
     botName = 'Bot MiniDex',
+    aiLevel = 'smart',
     p1Team = null,
     p2Team = null,
     onChunk,
@@ -31,6 +33,7 @@ export class LocalBotTransport {
     this.formatId = formatId;
     this.playerName = playerName;
     this.botName = botName;
+    this.aiLevel = aiLevel === 'random' || aiLevel === 'normal' ? aiLevel : 'smart';
     this.p1Team = p1Team;
     this.p2Team = p2Team;
     this.onChunk = onChunk || (() => {});
@@ -70,8 +73,10 @@ export class LocalBotTransport {
       }
     })();
 
-    // Start bot on p2 stream (enable Mega Evolution frequency for Champions Reg M-D!)
-    this.ai = new RandomPlayerAI(this.streams.p2, { mega: 0.85 });
+    // Start bot on p2 stream (fair fog-of-war SmartBotAI or classic RandomPlayerAI)
+    this.ai = this.aiLevel === 'random'
+      ? new RandomPlayerAI(this.streams.p2, { mega: 0.85 })
+      : new SmartBotAI(this.streams.p2, { difficulty: this.aiLevel });
     void this.ai.start().catch((err) => {
       if (!this.destroyed) this.onError(err);
     });

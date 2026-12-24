@@ -40,6 +40,56 @@ import { TooltipCard } from './TooltipCard.js';
 
 const SETTINGS_KEY = 'minidex_battle_settings_v3';
 const TRAINER_NAME_KEY = 'minidex_trainer_name';
+const BOT_AI_KEY = 'minidex_bot_ai_v1';
+const BOT_AI_OPTIONS = [
+  {
+    id: 'random',
+    icon: '🎲',
+    name: 'Aleatorio',
+    badge: 'Fácil',
+    desc: 'Movimientos al azar sin cambiar de Pokémon',
+  },
+  {
+    id: 'normal',
+    icon: '⚔️',
+    name: 'Normal',
+    badge: 'Media',
+    desc: 'Ataca con criterio y tabla de tipos · Niebla de guerra justa',
+  },
+  {
+    id: 'smart',
+    icon: '🧠',
+    name: 'Táctica',
+    badge: 'Recomendada',
+    desc: 'Cambia de Pokémon, calcula daño y juega VGC · Niebla de guerra justa',
+  },
+];
+
+function normalizeBotAi(val) {
+  return val === 'random' || val === 'normal' || val === 'smart' ? val : 'smart';
+}
+
+function loadBotAi() {
+  try {
+    return normalizeBotAi(localStorage.getItem(BOT_AI_KEY));
+  } catch {
+    return 'smart';
+  }
+}
+
+function saveBotAi(level) {
+  try {
+    localStorage.setItem(BOT_AI_KEY, normalizeBotAi(level));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function botAiLabel(level) {
+  if (level === 'random') return 'Bot Aleatorio';
+  if (level === 'normal') return 'Bot Normal';
+  return 'Bot Táctico';
+}
 const LEGACY_SETTINGS_KEYS = ['minidex_battle_settings_v2', 'minidex_battle_settings_v1'];
 const DEFAULT_SETTINGS = {
   scenario: 'random',
@@ -173,6 +223,7 @@ export class BattleView {
       botRegulation: CHAMPIONS_VGC_ID,
       botTeamMode: 'random',
       botTeamId: this._teams[0]?.id || '',
+      botAi: loadBotAi(),
       onlineRegulation: CHAMPIONS_VGC_ID,
       onlineTeamMode: 'random',
       onlineFormatId: CHAMPIONS_VGC_ID,
@@ -836,6 +887,8 @@ export class BattleView {
       }
     } else {
       const botFmtId = this._botConfig?.formatId || 'gen9randombattle';
+      const botAi = normalizeBotAi(this._botConfig?.aiLevel || this._lobbyOpts?.botAi);
+      const vsBotText = `vs ${botAiLabel(botAi)}`;
       const regMeta = getRegulationMeta(botFmtId);
       const isChampBot = isChampionsFormat(botFmtId);
       const isChaosBot = isChaosFormat(botFmtId);
@@ -847,12 +900,12 @@ export class BattleView {
       this.titleEl.textContent = fmtName;
       this.modeBadgeEl.className = 'bt-badge';
       this.modeBadgeEl.textContent = this._botConfig?.teamMode === 'custom'
-        ? `Equipo propio · ${fmtName} · vs Bot`
+        ? `Equipo propio · ${fmtName} · ${vsBotText}`
         : isChaosBot
-          ? `Sin reglas · Cualquier habilidad y ataque · vs Bot`
+          ? `Sin reglas · Cualquier habilidad y ataque · ${vsBotText}`
           : isChampBot
-            ? `${regMeta?.desc || 'Megas · Nv. 50'} · vs Bot`
-            : `${regMeta?.badge || '6v6'} · Gen 9 · vs Bot`;
+            ? `${regMeta?.desc || 'Megas · Nv. 50'} · ${vsBotText}`
+            : `${regMeta?.badge || '6v6'} · Gen 9 · ${vsBotText}`;
       this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
       this.newBtn.textContent = 'Nuevo combate';
     }
@@ -913,6 +966,7 @@ export class BattleView {
           teamMode: 'custom',
           formatId: team.formatId,
           teamName: team.name,
+          aiLevel: normalizeBotAi(this._lobbyOpts.botAi),
           p1Team: packSets(team.sets, team.formatId),
         };
         this._lobbyOpts.botTeamMode = 'custom';
@@ -1055,11 +1109,21 @@ export class BattleView {
           <h2>Combate contra Bot</h2>
           <p class="mu">Elige regulación (VGC Dobles 4v4, Champions 3v3/6v6, Caos Total sin reglas o Gen 9 clásico) o juega con tu equipo guardado.</p>
           <div class="bt-room-opts">
-            <div class="bt-opt-row">
-              <span class="eyb">Equipos</span>
-              <div class="sw2">
-                <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-                <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
+            <div class="bt-bot-top-opts">
+              <div class="bt-opt-col">
+                <span class="eyb">Equipos</span>
+                <div class="sw2">
+                  <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
+                  <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
+                </div>
+              </div>
+              <div class="bt-opt-col">
+                <span class="eyb">IA del rival</span>
+                <div class="sw2 bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
+                  ${BOT_AI_OPTIONS.map((ai) => `
+                    <button type="button" data-bot-ai="${ai.id}" data-ai-tip="${esc(ai.desc)}" class="${o.botAi === ai.id ? 'on' : ''}" role="radio" aria-checked="${o.botAi === ai.id ? 'true' : 'false'}">${esc(ai.name)}</button>
+                  `).join('')}
+                </div>
               </div>
             </div>
             ${o.botTeamMode === 'random'
@@ -1164,6 +1228,14 @@ export class BattleView {
         this._renderLobby();
       });
     });
+    this.lobbyEl.querySelectorAll('[data-bot-ai]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const level = normalizeBotAi(btn.dataset.botAi);
+        o.botAi = level;
+        saveBotAi(level);
+        this._renderLobby();
+      });
+    });
     this.lobbyEl.querySelectorAll('[data-bot-reg]').forEach((btn) => {
       btn.addEventListener('click', () => {
         o.botRegulation = btn.dataset.botReg;
@@ -1216,10 +1288,16 @@ export class BattleView {
           teamMode: 'custom',
           formatId: picked.formatId,
           teamName: picked.name,
+          aiLevel: normalizeBotAi(o.botAi),
           p1Team: packSets(picked.sets, picked.formatId),
         };
       } else {
-        this._botConfig = { teamMode: 'random', formatId: o.botRegulation || CHAMPIONS_REG_MD_ID, p1Team: null };
+        this._botConfig = {
+          teamMode: 'random',
+          formatId: o.botRegulation || CHAMPIONS_REG_MD_ID,
+          aiLevel: normalizeBotAi(o.botAi),
+          p1Team: null,
+        };
       }
       this._enterBattleScreen();
       this.startNewBattle();
@@ -2070,12 +2148,14 @@ export class BattleView {
 
     const isCustomBot = this._botConfig?.teamMode === 'custom' && this._botConfig.p1Team;
     const botFormatId = this._botConfig?.formatId || 'gen9randombattle';
+    const aiLevel = normalizeBotAi(this._botConfig?.aiLevel || this._lobbyOpts?.botAi);
     this.transport = new LocalBotTransport({
       formatId: botFormatId,
+      aiLevel,
       p1Team: isCustomBot ? this._botConfig.p1Team : null,
       p2Team: isCustomBot ? buildBotOpponentTeam(botFormatId) : null,
       playerName: 'Tú',
-      botName: 'Bot MiniDex',
+      botName: botAiLabel(aiLevel),
       onChunk: (chunk) => {
         if (!this._destroyed) this.turnQueue.enqueue(chunk);
       },
