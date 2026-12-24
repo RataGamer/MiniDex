@@ -17,9 +17,6 @@ importers:
       peerjs:
         specifier: ^1.5.5
         version: 1.5.5
-      three:
-        specifier: ^0.188.0
-        version: 0.188.0
     devDependencies:
       vite:
         specifier: ^6.2.0
@@ -393,9 +390,6 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
-  three@0.188.0:
-    resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
-
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
@@ -721,8 +715,6 @@ snapshots:
   sdp@3.2.3: {}
 
   source-map-js@1.3.0: {}
-
-  three@0.188.0: {}
 
   tinyglobby@0.2.17:
     dependencies:
