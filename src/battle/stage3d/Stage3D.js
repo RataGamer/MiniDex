@@ -192,7 +192,10 @@ export class Stage3D {
     if (img) {
       img.style.width = `${spriteSize}px`;
       img.style.height = `${spriteSize}px`;
-      img.style.transform = `scale(${off.scale.toFixed(3)})`;
+      const sinkPx = (off.sink || 0) * spriteSize * 0.95;
+      img.style.transform = sinkPx > 0.1
+        ? `translateY(${sinkPx.toFixed(1)}px) scale(${off.scale.toFixed(3)})`
+        : `scale(${off.scale.toFixed(3)})`;
       img.style.opacity = isFaintedDone ? '0' : `${Math.max(0, Math.min(1, off.opacity)).toFixed(3)}`;
       if (off.flash > 0.2) {
         img.style.filter = `brightness(${(1 + off.flash * 1.9).toFixed(2)}) drop-shadow(0 12px 18px rgba(0,0,0,.55))`;

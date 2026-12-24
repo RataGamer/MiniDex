@@ -321,20 +321,7 @@ export function buildScenario(scene, scenarioId = 'champions') {
       group.add(cr);
     }
 
-    const flakes = makeParticleField(130, { x: 22, y: 10, z: 18, yMin: 0 }, 0xeaf9ff, 0.12, track);
-    group.add(flakes);
     track(floorGeo, floorMat, rinkGeo, rinkMat, peakGeo, peakMat, crystalGeo, crystalMat);
-
-    updaters.push((dt, elapsed) => {
-      const pos = flakes.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        let y = pos.getY(i) - dt * (0.9 + (i % 4) * 0.2);
-        if (y < 0) y = 10;
-        pos.setY(i, y);
-        pos.setX(i, pos.getX(i) + Math.sin(elapsed + i) * dt * 0.18);
-      }
-      pos.needsUpdate = true;
-    });
   } else if (scenarioId === 'astral') {
     bgColor = 0x060414;
     fogColor = 0x0d0826;

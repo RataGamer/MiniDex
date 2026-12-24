@@ -12,7 +12,7 @@ function easeOutBack(t) {
 }
 
 function createZeroOffset() {
-  return { x: 0, y: 0, z: 0, scale: 1, opacity: 1, flash: 0 };
+  return { x: 0, y: 0, z: 0, scale: 1, opacity: 1, flash: 0, sink: 0 };
 }
 
 function basePosForSide(side, mySide) {
@@ -936,14 +936,17 @@ export class BattleVFX3D {
   }
 
   playFaint(side) {
+    this.unitAnims[side] = [];
     this.faintedSides.add(side);
     const pos = basePosForSide(side, this.mySide);
-    this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), 0xff5a5a, { maxScale: 2.1, duration: 0.72 });
-    this._addUnitAnim(side, 0.95, (t) => ({
-      y: -easeOutCubic(t) * 1.55,
-      scale: 1 - t * 0.35,
-      opacity: Math.max(0, 1 - t * 1.15),
-    }));
+    this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), 0xff5a5a, { maxScale: 1.85, duration: 0.6 });
+    this._addUnitAnim(side, 0.68, (t) => {
+      const e = t * t;
+      return {
+        sink: e,
+        opacity: Math.max(0, 1 - Math.pow(t, 1.3) * 1.08),
+      };
+    });
     this.clearTeraRing(side);
   }
 
@@ -1015,7 +1018,7 @@ export class BattleVFX3D {
     const out = createZeroOffset();
     const list = this.unitAnims[side] || [];
     if (list.length === 0 && this.faintedSides.has(side)) {
-      return { x: 0, y: -1.55, z: 0, scale: 0.65, opacity: 0, flash: 0 };
+      return { x: 0, y: 0, z: 0, scale: 1, opacity: 0, flash: 0, sink: 1 };
     }
     for (const a of list) {
       const t = Math.min(1, a.age / a.duration);
@@ -1026,6 +1029,7 @@ export class BattleVFX3D {
       if (s.scale != null) out.scale *= s.scale;
       if (s.opacity != null) out.opacity *= s.opacity;
       if (s.flash != null) out.flash = Math.max(out.flash, s.flash);
+      if (s.sink != null) out.sink = Math.max(out.sink, s.sink);
     }
     return out;
   }

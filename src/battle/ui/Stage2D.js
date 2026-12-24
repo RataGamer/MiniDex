@@ -264,13 +264,15 @@ export class Stage2D {
     return `
       <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="0">
         <div class="bt-pad"></div>
-        <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
-             src="${esc(src)}"
-             alt="${alt}"
-             data-key="${esc(key)}"
-             data-fb1="${esc(urls.fallback)}"
-             data-fb2="${esc(urls.artFallback)}"
-             style="${poke.terastallized ? `--tc:${this.dex.typeInfo(poke.teraType)[1]}` : ''}">
+        <div class="bt-sprite-mask">
+          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
+               src="${esc(src)}"
+               alt="${alt}"
+               data-key="${esc(key)}"
+               data-fb1="${esc(urls.fallback)}"
+               data-fb2="${esc(urls.artFallback)}"
+               style="${poke.terastallized ? `--tc:${this.dex.typeInfo(poke.teraType)[1]}` : ''}">
+        </div>
       </div>
     `;
   }
@@ -400,6 +402,7 @@ export class Stage2D {
       const existing = slotEl.querySelector('.bt-unit');
       if (existing && poke) {
         existing.classList.toggle('fnt', Boolean(poke.fainted));
+        if (!poke.fainted) existing.classList.remove('anim-fnt');
       }
       return;
     }

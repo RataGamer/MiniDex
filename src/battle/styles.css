@@ -530,7 +530,23 @@
   cursor: help;
 }
 
-.bt-unit.fnt:not(.anim-fnt) {
+.bt-sprite-mask {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bt-unit.fnt {
+  pointer-events: none;
+}
+
+.bt-unit.fnt .bt-sprite-mask {
+  clip-path: inset(-40% -40% 0% -40%);
+}
+
+.bt-unit.fnt:not(.anim-fnt) .bt-sprite {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -674,13 +690,14 @@
 }
 
 .anim-fnt {
-  animation: bt-fnt .92s cubic-bezier(.3, 0, .7, 1) forwards;
   pointer-events: none;
 }
+.anim-fnt .bt-sprite {
+  animation: bt-fnt .68s cubic-bezier(.45, 0, 1, 1) forwards;
+}
 @keyframes bt-fnt {
-  0% { opacity: 1; transform: translateY(0) scale(1); }
-  22% { opacity: 1; transform: translateY(-6px) scale(1.02); }
-  100% { opacity: 0; transform: translateY(64px) scale(.72); }
+  0% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(94%); }
 }
 
 .anim-tera {
@@ -1831,6 +1848,11 @@
   image-rendering: pixelated;
   image-rendering: auto;
   will-change: transform, opacity, filter;
+}
+
+.bt-unit-3d.fnt {
+  clip-path: inset(-45% -45% 0% -45%);
+  pointer-events: none;
 }
 
 .bt-unit-3d.fnt .bt-sprite {

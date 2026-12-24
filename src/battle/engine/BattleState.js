@@ -708,7 +708,7 @@ export class BattleState {
           p.maxhp = cond.maxhp;
         }
         p.hpPercent = cond.hpPercent;
-        p.fainted = cond.fainted;
+        if (cmd === '-heal') p.fainted = false;
         p.status = cond.status;
         if (cond.hpExact) p.hpExact = true;
 
@@ -750,7 +750,7 @@ export class BattleState {
         p.hp = cond.hp;
         p.maxhp = cond.maxhp;
         p.hpPercent = cond.hpPercent;
-        p.fainted = cond.fainted;
+        if (!cond.fainted) p.fainted = false;
         p.status = cond.status;
         break;
       }
