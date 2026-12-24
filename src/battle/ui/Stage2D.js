@@ -228,6 +228,9 @@ export class Stage2D {
       .filter(([, v]) => v !== 0)
       .map(([k, v]) => `<span class="bt-bchip ${v > 0 ? 'up' : 'dn'}">${esc(STAT_SHORT_ES[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`)
       .join('');
+    const mega = poke.isMega
+      ? '<span class="bt-mega-badge">✦ Mega</span>'
+      : '';
     const tera = poke.terastallized && poke.teraType
       ? (() => {
           const [tn, tc] = this.dex.typeInfo(poke.teraType);
@@ -242,6 +245,7 @@ export class Stage2D {
           <b>${esc(name)}</b> ${gender}
           <span class="bt-lvl">Nv.${poke.level}</span>
           ${st ? `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>` : ''}
+          ${mega}
           ${tera}
         </div>
         <div class="bt-hp-row">
@@ -253,7 +257,7 @@ export class Stage2D {
     `;
   }
 
-  _buildSprite(poke, isSelf) {
+  _buildSprite(poke, isSelf, slot = 0) {
     if (!poke) return '';
     const side = isSelf ? 'back' : 'front';
     const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
@@ -262,7 +266,7 @@ export class Stage2D {
     const alt = esc(this.dex.speciesName(poke.species));
 
     return `
-      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="0">
+      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
           <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}"
@@ -313,15 +317,23 @@ export class Stage2D {
             <div class="bt-arena-backdrop">${buildBackdropSvg(this.scenarioId)}</div>
             <div class="bt-arena-weather" aria-hidden="true"></div>
             <div class="bt-field-row">
-              <div class="bt-battler self">
-                <div class="bt-slot-self-hud"></div>
+              <div class="bt-battler self" data-slot="0">
+                <div class="bt-slot-self-hud" data-slot="0"></div>
                 <div class="bt-hazards-2d self" aria-hidden="true"></div>
-                <div class="bt-slot-self-sprite"></div>
+                <div class="bt-slot-self-sprite" data-slot="0"></div>
               </div>
-              <div class="bt-battler foe">
-                <div class="bt-slot-foe-hud"></div>
+              <div class="bt-battler self slot-extra" data-slot="1" hidden>
+                <div class="bt-slot-self-hud" data-slot="1"></div>
+                <div class="bt-slot-self-sprite" data-slot="1"></div>
+              </div>
+              <div class="bt-battler foe" data-slot="0">
+                <div class="bt-slot-foe-hud" data-slot="0"></div>
                 <div class="bt-hazards-2d foe" aria-hidden="true"></div>
-                <div class="bt-slot-foe-sprite"></div>
+                <div class="bt-slot-foe-sprite" data-slot="0"></div>
+              </div>
+              <div class="bt-battler foe slot-extra" data-slot="1" hidden>
+                <div class="bt-slot-foe-hud" data-slot="1"></div>
+                <div class="bt-slot-foe-sprite" data-slot="1"></div>
               </div>
             </div>
             <div class="bt-fx-layer" aria-hidden="true"></div>
@@ -345,17 +357,29 @@ export class Stage2D {
     shell.querySelector('.bt-turn-pill').textContent = state.turn > 0 ? `Turno ${state.turn}` : 'Inicio';
     shell.querySelector('.bt-fields').innerHTML = fieldPills.join('');
 
+    const isDoubles = state.gametype === 'doubles';
     const arena = shell.querySelector('.bt-arena');
-    arena.className = `bt-arena bt-arena-2d ${weatherCls} ${terrainCls}`.trim();
+    arena.className = `bt-arena bt-arena-2d ${isDoubles ? 'is-doubles' : ''} ${weatherCls} ${terrainCls}`.trim();
     arena.dataset.scenario = this.scenarioId;
 
     this._patchHazards2D(shell.querySelector('.bt-hazards-2d.self'), mySide);
     this._patchHazards2D(shell.querySelector('.bt-hazards-2d.foe'), foeSide);
 
-    this._patchSlot(shell.querySelector('.bt-slot-foe-hud'), this._buildUnitPlate(foeActive, false) + this._buildConditions(foeSide), foeActive);
-    this._patchSlot(shell.querySelector('.bt-slot-self-hud'), this._buildUnitPlate(myActive, true) + this._buildConditions(mySide), myActive);
-    this._patchSprite(shell.querySelector('.bt-slot-foe-sprite'), foeActive, false);
-    this._patchSprite(shell.querySelector('.bt-slot-self-sprite'), myActive, true);
+    const activeCount = isDoubles ? 2 : 1;
+    for (let i = 0; i < 2; i++) {
+      const show = i < activeCount;
+      const selfWrap = shell.querySelector(`.bt-battler.self[data-slot="${i}"]`);
+      const foeWrap = shell.querySelector(`.bt-battler.foe[data-slot="${i}"]`);
+      if (selfWrap) selfWrap.hidden = !show;
+      if (foeWrap) foeWrap.hidden = !show;
+      if (!show) continue;
+      const sAct = state.getMyActive(i);
+      const fAct = state.getFoeActive(i);
+      this._patchSlot(shell.querySelector(`.bt-slot-foe-hud[data-slot="${i}"]`), this._buildUnitPlate(fAct, false) + (i === 0 ? this._buildConditions(foeSide) : ''), fAct);
+      this._patchSlot(shell.querySelector(`.bt-slot-self-hud[data-slot="${i}"]`), this._buildUnitPlate(sAct, true) + (i === 0 ? this._buildConditions(mySide) : ''), sAct);
+      this._patchSprite(shell.querySelector(`.bt-slot-foe-sprite[data-slot="${i}"]`), fAct, false, i);
+      this._patchSprite(shell.querySelector(`.bt-slot-self-sprite[data-slot="${i}"]`), sAct, true, i);
+    }
   }
 
   _patchSlot(slotEl, html, poke) {
@@ -396,8 +420,8 @@ export class Stage2D {
     slotEl.innerHTML = html;
   }
 
-  _patchSprite(slotEl, poke, isSelf) {
-    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}` : '';
+  _patchSprite(slotEl, poke, isSelf, slot = 0) {
+    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}|${poke.isMega ? 1 : 0}` : '';
     if (slotEl.dataset.key === nextKey) {
       const existing = slotEl.querySelector('.bt-unit');
       if (existing && poke) {
@@ -407,7 +431,7 @@ export class Stage2D {
       return;
     }
     slotEl.dataset.key = nextKey;
-    slotEl.innerHTML = this._buildSprite(poke, isSelf);
+    slotEl.innerHTML = this._buildSprite(poke, isSelf, slot);
 
     const img = slotEl.querySelector('img.bt-sprite');
     if (img) {
@@ -448,9 +472,11 @@ export class Stage2D {
     if (!arena || !fxLayer) return;
 
     const arenaRect = arena.getBoundingClientRect();
-    const centerOf = (side) => {
-      const sel = side === mySide ? '.bt-slot-self-sprite .bt-sprite' : '.bt-slot-foe-sprite .bt-sprite';
-      const img = this.container.querySelector(sel) || this.container.querySelector(side === mySide ? '.bt-slot-self-sprite' : '.bt-slot-foe-sprite');
+    const centerOf = (side, slot = 0) => {
+      const slotSel = `[data-slot="${slot === 1 ? 1 : 0}"]`;
+      const sel = side === mySide ? `.bt-slot-self-sprite${slotSel} .bt-sprite` : `.bt-slot-foe-sprite${slotSel} .bt-sprite`;
+      const fallbackSel = side === mySide ? `.bt-slot-self-sprite${slotSel}` : `.bt-slot-foe-sprite${slotSel}`;
+      const img = this.container.querySelector(sel) || this.container.querySelector(fallbackSel);
       if (!img) return null;
       const r = img.getBoundingClientRect();
       return {
@@ -469,13 +495,13 @@ export class Stage2D {
     };
 
     if (ev.kind === 'switch') {
-      const c = centerOf(ev.side);
+      const c = centerOf(ev.side, ev.slot || 0);
       if (c) spawn('bt-fx-aura pop', `--x:${c.x}px;--y:${c.y}px;--fc:#ffffff;`, 560);
       return;
     }
 
     if (ev.kind === 'boost' || ev.kind === 'unboost') {
-      const c = centerOf(ev.side);
+      const c = centerOf(ev.side, ev.slot || 0);
       if (c) {
         spawn(
           `bt-fx-aura ${ev.kind === 'boost' ? 'up' : 'dn'}`,
@@ -487,30 +513,40 @@ export class Stage2D {
     }
 
     if (ev.kind === 'heal') {
-      const c = centerOf(ev.side);
+      const c = centerOf(ev.side, ev.slot || 0);
       if (c) spawn('bt-fx-aura heal', `--x:${c.x}px;--y:${c.y}px;--fc:#4fd17a;`, 760);
       return;
     }
 
+    if (ev.kind === 'mega') {
+      const c = centerOf(ev.side, ev.slot || 0);
+      if (c) {
+        spawn('bt-fx-aura mega', `--x:${c.x}px;--y:${c.y}px;--fc:#5ce1e6;`, 920);
+        spawn('bt-fx-aura mega-ring', `--x:${c.x}px;--y:${c.y}px;--fc:#ff5ec4;`, 880);
+      }
+      return;
+    }
+
     if (ev.kind === 'tera') {
-      const c = centerOf(ev.side);
+      const c = centerOf(ev.side, ev.slot || 0);
       const col = this.dex.typeInfo(ev.teraType || 'normal')[1];
       if (c) spawn('bt-fx-aura tera', `--x:${c.x}px;--y:${c.y}px;--fc:${col};`, 820);
       return;
     }
 
-    const from = centerOf(ev.side);
+    const from = centerOf(ev.side, ev.slot || 0);
     if (!from) return;
 
     const targetSide = ev.targetSide || (ev.side === mySide ? (mySide === 'p1' ? 'p2' : 'p1') : mySide);
+    const targetSlot = ev.targetSlot || 0;
     const color = ev.moveType ? this.dex.typeInfo(ev.moveType)[1] : '#4fd17a';
 
-    if (targetSide === ev.side) {
+    if (targetSide === ev.side && targetSlot === (ev.slot || 0)) {
       spawn('bt-fx-aura', `--x:${from.x}px;--y:${from.y}px;--fc:${color};`, 720);
       return;
     }
 
-    const to = centerOf(targetSide);
+    const to = centerOf(targetSide, targetSlot);
     if (!to) return;
 
     const dx = to.x - from.x;
@@ -645,21 +681,25 @@ export class Stage2D {
 
   triggerAnimations(events, mySide) {
     for (const ev of events || []) {
-      const cls = ev.side === mySide ? '.bt-slot-self-sprite .bt-unit' : '.bt-slot-foe-sprite .bt-unit';
+      const slot = ev.slot || 0;
+      const cls = ev.side === mySide
+        ? `.bt-slot-self-sprite[data-slot="${slot}"] .bt-unit`
+        : `.bt-slot-foe-sprite[data-slot="${slot}"] .bt-unit`;
       const el = this.container.querySelector(cls);
       if (el) {
         const animCls = ev.kind === 'attack' ? 'anim-atk'
           : ev.kind === 'damage' ? 'anim-hit'
             : ev.kind === 'switch' ? 'anim-in'
               : ev.kind === 'faint' ? 'anim-fnt'
-                : ev.kind === 'tera' ? 'anim-tera' : '';
+                : ev.kind === 'mega' ? 'anim-mega'
+                  : ev.kind === 'tera' ? 'anim-tera' : '';
         if (animCls) {
-          el.classList.remove('anim-atk', 'anim-hit', 'anim-in', 'anim-fnt', 'anim-tera');
+          el.classList.remove('anim-atk', 'anim-hit', 'anim-in', 'anim-fnt', 'anim-mega', 'anim-tera');
           void el.offsetWidth;
           el.classList.add(animCls);
         }
       }
-      if (['attack', 'heal', 'switch', 'boost', 'unboost', 'tera'].includes(ev.kind)) {
+      if (['attack', 'heal', 'switch', 'boost', 'unboost', 'mega', 'tera'].includes(ev.kind)) {
         this._spawnAttackFx(ev, mySide);
       }
     }

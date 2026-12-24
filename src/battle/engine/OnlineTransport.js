@@ -1,7 +1,17 @@
 import { BattleStreams, Teams, TeamValidator } from '@pkmn/sim';
 import { TeamGenerators } from '@pkmn/randoms';
+import {
+  RANDOM_DOUBLES_ID,
+  RANDOM_SINGLES_ID,
+  buildChampionsTeam,
+  buildChaosTeam,
+  ensureChampionsFormats,
+  isChampionsFormat,
+  isChaosFormat,
+} from './ChampionsFormat.js';
 
 Teams.setGeneratorFactory(TeamGenerators);
+ensureChampionsFormats();
 
 export const PEER_PREFIX = 'minidex-pvp-';
 export const ONLINE_SESSION_KEY = 'minidex_online_session_v1';
@@ -168,10 +178,14 @@ export function formatPeerError(err) {
 }
 
 function isValidChoice(choice) {
-  return typeof choice === 'string' && choice.length > 0 && choice.length <= 64 && CHOICE_RE.test(choice.trim());
+  if (typeof choice !== 'string') return false;
+  const trimmed = choice.trim();
+  if (!trimmed || trimmed.length > 128) return false;
+  return trimmed.split(',').every((part) => CHOICE_RE.test(part.trim()));
 }
 
 function validatePackedTeam(packedTeam, formatId) {
+  ensureChampionsFormats();
   if (typeof packedTeam !== 'string' || !packedTeam.trim()) {
     return { valid: false, error: 'Debes seleccionar un equipo válido para este formato.' };
   }
@@ -180,7 +194,9 @@ function validatePackedTeam(packedTeam, formatId) {
     if (!unpacked?.length) {
       return { valid: false, error: 'No se pudo leer el equipo enviado.' };
     }
-    const problems = new TeamValidator(formatId).validateTeam(unpacked);
+    const clamp50 = isChampionsFormat(formatId);
+    const prepared = clamp50 ? unpacked.map((s) => ({ ...s, level: 50 })) : unpacked;
+    const problems = new TeamValidator(formatId).validateTeam(prepared);
     if (!problems || !problems.length) return { valid: true, error: '' };
     return { valid: false, error: problems.slice(0, 3).join(' · ') };
   } catch (err) {
@@ -897,12 +913,19 @@ export class OnlineHostTransport extends BasePeerTransport {
     this._seriesUpdatedForGame = false;
     this._replaying = replay;
 
+    ensureChampionsFormats();
     if (!replay) {
       this._seed = generateSeed();
       this._commands = [];
       if (this.teamMode !== 'custom') {
-        this._p1Team = Teams.pack(Teams.generate('gen9randombattle'));
-        this._p2Team = Teams.pack(Teams.generate('gen9randombattle'));
+        const genOne = () => {
+          if (isChampionsFormat(this.formatId)) return buildChampionsTeam();
+          if (isChaosFormat(this.formatId)) return buildChaosTeam();
+          if (this.formatId === RANDOM_DOUBLES_ID) return Teams.pack(Teams.generate(RANDOM_DOUBLES_ID));
+          return Teams.pack(Teams.generate(RANDOM_SINGLES_ID));
+        };
+        this._p1Team = genOne();
+        this._p2Team = genOne();
       }
     }
 

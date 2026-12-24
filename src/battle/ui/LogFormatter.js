@@ -157,6 +157,13 @@ export function formatEvent(ev, dex, mySide) {
         cls: 'ev-meta',
         html: `${p(ev.pokemon)} ${ev.eat ? 'consumió' : 'perdió'} ${itemToken(ev.itemId, ev.itemName, dex)}${fromSuffix}.`,
       };
+    case 'mega': {
+      const stone = ev.itemName ? ` con ${itemToken(ev.itemId, ev.itemName, dex)}` : '';
+      return {
+        cls: 'ev-tera ev-mega',
+        html: `✦ ¡${p(ev.pokemon)} ha megaevolucionado${stone}!`,
+      };
+    }
     case 'tera': {
       const [tName, tColor] = dex.typeInfo(ev.teraType);
       return {

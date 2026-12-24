@@ -228,6 +228,9 @@ export class TooltipCard {
         : `${Math.round(poke.hpPercent)}% PS`;
 
     const genderSym = poke.gender === 'M' ? '<span style="color:#8fbcff">♂</span>' : poke.gender === 'F' ? '<span style="color:#ff9fc0">♀</span>' : '';
+    const megaLine = poke.isMega
+      ? `<span class="bt-mega-tag">✦ Mega</span>`
+      : '';
     const teraLine = (isSelf || poke.teraRevealed) && poke.teraType
       ? `<span class="bt-tera-tag">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
       : '';
@@ -319,7 +322,7 @@ export class TooltipCard {
       <div class="bt-tip-hd">
         <div>
           <b>${esc(name)}</b> ${genderSym} <span class="bt-lvl">Nv. ${poke.level}</span>
-          <div class="bt-tip-types">${types.map((t) => typePill(t, this.dex)).join('')}${teraLine}</div>
+          <div class="bt-tip-types">${types.map((t) => typePill(t, this.dex)).join('')}${megaLine}${teraLine}</div>
         </div>
         ${statusPill(poke.status)}
       </div>
@@ -346,18 +349,37 @@ export class TooltipCard {
     if (!mv?.exists) return '';
 
     const name = this.dex.moveName(mv.id);
-    const foe = state.getFoeActive(0);
     let effHtml = '';
-    if (foe && mv.category !== 'Status') {
-      const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(foe));
-      const badge = this.dex.effectivenessBadge(mult);
-      effHtml = `<span class="bt-eff ${badge.cls}">${esc(badge.label)}</span>`;
+    if (mv.category !== 'Status') {
+      if (state.isDoubles()) {
+        const parts = [];
+        for (const sl of [0, 1]) {
+          const f = state.getFoeActive(sl);
+          if (!f || f.fainted) continue;
+          const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(f));
+          const badge = this.dex.effectivenessBadge(mult);
+          const fName = this.dex.speciesName(f.species);
+          parts.push(`<span class="bt-eff ${badge.cls}">${esc(fName)}: ${esc(badge.label)}</span>`);
+        }
+        effHtml = parts.join('');
+      } else {
+        const foe = state.getFoeActive(0);
+        if (foe && !foe.fainted) {
+          const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(foe));
+          const badge = this.dex.effectivenessBadge(mult);
+          effHtml = `<span class="bt-eff ${badge.cls}">${esc(badge.label)}</span>`;
+        }
+      }
     }
 
-    // Live PP if player owns this move
+    // Live PP if player owns this move (check both active slots in Doubles)
     let ppText = `${mv.pp ?? '—'}`;
-    const selfAct = state.getMyActive(0);
-    const owned = selfAct?.moves?.find((m) => m.id === mv.id);
+    let owned = null;
+    for (const sl of state.isDoubles() ? [0, 1] : [0]) {
+      const act = state.getMyActive(sl);
+      const found = act?.moves?.find((m) => m.id === mv.id);
+      if (found) { owned = found; break; }
+    }
     if (owned && owned.pp != null) ppText = `${owned.pp}/${owned.maxpp}`;
 
     const acc = mv.accuracy === true ? '—' : `${mv.accuracy}%`;

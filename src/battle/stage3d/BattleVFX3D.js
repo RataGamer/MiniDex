@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SELF_POS, FOE_POS } from './scenarios.js';
+import { SELF_POS, FOE_POS, DOUBLES_SELF_POS, DOUBLES_FOE_POS } from './scenarios.js';
 
 function easeOutCubic(t) {
   return 1 - (1 - t) ** 3;
@@ -15,7 +15,15 @@ function createZeroOffset() {
   return { x: 0, y: 0, z: 0, scale: 1, opacity: 1, flash: 0, sink: 0 };
 }
 
-function basePosForSide(side, mySide) {
+function unitKey(side, slot = 0) {
+  return `${side}:${slot === 1 ? 1 : 0}`;
+}
+
+function basePosForUnit(side, slot = 0, mySide = 'p1', isDoubles = false) {
+  if (isDoubles) {
+    const arr = side === mySide ? DOUBLES_SELF_POS : DOUBLES_FOE_POS;
+    return arr[slot === 1 ? 1 : 0].clone();
+  }
   return side === mySide ? SELF_POS.clone() : FOE_POS.clone();
 }
 
@@ -44,14 +52,15 @@ export class BattleVFX3D {
     this.scene = scene;
     this.dex = dex;
     this.mySide = mySide;
+    this.isDoubles = false;
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
     this.effects = [];
-    this.unitAnims = { p1: [], p2: [] };
+    this.unitAnims = { 'p1:0': [], 'p1:1': [], 'p2:0': [], 'p2:1': [] };
     this.faintedSides = new Set();
     this.shakePower = 0;
-    this.teraRings = { p1: null, p2: null };
+    this.teraRings = { 'p1:0': null, 'p1:1': null, 'p2:0': null, 'p2:1': null };
 
     // Shared reusable geometries
     this._geoSphere = new THREE.SphereGeometry(0.18, 12, 10);
@@ -81,12 +90,16 @@ export class BattleVFX3D {
     this._hazardAnimTime = 0;
   }
 
-  hasUnitAnim(side) {
-    return (this.unitAnims[side]?.length || 0) > 0;
+  setDoubles(flag) {
+    this.isDoubles = Boolean(flag);
   }
 
-  clearFainted(side) {
-    this.faintedSides.delete(side);
+  hasUnitAnim(side, slot = 0) {
+    return (this.unitAnims[unitKey(side, slot)]?.length || 0) > 0;
+  }
+
+  clearFainted(side, slot = 0) {
+    this.faintedSides.delete(unitKey(side, slot));
   }
 
   _clearGroup(group) {
@@ -149,8 +162,12 @@ export class BattleVFX3D {
 
     if (!sr && !spk && !tspk && !web && !ref && !ls && !av) return;
 
-    const base = basePosForSide(side, this.mySide);
-    const foeBase = basePosForSide(side === 'p1' ? 'p2' : 'p1', this.mySide);
+    const base = this.isDoubles
+      ? basePosForUnit(side, 0, this.mySide, true).add(basePosForUnit(side, 1, this.mySide, true)).multiplyScalar(0.5)
+      : basePosForUnit(side, 0, this.mySide, false);
+    const foeBase = this.isDoubles
+      ? basePosForUnit(side === 'p1' ? 'p2' : 'p1', 0, this.mySide, true).add(basePosForUnit(side === 'p1' ? 'p2' : 'p1', 1, this.mySide, true)).multiplyScalar(0.5)
+      : basePosForUnit(side === 'p1' ? 'p2' : 'p1', 0, this.mySide, false);
     const toFoe = new THREE.Vector3().subVectors(foeBase, base).setY(0).normalize();
     const right = new THREE.Vector3(-toFoe.z, 0, toFoe.x);
     const placeOnPad = (fwd, lat, y = 0) => new THREE.Vector3(
@@ -333,9 +350,10 @@ export class BattleVFX3D {
     this.shakePower = Math.max(this.shakePower, amount);
   }
 
-  _addUnitAnim(side, duration, sampler) {
-    if (!this.unitAnims[side]) this.unitAnims[side] = [];
-    this.unitAnims[side].push({ age: 0, duration, sampler });
+  _addUnitAnim(side, duration, sampler, slot = 0) {
+    const k = unitKey(side, slot);
+    if (!this.unitAnims[k]) this.unitAnims[k] = [];
+    this.unitAnims[k].push({ age: 0, duration, sampler });
   }
 
   _spawnSparks(center, colorHex, count = 16, speed = 4.2, duration = 0.55) {
@@ -410,9 +428,9 @@ export class BattleVFX3D {
     }
   }
 
-  playSwitch(side) {
-    this.faintedSides.delete(side);
-    const target = basePosForSide(side, this.mySide);
+  playSwitch(side, slot = 0) {
+    this.faintedSides.delete(unitKey(side, slot));
+    const target = basePosForUnit(side, slot, this.mySide, this.isDoubles);
     const start = side === this.mySide
       ? new THREE.Vector3(-6.2, 2.2, 5.8)
       : new THREE.Vector3(6.2, 2.6, -5.8);
@@ -440,7 +458,7 @@ export class BattleVFX3D {
       if (t < 0.56) return { scale: 0.01, opacity: 0, y: 0.6 };
       const u = (t - 0.56) / 0.44;
       return { scale: easeOutBack(u), opacity: Math.min(1, u * 2.2), y: (1 - u) * 0.4 };
-    });
+    }, slot);
 
     let burst = false;
     this._addFx(ball, 0.62, (t) => {
@@ -463,8 +481,35 @@ export class BattleVFX3D {
     }, true);
   }
 
-  playTera(side, teraType = 'normal') {
-    const pos = basePosForSide(side, this.mySide).add(new THREE.Vector3(0, 1.25, 0));
+  playMega(side, slot = 0) {
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles);
+    const colors = [0x5ce1e6, 0xff5ec4, 0xffd166, 0x9b72ff];
+    colors.forEach((col, i) => {
+      setTimeout(() => {
+        if (!this.root.parent) return;
+        this._spawnRing(new THREE.Vector3(pos.x, 0.25 + i * 0.22, pos.z), col, {
+          maxScale: 2.3 + i * 0.2,
+          duration: 0.72,
+          rise: 2.2 - i * 0.2,
+        });
+      }, i * 65);
+    });
+    const center = pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+    this._spawnSparks(center, 0x5ce1e6, 14, 4.6, 0.72);
+    this._spawnSparks(center, 0xff5ec4, 14, 4.4, 0.72);
+    this._spawnSparks(center, 0xffd166, 10, 4.0, 0.65);
+    this._spawnFlash(center, 0xffffff, 2.2, 0.36);
+    this._addShake(0.11);
+    this._addUnitAnim(side, 0.85, (t) => ({
+      scale: 1 + Math.sin(t * Math.PI) * 0.22,
+      flash: t < 0.45 ? Math.sin((t / 0.45) * Math.PI) * 1.1 : 0,
+      opacity: 1,
+    }), slot);
+  }
+
+  playTera(side, teraType = 'normal', slot = 0) {
+    const k = unitKey(side, slot);
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 1.25, 0));
     const color = new THREE.Color(this.dex.typeInfo(teraType)[1]).getHex();
 
     const mat = new THREE.MeshStandardMaterial({
@@ -494,8 +539,8 @@ export class BattleVFX3D {
           this._spawnSparks(pos, color, 24, 5.2, 0.72);
           this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), color, { maxScale: 3.1, duration: 0.65 });
           // Persistent floor crystal ring
-          if (this.teraRings[side]) {
-            this.root.remove(this.teraRings[side]);
+          if (this.teraRings[k]) {
+            this.root.remove(this.teraRings[k]);
           }
           const prMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 });
           const pr = new THREE.Mesh(this._geoRing, prMat);
@@ -503,7 +548,7 @@ export class BattleVFX3D {
           pr.position.set(pos.x, 0.16, pos.z);
           pr.scale.setScalar(1.72);
           this.root.add(pr);
-          this.teraRings[side] = pr;
+          this.teraRings[k] = pr;
         }
         mat.opacity = 0.58 * (1 - (t - 0.65) / 0.35);
         shell.scale.setScalar(1.65 + (t - 0.65) * 2.5);
@@ -513,14 +558,15 @@ export class BattleVFX3D {
     this._addUnitAnim(side, 0.82, (t) => ({
       flash: t > 0.45 && t < 0.75 ? 1 : 0,
       scale: 1 + Math.sin(t * Math.PI) * 0.12,
-    }));
+    }), slot);
   }
 
-  clearTeraRing(side) {
-    if (this.teraRings[side]) {
-      this.root.remove(this.teraRings[side]);
-      this.teraRings[side].material.dispose();
-      this.teraRings[side] = null;
+  clearTeraRing(side, slot = 0) {
+    const k = unitKey(side, slot);
+    if (this.teraRings[k]) {
+      this.root.remove(this.teraRings[k]);
+      this.teraRings[k].material.dispose();
+      this.teraRings[k] = null;
     }
   }
 
@@ -530,28 +576,36 @@ export class BattleVFX3D {
     const cat = String(ev.category || 'Physical').toLowerCase();
     const color = new THREE.Color(this.dex.typeInfo(type)[1]).getHex();
 
-    const from = basePosForSide(ev.side, this.mySide).add(new THREE.Vector3(0, 1.15, 0));
+    const attSlot = ev.slot || 0;
+    const tgtSlot = ev.targetSlot || 0;
+    const from = basePosForUnit(ev.side, attSlot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 1.15, 0));
     const targetSide = ev.targetSide || (ev.side === this.mySide ? (this.mySide === 'p1' ? 'p2' : 'p1') : this.mySide);
-    const to = basePosForSide(targetSide, this.mySide).add(new THREE.Vector3(0, 1.15, 0));
+    const to = basePosForUnit(targetSide, tgtSlot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 1.15, 0));
     const delta = new THREE.Vector3().subVectors(to, from);
 
+    // Fire a matching visual toward the second opposing slot for spread moves in Doubles
+    if (this.isDoubles && ev.isSpread && !ev._spreadCopy && targetSide !== ev.side) {
+      this.playAttack({ ...ev, targetSlot: tgtSlot === 0 ? 1 : 0, _spreadCopy: true });
+    }
+
     // Self-target status move
-    if (targetSide === ev.side) {
+    if (targetSide === ev.side && tgtSlot === attSlot) {
       this._spawnRing(new THREE.Vector3(from.x, 0.25, from.z), color, { maxScale: 1.9, duration: 0.65, rise: 1.9 });
       this._spawnSparks(from, color, 14, 2.6, 0.58);
       this._addUnitAnim(ev.side, 0.55, (t) => ({
         y: Math.sin(t * Math.PI) * 0.45,
         scale: 1 + Math.sin(t * Math.PI) * 0.08,
-      }));
+      }), attSlot);
       return;
     }
 
     // Dash impulse for physical moves
     const dash = (reach = 0.58, dur = 0.56) => {
+      if (ev._spreadCopy) return;
       this._addUnitAnim(ev.side, dur, (t) => {
         const k = t < 0.48 ? easeOutCubic(t / 0.48) : 1 - easeOutCubic((t - 0.48) / 0.52);
         return { x: delta.x * reach * k, z: delta.z * reach * k, y: Math.sin(t * Math.PI) * 0.35 };
-      });
+      }, attSlot);
     };
 
     if (MOVE_GROUPS.fireStream.has(id) || (type === 'fire' && cat !== 'status')) {
@@ -885,25 +939,25 @@ export class BattleVFX3D {
     }
   }
 
-  playDamage(side, intensity = 1) {
-    const pos = basePosForSide(side, this.mySide).add(new THREE.Vector3(0, 1.1, 0));
+  playDamage(side, intensity = 1, slot = 0) {
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 1.1, 0));
     this._addShake(0.12 * intensity);
     this._spawnSparks(pos, 0xffffff, Math.round(10 * intensity), 3.6, 0.42);
     this._addUnitAnim(side, 0.56, (t) => ({
       x: Math.sin(t * 36) * 0.24 * (1 - t) * intensity,
       flash: t < 0.35 ? 1 : 0,
       opacity: t > 0.15 && t < 0.28 ? 0.45 : 1,
-    }));
+    }), slot);
   }
 
-  playHeal(side) {
-    const pos = basePosForSide(side, this.mySide).add(new THREE.Vector3(0, 0.3, 0));
+  playHeal(side, slot = 0) {
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 0.3, 0));
     this._spawnRing(pos, 0x5df28f, { maxScale: 1.9, duration: 0.65, rise: 1.8 });
     this._spawnSparks(pos.clone().add(new THREE.Vector3(0, 0.8, 0)), 0xb2ffc8, 14, 2.2, 0.65);
   }
 
-  playBoost(side, isUp = true) {
-    const pos = basePosForSide(side, this.mySide);
+  playBoost(side, isUp = true, slot = 0) {
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles);
     const color = isUp ? 0x62f5a8 : 0xff7b73;
     const startY = isUp ? 0.2 : 2.3;
     const rise = isUp ? 2.1 : -1.9;
@@ -914,15 +968,15 @@ export class BattleVFX3D {
     }, 120);
   }
 
-  playStatus(side, status = '') {
-    const pos = basePosForSide(side, this.mySide).add(new THREE.Vector3(0, 1.1, 0));
+  playStatus(side, status = '', slot = 0) {
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles).add(new THREE.Vector3(0, 1.1, 0));
     const colorMap = { brn: 0xff8a4c, par: 0xf2d14b, psn: 0xc27ee0, tox: 0xa84fd4, slp: 0x9aa8d8, frz: 0x7fd6f0 };
     const color = colorMap[status] || 0xffffff;
     this._spawnSparks(pos, color, 14, 2.6, 0.6);
   }
 
   playHazard(side) {
-    const target = basePosForSide(side, this.mySide);
+    const target = basePosForUnit(side, 0, this.mySide, this.isDoubles);
     for (let i = 0; i < 6; i++) {
       const mat = new THREE.MeshStandardMaterial({ color: 0x8a7d65, roughness: 0.85 });
       const rock = new THREE.Mesh(this._geoRock, mat);
@@ -935,10 +989,11 @@ export class BattleVFX3D {
     }
   }
 
-  playFaint(side) {
-    this.unitAnims[side] = [];
-    this.faintedSides.add(side);
-    const pos = basePosForSide(side, this.mySide);
+  playFaint(side, slot = 0) {
+    const k = unitKey(side, slot);
+    this.unitAnims[k] = [];
+    this.faintedSides.add(k);
+    const pos = basePosForUnit(side, slot, this.mySide, this.isDoubles);
     this._spawnRing(new THREE.Vector3(pos.x, 0.2, pos.z), 0xff5a5a, { maxScale: 1.85, duration: 0.6 });
     this._addUnitAnim(side, 0.68, (t) => {
       const e = t * t;
@@ -946,8 +1001,8 @@ export class BattleVFX3D {
         sink: e,
         opacity: Math.max(0, 1 - Math.pow(t, 1.3) * 1.08),
       };
-    });
-    this.clearTeraRing(side);
+    }, slot);
+    this.clearTeraRing(side, slot);
   }
 
   setEnvironment(weatherId, terrainId) {
@@ -1014,10 +1069,11 @@ export class BattleVFX3D {
     }
   }
 
-  getUnitOffset(side) {
+  getUnitOffset(side, slot = 0) {
+    const k = unitKey(side, slot);
     const out = createZeroOffset();
-    const list = this.unitAnims[side] || [];
-    if (list.length === 0 && this.faintedSides.has(side)) {
+    const list = this.unitAnims[k] || [];
+    if (list.length === 0 && this.faintedSides.has(k)) {
       return { x: 0, y: 0, z: 0, scale: 1, opacity: 0, flash: 0, sink: 1 };
     }
     for (const a of list) {
@@ -1070,8 +1126,9 @@ export class BattleVFX3D {
     }
 
     // Update per-unit animations
-    for (const side of ['p1', 'p2']) {
-      const list = this.unitAnims[side];
+    for (const k of ['p1:0', 'p1:1', 'p2:0', 'p2:1']) {
+      const list = this.unitAnims[k];
+      if (!list) continue;
       for (let i = list.length - 1; i >= 0; i--) {
         list[i].age += dt;
         if (list[i].age >= list[i].duration) list.splice(i, 1);
@@ -1143,7 +1200,9 @@ export class BattleVFX3D {
     if (this.terrainRing) {
       this.terrainRing.material.dispose();
     }
-    this.clearTeraRing('p1');
-    this.clearTeraRing('p2');
+    this.clearTeraRing('p1', 0);
+    this.clearTeraRing('p1', 1);
+    this.clearTeraRing('p2', 0);
+    this.clearTeraRing('p2', 1);
   }
 }

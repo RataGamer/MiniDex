@@ -2,6 +2,16 @@ import { Dex } from '@pkmn/sim';
 import { BattleState } from '../engine/BattleState.js';
 import { LocalBotTransport } from '../engine/LocalBotTransport.js';
 import {
+  CHAMPIONS_VGC_ID,
+  CHAMPIONS_REG_MD_ID,
+  CHAMPIONS_REG_MD_6V6_ID,
+  REGULATION_GROUPS,
+  getMegaTargetForSet,
+  getRegulationMeta,
+  isChampionsFormat,
+  isChaosFormat,
+} from '../engine/ChampionsFormat.js';
+import {
   OnlineHostTransport,
   OnlineGuestTransport,
   clearOnlineSession,
@@ -138,6 +148,14 @@ export class BattleView {
     this.stage = null;
     this.tooltip = new TooltipCard(() => this.state, this.dex, this.bridge);
     this.teraArmed = false;
+    this.megaArmed = false;
+    this._tpSelection = [];
+    this._dChoices = [];
+    this._dSlot = 0;
+    this._dPendingMove = null;
+    this._dMegaSlot = null;
+    this._dTeraSlot = null;
+    this._dReqKey = '';
     this.busy = false;
     this.waitingChoice = false;
     this._lastMovesHtml = '';
@@ -151,10 +169,12 @@ export class BattleView {
     this._teams = loadTeams();
     this._tbView = null;
     this._lobbyOpts = {
+      botRegulation: CHAMPIONS_VGC_ID,
       botTeamMode: 'random',
       botTeamId: this._teams[0]?.id || '',
+      onlineRegulation: CHAMPIONS_VGC_ID,
       onlineTeamMode: 'random',
-      onlineFormatId: 'gen9ou',
+      onlineFormatId: CHAMPIONS_VGC_ID,
       onlineTeamId: this._teams[0]?.id || '',
       onlineBestOf: 1,
     };
@@ -808,12 +828,18 @@ export class BattleView {
     if (!this.titleEl || !this.modeBadgeEl || !this.onlineBtn || !this.newBtn) return;
     const o = this.online;
     if (this.mode === 'online' || o.status === 'creating' || o.status === 'waiting' || o.status === 'connecting' || o.status === 'reconnecting' || o.status === 'need-team') {
-      this.titleEl.textContent = o.bestOf === 3 ? 'Combate Online · BO3' : 'Combate Online 6v6';
+      const regMeta = getRegulationMeta(o.formatId);
+      const baseTitle = regMeta
+        ? `Combate Online · ${regMeta.name}`
+        : o.bestOf === 3 ? 'Combate Online · BO3' : 'Combate Online';
+      this.titleEl.textContent = baseTitle;
       this.newBtn.textContent = 'Salir de sala';
       this.modeBadgeEl.className = 'bt-badge';
       const sTxt = this._seriesScoreText(o.series);
       const sSuffix = sTxt ? ` · ${sTxt}` : '';
-      const fmtSuffix = o.teamMode === 'custom' ? ` · ${getFormatMeta(o.formatId).name}` : '';
+      const fmtSuffix = o.teamMode === 'custom'
+        ? ` · ${getFormatMeta(o.formatId).name}`
+        : regMeta ? ` · ${regMeta.badge}` : '';
       if (o.status === 'connected') {
         this.modeBadgeEl.classList.add('online');
         this.modeBadgeEl.textContent = `En línea · Sala ${o.roomCode}${fmtSuffix}${sSuffix}`;
@@ -831,20 +857,28 @@ export class BattleView {
         this.modeBadgeEl.textContent = `Desconectado · Sala ${o.roomCode}`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot off"></span><span>Desconectado</span>`;
       } else {
-        this.modeBadgeEl.textContent = 'Salas online · Gen 9';
+        this.modeBadgeEl.textContent = 'Salas online · Champions / Caos / Gen 9';
         this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
       }
     } else {
+      const botFmtId = this._botConfig?.formatId || 'gen9randombattle';
+      const regMeta = getRegulationMeta(botFmtId);
+      const isChampBot = isChampionsFormat(botFmtId);
+      const isChaosBot = isChaosFormat(botFmtId);
       const fmtName = this._botConfig?.teamMode === 'custom'
-        ? getFormatMeta(this._botConfig.formatId).name
-        : 'Gen 9';
-      this.titleEl.textContent = this._botConfig?.teamMode === 'custom'
-        ? `Combate 6v6 · ${fmtName}`
-        : 'Combate Aleatorio 6v6';
+        ? getFormatMeta(botFmtId).name
+        : regMeta
+          ? `${regMeta.name} (${regMeta.badge})`
+          : 'Gen 9';
+      this.titleEl.textContent = `Combate · ${fmtName}`;
       this.modeBadgeEl.className = 'bt-badge';
       this.modeBadgeEl.textContent = this._botConfig?.teamMode === 'custom'
         ? `Equipo propio · ${fmtName} · vs Bot`
-        : 'Individuales · Gen 9 · vs Bot';
+        : isChaosBot
+          ? `Sin reglas · Cualquier habilidad y ataque · vs Bot`
+          : isChampBot
+            ? `${regMeta?.desc || 'Megas · Nv. 50'} · vs Bot`
+            : `${regMeta?.badge || '6v6'} · Gen 9 · vs Bot`;
       this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
       this.newBtn.textContent = 'Nuevo combate';
     }
@@ -905,7 +939,7 @@ export class BattleView {
           teamMode: 'custom',
           formatId: team.formatId,
           teamName: team.name,
-          p1Team: packSets(team.sets),
+          p1Team: packSets(team.sets, team.formatId),
         };
         this._lobbyOpts.botTeamMode = 'custom';
         this._lobbyOpts.botTeamId = team.id;
@@ -941,6 +975,8 @@ export class BattleView {
     this.waitingChoice = false;
     this.busy = false;
     this.teraArmed = false;
+    this.megaArmed = false;
+    this._tpSelection = [];
     this._lastMovesHtml = '';
     this._needTeamInfo = null;
     this.online = this._emptyOnlineState();
@@ -1014,18 +1050,35 @@ export class BattleView {
       ? `<div class="bt-online-err" role="alert">${esc(this._lobbyError)}</div>`
       : '';
 
+    const renderRegSelector = (selectedId, dataAttr) => `
+      <div class="bt-reg-groups">
+        ${REGULATION_GROUPS.map((g) => `
+          <div class="bt-reg-grp ${g.accent}">
+            <div class="bt-reg-grp-hd"><i></i><span>${esc(g.title)}</span></div>
+            <div class="bt-reg-grid">
+              ${g.items.map((it) => `
+                <button type="button" class="bt-reg-card${selectedId === it.id ? ' on' : ''}" ${dataAttr}="${it.id}">
+                  <div class="bt-reg-card-top">
+                    <span class="bt-reg-ic">${it.icon}</span>
+                    <span class="bt-reg-pill">${esc(it.badge)}</span>
+                  </div>
+                  <b>${esc(it.name)}</b>
+                  <small>${esc(it.desc)}</small>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
     const isBotSection = this.setupSection === 'bot';
     const cardHtml = isBotSection
       ? `
         <article class="bt-lobby-card cr">
-          <span class="bt-badge">Individuales 6v6</span>
+          <span class="bt-badge">${esc(getRegulationMeta(o.botRegulation)?.name || 'Combate')} · ${esc(getRegulationMeta(o.botRegulation)?.badge || '6v6')}</span>
           <h2>Combate contra Bot</h2>
-          <p class="mu">Elige combate aleatorio o usa uno de tus equipos guardados para jugar contra el bot local de MiniDex.</p>
-          <div class="bt-lobby-pills">
-            <span>Estadio 3D / 2D</span>
-            <span>Registro y fichas</span>
-            <span>Música Gen I–IX</span>
-          </div>
+          <p class="mu">Elige regulación (VGC Dobles 4v4, Champions 3v3/6v6, Caos Total sin reglas o Gen 9 clásico) o juega con tu equipo guardado.</p>
           <div class="bt-room-opts">
             <div class="bt-opt-row">
               <span class="eyb">Equipos</span>
@@ -1034,14 +1087,17 @@ export class BattleView {
                 <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
               </div>
             </div>
-            ${o.botTeamMode === 'custom' ? `
-              <div class="bt-opt-sel">
-                ${botValidTeams.length
-                  ? `<select class="bt-online-input" id="bt-lobby-bot-team">${botTeamSelectOpts}</select>`
-                  : `<div class="bt-opt-empty">No tienes equipos válidos todavía. <button type="button" class="bt-inline-link" id="bt-lobby-bot-mk">Crear equipo</button></div>`
-                }
-              </div>
-            ` : ''}
+            ${o.botTeamMode === 'random'
+              ? renderRegSelector(o.botRegulation, 'data-bot-reg')
+              : `
+                <div class="bt-opt-sel">
+                  ${botValidTeams.length
+                    ? `<select class="bt-online-input" id="bt-lobby-bot-team">${botTeamSelectOpts}</select>`
+                    : `<div class="bt-opt-empty">No tienes equipos válidos todavía. <button type="button" class="bt-inline-link" id="bt-lobby-bot-mk">Crear equipo</button></div>`
+                  }
+                </div>
+              `
+            }
           </div>
           <div class="bt-lobby-card-foot">
             <button type="button" class="btn on bt-lobby-cta" id="bt-lobby-bot" ${o.botTeamMode === 'custom' && !botValidTeams.length ? 'disabled' : ''}>Jugar contra Bot</button>
@@ -1053,7 +1109,7 @@ export class BattleView {
         <article class="bt-lobby-card cr online">
           <span class="bt-badge online">PeerJS WebRTC · Sala privada</span>
           <h2>Combate Online</h2>
-          <p class="mu">Juega contra un amigo creando una sala privada (BO1 o BO3) con equipos aleatorios o propios. Si recargas, puedes reconectar con el mismo código.</p>
+          <p class="mu">Crea una sala privada (BO1 o BO3) en Champions VGC Dobles 4v4, Singles 3v3/6v6, Caos Total o Gen 9 clásico.</p>
           ${inviteHtml}
           ${errHtml}
           <div class="bt-set-sec">
@@ -1075,15 +1131,18 @@ export class BattleView {
                 <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
               </div>
             </div>
-            ${o.onlineTeamMode === 'custom' ? `
-              <div class="bt-opt-custom">
-                <select class="bt-online-input" id="bt-lobby-onl-fmt">${fmtOpts}</select>
-                ${onlineValidTeams.length
-                  ? `<select class="bt-online-input" id="bt-lobby-onl-team">${onlineTeamSelectOpts}</select>`
-                  : `<div class="bt-opt-empty">Sin equipos válidos para ${esc(getFormatMeta(o.onlineFormatId).name)}. <button type="button" class="bt-inline-link" id="bt-lobby-onl-mk">Abrir creador</button></div>`
-                }
-              </div>
-            ` : ''}
+            ${o.onlineTeamMode === 'random'
+              ? renderRegSelector(o.onlineRegulation, 'data-onl-reg')
+              : `
+                <div class="bt-opt-custom">
+                  <select class="bt-online-input" id="bt-lobby-onl-fmt">${fmtOpts}</select>
+                  ${onlineValidTeams.length
+                    ? `<select class="bt-online-input" id="bt-lobby-onl-team">${onlineTeamSelectOpts}</select>`
+                    : `<div class="bt-opt-empty">Sin equipos válidos para ${esc(getFormatMeta(o.onlineFormatId).name)}. <button type="button" class="bt-inline-link" id="bt-lobby-onl-mk">Abrir creador</button></div>`
+                  }
+                </div>
+              `
+            }
           </div>
           <button type="button" class="btn on bt-lobby-cta" id="bt-lobby-create" ${o.onlineTeamMode === 'custom' && !onlineValidTeams.length ? 'disabled' : ''}>Crear sala privada</button>
           <div class="bt-lobby-or"><span>o únete con código</span></div>
@@ -1130,6 +1189,12 @@ export class BattleView {
         this._renderLobby();
       });
     });
+    this.lobbyEl.querySelectorAll('[data-bot-reg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        o.botRegulation = btn.dataset.botReg;
+        this._renderLobby();
+      });
+    });
     this.lobbyEl.querySelector('#bt-lobby-bot-team')?.addEventListener('change', (e) => {
       o.botTeamId = e.target.value;
     });
@@ -1137,6 +1202,12 @@ export class BattleView {
     this.lobbyEl.querySelectorAll('[data-onl-bo]').forEach((btn) => {
       btn.addEventListener('click', () => {
         o.onlineBestOf = Number(btn.dataset.onlBo) === 3 ? 3 : 1;
+        this._renderLobby();
+      });
+    });
+    this.lobbyEl.querySelectorAll('[data-onl-reg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        o.onlineRegulation = btn.dataset.onlReg;
         this._renderLobby();
       });
     });
@@ -1170,10 +1241,10 @@ export class BattleView {
           teamMode: 'custom',
           formatId: picked.formatId,
           teamName: picked.name,
-          p1Team: packSets(picked.sets),
+          p1Team: packSets(picked.sets, picked.formatId),
         };
       } else {
-        this._botConfig = { teamMode: 'random', formatId: 'gen9randombattle', p1Team: null };
+        this._botConfig = { teamMode: 'random', formatId: o.botRegulation || CHAMPIONS_REG_MD_ID, p1Team: null };
       }
       this._enterBattleScreen();
       this.startNewBattle();
@@ -1192,7 +1263,7 @@ export class BattleView {
       const opts = {
         bestOf: o.onlineBestOf,
         teamMode: o.onlineTeamMode,
-        formatId: o.onlineTeamMode === 'custom' ? o.onlineFormatId : 'gen9randombattle',
+        formatId: o.onlineTeamMode === 'custom' ? o.onlineFormatId : (o.onlineRegulation || CHAMPIONS_REG_MD_ID),
         p1Team: null,
       };
       if (o.onlineTeamMode === 'custom') {
@@ -1202,7 +1273,7 @@ export class BattleView {
           this._renderLobby();
           return;
         }
-        opts.p1Team = packSets(picked.sets);
+        opts.p1Team = packSets(picked.sets, picked.formatId);
       }
       this._createOnlineRoom(name, opts);
     });
@@ -1366,7 +1437,7 @@ export class BattleView {
         this.online.status = 'connecting';
         this.online.statusMessage = 'Validando equipo con el anfitrión…';
         this._renderOnlineModal();
-        this.transport?.submitTeam?.(packSets(picked.sets));
+        this.transport?.submitTeam?.(packSets(picked.sets, picked.formatId));
       });
       this.onlineBody.querySelector('#bt-need-team-tb')?.addEventListener('click', () => {
         this._leaveOnlineRoom({ startBot: false });
@@ -1536,6 +1607,14 @@ export class BattleView {
     this._syncAudioUi();
 
     this.teraArmed = false;
+    this.megaArmed = false;
+    this._tpSelection = [];
+    this._dChoices = [];
+    this._dSlot = 0;
+    this._dPendingMove = null;
+    this._dMegaSlot = null;
+    this._dTeraSlot = null;
+    this._dReqKey = '';
     this.busy = false;
     this.waitingChoice = false;
     this._lastMovesHtml = '';
@@ -1899,6 +1978,14 @@ export class BattleView {
     this._syncAudioUi();
 
     this.teraArmed = false;
+    this.megaArmed = false;
+    this._tpSelection = [];
+    this._dChoices = [];
+    this._dSlot = 0;
+    this._dPendingMove = null;
+    this._dMegaSlot = null;
+    this._dTeraSlot = null;
+    this._dReqKey = '';
     this.busy = false;
     this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
@@ -1918,10 +2005,11 @@ export class BattleView {
     });
 
     const isCustomBot = this._botConfig?.teamMode === 'custom' && this._botConfig.p1Team;
+    const botFormatId = this._botConfig?.formatId || 'gen9randombattle';
     this.transport = new LocalBotTransport({
-      formatId: isCustomBot ? this._botConfig.formatId : 'gen9randombattle',
+      formatId: botFormatId,
       p1Team: isCustomBot ? this._botConfig.p1Team : null,
-      p2Team: isCustomBot ? buildBotOpponentTeam() : null,
+      p2Team: isCustomBot ? buildBotOpponentTeam(botFormatId) : null,
       playerName: 'Tú',
       botName: 'Bot MiniDex',
       onChunk: (chunk) => {
@@ -1942,21 +2030,189 @@ export class BattleView {
     this.transport.start();
   }
 
-  _handleDockClick(e) {
-    if (!this.state || this.state.ended || this.busy || this.waitingChoice) return;
-    if (this.mode === 'online' && this.online.status !== 'connected') return;
+  _moveNeedsTarget(mv) {
+    if (!this.state?.isDoubles() || !mv) return false;
+    return ['normal', 'any', 'adjacentFoe', 'adjacentAlly', 'adjacentAllyOrSelf'].includes(mv.target);
+  }
 
-    const teraBtn = e.target.closest('#bt-tera-btn');
-    if (teraBtn && !teraBtn.disabled) {
-      this.teraArmed = !this.teraArmed;
+  _resetDoublesTurn() {
+    this._dChoices = [];
+    this._dSlot = 0;
+    this._dPendingMove = null;
+    this._dMegaSlot = null;
+    this._dTeraSlot = null;
+    this._dReqKey = '';
+  }
+
+  _usedSwitchSlots(excludeSlot = -1) {
+    const used = new Set();
+    for (let i = 0; i < this._dChoices.length; i++) {
+      if (i === excludeSlot) continue;
+      const m = /^switch\s+(\d+)/.exec(this._dChoices[i] || '');
+      if (m) used.add(Number(m[1]));
+    }
+    return used;
+  }
+
+  _initDoublesTurnIfNeeded(req, myPokeList) {
+    if (!this.state?.isDoubles() || !req || req.teamPreview || req.wait) return;
+    const isForce = Boolean(req.forceSwitch);
+    const key = `${req.rqid ?? ''}|${isForce ? 'fs' : 'act'}|${this.state.turn}`;
+    if (this._dReqKey === key && this._dChoices.length === 2) return;
+    this._dReqKey = key;
+    this._dPendingMove = null;
+    this._dMegaSlot = null;
+    this._dTeraSlot = null;
+    this.megaArmed = false;
+    this.teraArmed = false;
+    this._dChoices = [null, null];
+
+    if (isForce) {
+      for (let i = 0; i < 2; i++) {
+        if (!req.forceSwitch[i]) this._dChoices[i] = 'pass';
+      }
+      const availBench = myPokeList.filter((p, idx) => idx >= 2 && !p.fainted).length;
+      if (availBench === 0) {
+        for (let i = 0; i < 2; i++) if (this._dChoices[i] === null) this._dChoices[i] = 'pass';
+      }
+    } else if (Array.isArray(req.active)) {
+      for (let i = 0; i < 2; i++) {
+        const poke = myPokeList[i];
+        if (!poke || poke.fainted || !req.active[i] || poke.volatiles?.has?.('commanding')) {
+          this._dChoices[i] = 'pass';
+        }
+      }
+    }
+    const nextIdx = this._dChoices.findIndex((c) => c === null);
+    this._dSlot = nextIdx >= 0 ? nextIdx : 0;
+  }
+
+  _commitDoublesSlotChoice(slotIdx, choiceStr, { mega = false, tera = false } = {}) {
+    this._dChoices[slotIdx] = choiceStr;
+    if (mega) this._dMegaSlot = slotIdx;
+    if (tera) this._dTeraSlot = slotIdx;
+    this._dPendingMove = null;
+    this.megaArmed = false;
+    this.teraArmed = false;
+
+    const req = this.state?.request;
+    const myPokeList = this.state?.getMySide()?.pokemon || [];
+    if (req?.forceSwitch) {
+      const used = this._usedSwitchSlots();
+      for (let i = 0; i < 2; i++) {
+        if (this._dChoices[i] === null) {
+          const canPick = myPokeList.some((p, idx) => idx >= 2 && !p.fainted && !used.has(idx + 1));
+          if (!canPick) this._dChoices[i] = 'pass';
+        }
+      }
+    }
+
+    const nextIdx = this._dChoices.findIndex((c) => c === null);
+    if (nextIdx >= 0) {
+      this._dSlot = nextIdx;
+      this.tooltip.hide();
       this._renderDock();
       return;
     }
 
+    const fullChoice = this._dChoices.join(', ');
+    this._resetDoublesTurn();
+    this.busy = true;
+    if (this.mode === 'online') this.waitingChoice = true;
+    this.tooltip.hide();
+    this._renderDock();
+    this.transport?.sendChoice(fullChoice);
+  }
+
+  _undoDoublesSlot() {
+    if (!this.state?.isDoubles()) return;
+    if (this._dPendingMove) {
+      this._dPendingMove = null;
+      this._renderDock();
+      return;
+    }
+    for (let i = this._dSlot - 1; i >= 0; i--) {
+      if (this._dChoices[i] && this._dChoices[i] !== 'pass') {
+        this._dChoices[i] = null;
+        if (this._dMegaSlot === i) this._dMegaSlot = null;
+        if (this._dTeraSlot === i) this._dTeraSlot = null;
+        this._dSlot = i;
+        this.megaArmed = false;
+        this.teraArmed = false;
+        this._renderDock();
+        return;
+      }
+    }
+  }
+
+  _handleDockClick(e) {
+    if (!this.state || this.state.ended || this.busy || this.waitingChoice) return;
+    if (this.mode === 'online' && this.online.status !== 'connected') return;
+
+    const backBtn = e.target.closest('#bt-dbl-back');
+    if (backBtn) {
+      this._undoDoublesSlot();
+      return;
+    }
+
+    const tgtCancel = e.target.closest('#bt-tgt-cancel');
+    if (tgtCancel) {
+      this._dPendingMove = null;
+      this._renderDock();
+      return;
+    }
+
+    const tgtBtn = e.target.closest('button[data-target-num]');
+    if (tgtBtn && !tgtBtn.disabled && this._dPendingMove) {
+      const targetNum = tgtBtn.dataset.targetNum;
+      const { slot: moveSlot, slotIdx, mega, tera } = this._dPendingMove;
+      const suffix = mega ? ' mega' : tera ? ' terastallize' : '';
+      this._commitDoublesSlotChoice(slotIdx, `move ${moveSlot} ${targetNum}${suffix}`, { mega, tera });
+      return;
+    }
+
+    const megaBtn = e.target.closest('#bt-mega-btn');
+    if (megaBtn && !megaBtn.disabled) {
+      this.megaArmed = !this.megaArmed;
+      if (this.megaArmed) this.teraArmed = false;
+      this._renderDock();
+      return;
+    }
+
+    const teraBtn = e.target.closest('#bt-tera-btn');
+    if (teraBtn && !teraBtn.disabled) {
+      this.teraArmed = !this.teraArmed;
+      if (this.teraArmed) this.megaArmed = false;
+      this._renderDock();
+      return;
+    }
+
+    const isDoubles = this.state.isDoubles();
+    const curSlot = isDoubles ? this._dSlot : 0;
+
     const mvBtn = e.target.closest('button[data-move-slot]');
     if (mvBtn && !mvBtn.disabled) {
-      const slot = mvBtn.dataset.moveSlot;
-      const choice = `move ${slot}${this.teraArmed ? ' terastallize' : ''}`;
+      const moveSlot = Number(mvBtn.dataset.moveSlot);
+      const mvId = mvBtn.dataset.tipId;
+      const mv = Dex.moves.get(mvId);
+      const useMega = this.megaArmed;
+      const useTera = this.teraArmed;
+
+      if (isDoubles) {
+        if (this._moveNeedsTarget(mv)) {
+          this._dPendingMove = { slot: moveSlot, mvId, moveName: mv.name, target: mv.target, slotIdx: curSlot, mega: useMega, tera: useTera };
+          this.tooltip.hide();
+          this._renderDock();
+          return;
+        }
+        const suffix = useMega ? ' mega' : useTera ? ' terastallize' : '';
+        this._commitDoublesSlotChoice(curSlot, `move ${moveSlot}${suffix}`, { mega: useMega, tera: useTera });
+        return;
+      }
+
+      const suffix = useMega ? ' mega' : useTera ? ' terastallize' : '';
+      const choice = `move ${moveSlot}${suffix}`;
+      this.megaArmed = false;
       this.teraArmed = false;
       this.busy = true;
       if (this.mode === 'online') this.waitingChoice = true;
@@ -1969,6 +2225,11 @@ export class BattleView {
     const swBtn = e.target.closest('button[data-switch-slot]');
     if (swBtn && !swBtn.disabled) {
       const slot = swBtn.dataset.switchSlot;
+      if (isDoubles) {
+        this._commitDoublesSlotChoice(curSlot, `switch ${slot}`);
+        return;
+      }
+      this.megaArmed = false;
       this.teraArmed = false;
       this.busy = true;
       if (this.mode === 'online') this.waitingChoice = true;
@@ -1986,8 +2247,8 @@ export class BattleView {
     this._renderLog();
   }
 
-  _renderActiveInfoStrip() {
-    const selfAct = this.state.getMyActive(0);
+  _renderActiveInfoStrip(slot = 0) {
+    const selfAct = this.state.getMyActive(slot) || this.state.getMyActive(0);
     const foeAct = this.state.getFoeActive(0);
     const chips = [];
 
@@ -2029,12 +2290,13 @@ export class BattleView {
     return chips.length ? `<div class="bt-info-strip">${chips.join('')}</div>` : '';
   }
 
-  _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false } = {}) {
+  _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false, usedSlots = null } = {}) {
     if (!myPokeList?.length) return '';
     const switchBtns = myPokeList.map((p, idx) => {
       const esName = this.dex.speciesName(p.species);
       const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
-      const canSwitch = !disabledAll && !p.active && !p.fainted && (forceSwitch || !trapped);
+      const alreadyPicked = Boolean(usedSlots?.has(idx + 1));
+      const canSwitch = !disabledAll && !alreadyPicked && !p.active && !p.fainted && (forceSwitch || !trapped);
       const st = STATUS_ES[p.status];
       return `
         <button type="button"
@@ -2240,6 +2502,8 @@ export class BattleView {
 
     if (req.teamPreview) {
       const foePreview = s.getFoeSide().preview || [];
+      const pickCount = req.maxChosenTeamSize || s.pickedTeamSize || 0;
+      const isMultiPick = pickCount > 0 && pickCount < myPokeList.length;
       const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
         ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió</span>`
         : '';
@@ -2247,6 +2511,79 @@ export class BattleView {
         const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
         return `<div class="bt-tp-foe"><img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy"><span>${esc(this.dex.speciesName(p.species))}</span></div>`;
       }).join('');
+
+      if (isMultiPick) {
+        this._tpSelection = this._tpSelection.filter((slot) => slot >= 1 && slot <= myPokeList.length);
+        const sel = this._tpSelection;
+        const myCards = myPokeList.map((p, idx) => {
+          const slot = idx + 1;
+          const orderIdx = sel.indexOf(slot);
+          const isPicked = orderIdx >= 0;
+          const fullAndUnpicked = sel.length >= pickCount && !isPicked;
+          const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
+          const subTxt = isPicked
+            ? (s.isDoubles()
+                ? (orderIdx === 0 ? '1.º Izq.' : orderIdx === 1 ? '2.º Der.' : `${orderIdx + 1}.º`)
+                : (orderIdx === 0 ? '1.º Inicial' : `${orderIdx + 1}.º`))
+            : 'Elegir';
+          return `
+            <button type="button"
+                    class="bt-tp-pick${isPicked ? ' picked' : ''}${fullAndUnpicked ? ' dimmed' : ''}"
+                    data-pick-slot="${slot}"
+                    data-tip-kind="pokemon"
+                    data-tip-side="${p.side}"
+                    data-tip-slot="${idx}">
+              ${isPicked ? `<span class="bt-tp-order">${orderIdx + 1}</span>` : ''}
+              <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
+              <b>${esc(this.dex.speciesName(p.species))}</b>
+              <small>${subTxt}</small>
+            </button>
+          `;
+        }).join('');
+        this.dockEl.innerHTML = `
+          <div class="bt-dock-primary">
+            <div class="bt-tp-wrap">
+              <div class="bt-dock-hd">
+                <span class="eyb">Vista previa · Elige ${pickCount} de ${myPokeList.length} Pokémon en orden (${sel.length}/${pickCount}) ${rivalReadyBadge}</span>
+              </div>
+              ${foeCards ? `<div class="bt-tp-foe-row"><span class="mu">Rival:</span>${foeCards}</div>` : ''}
+              <div class="bt-tp-grid">${myCards}</div>
+              <div class="bt-tp-bar">
+                <button type="button" class="btn bt-btn-ghost" id="bt-tp-clear" ${sel.length ? '' : 'disabled'}>Limpiar</button>
+                <button type="button" class="btn on" id="bt-tp-confirm" ${sel.length === pickCount ? '' : 'disabled'}>Confirmar equipo (${sel.length}/${pickCount})</button>
+              </div>
+            </div>
+          </div>
+        `;
+        this.dockEl.querySelectorAll('[data-pick-slot]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const slot = Number(btn.dataset.pickSlot) || 1;
+            const pos = this._tpSelection.indexOf(slot);
+            if (pos >= 0) {
+              this._tpSelection.splice(pos, 1);
+            } else if (this._tpSelection.length < pickCount) {
+              this._tpSelection.push(slot);
+            }
+            this._renderDock();
+          });
+        });
+        this.dockEl.querySelector('#bt-tp-clear')?.addEventListener('click', () => {
+          this._tpSelection = [];
+          this._renderDock();
+        });
+        this.dockEl.querySelector('#bt-tp-confirm')?.addEventListener('click', () => {
+          if (this._tpSelection.length !== pickCount) return;
+          const choice = `team ${this._tpSelection.join('')}`;
+          this._tpSelection = [];
+          this.busy = true;
+          if (this.mode === 'online') this.waitingChoice = true;
+          this.tooltip.hide();
+          this._renderDock();
+          this.transport?.sendChoice(choice);
+        });
+        return;
+      }
+
       const myCards = myPokeList.map((p, idx) => {
         const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
         return `
@@ -2284,28 +2621,123 @@ export class BattleView {
       return;
     }
 
-    const forceSwitch = Boolean(req.forceSwitch?.[0]);
-    const activeReq = req.active?.[0] || null;
+    const isDoubles = s.isDoubles();
+    if (isDoubles) {
+      this._initDoublesTurnIfNeeded(req, myPokeList);
+    }
+    const curSlot = isDoubles ? this._dSlot : 0;
+    const forceSwitch = isDoubles ? Boolean(req.forceSwitch?.[curSlot]) : Boolean(req.forceSwitch?.[0]);
+    const activeReq = req.active?.[curSlot] || null;
     const trapped = Boolean(activeReq?.trapped || activeReq?.maybeTrapped);
+    const selfAct = s.getMyActive(curSlot) || myPokeList[curSlot] || null;
     const foeAct = s.getFoeActive(0);
-    const foeTypes = foeAct ? s.getEffectiveTypes(foeAct) : [];
+    const foeTypes = foeAct && !foeAct.fainted ? s.getEffectiveTypes(foeAct) : [];
+    const canUndoDoubles = isDoubles && this._dChoices.some((c, i) => i < curSlot && c && c !== 'pass');
+    const dblStepHtml = isDoubles && selfAct
+      ? `<span class="bt-dbl-step">` +
+        `${canUndoDoubles ? `<button type="button" class="bt-dbl-back" id="bt-dbl-back">← Volver</button>` : ''}` +
+        `<span class="bt-dbl-badge">${curSlot + 1}/2 · ${esc(this.dex.speciesName(selfAct.species))} (${curSlot === 0 ? 'Izq.' : 'Der.'})</span>` +
+        `</span>`
+      : '';
+    const usedSlots = isDoubles ? this._usedSwitchSlots(curSlot) : null;
 
-    // 2x2 Move grid
+    // 2x2 Move grid OR Doubles Target Picker
     let movesHtml = '';
-    if (!forceSwitch && activeReq?.moves?.length) {
+    if (isDoubles && this._dPendingMove) {
+      const pm = this._dPendingMove;
+      const mv = Dex.moves.get(pm.mvId);
+      const [tName, tColor] = this.dex.typeInfo(mv.type);
+      const targets = [];
+      const addTarget = (num, poke, roleLabel, isAlly = false) => {
+        if (!poke) return;
+        const urls = this.dex.spriteUrl(poke.species, { side: 'front', shiny: poke.shiny });
+        const alive = !poke.fainted;
+        let effBadge = '';
+        if (alive && !isAlly && mv.category !== 'Status' && mv.basePower > 0) {
+          const mult = this.dex.effectiveness(mv.type, s.getEffectiveTypes(poke));
+          if (mult === 0) effBadge = '<span class="bt-eff eff-0">×0</span>';
+          else if (mult >= 4) effBadge = '<span class="bt-eff eff-4">×4</span>';
+          else if (mult >= 2) effBadge = '<span class="bt-eff eff-2">×2</span>';
+          else if (mult <= 0.25) effBadge = '<span class="bt-eff eff-q">×¼</span>';
+          else if (mult <= 0.5) effBadge = '<span class="bt-eff eff-h">×½</span>';
+        }
+        targets.push(`
+          <button type="button" class="bt-target-btn${isAlly ? ' ally' : ''}" data-target-num="${num}" ${alive ? '' : 'disabled'}>
+            <img src="${esc(urls.fallback || urls.artFallback)}" alt="" loading="lazy">
+            <div class="bt-target-tx">
+              <b>${esc(this.dex.speciesName(poke.species))}</b>
+              <small>${esc(roleLabel)} · ${alive ? `${Math.round(poke.hpPercent)}% PS` : 'DEB'}</small>
+            </div>
+            ${effBadge}
+          </button>
+        `);
+      };
+      if (['normal', 'any', 'adjacentFoe'].includes(pm.target)) {
+        addTarget('+1', s.getFoeActive(0), 'Rival Izq.', false);
+        addTarget('+2', s.getFoeActive(1), 'Rival Der.', false);
+      }
+      if (['normal', 'any', 'adjacentAlly', 'adjacentAllyOrSelf'].includes(pm.target)) {
+        const allySlot = curSlot === 0 ? 1 : 0;
+        addTarget(`-${allySlot + 1}`, s.getMyActive(allySlot), 'Aliado', true);
+      }
+      if (pm.target === 'adjacentAllyOrSelf') {
+        addTarget(`-${curSlot + 1}`, selfAct, 'Sí mismo', true);
+      }
+      movesHtml = `
+        <div class="bt-dock-sec">
+          <div class="bt-dock-hd">
+            <span class="eyb">Objetivo para <b style="color:${tColor}">${esc(this.dex.moveName(pm.mvId))}</b> (${esc(tName)}) ${dblStepHtml}</span>
+            <button type="button" class="bt-dbl-back" id="bt-tgt-cancel">← Cambiar ataque</button>
+          </div>
+          <div class="bt-target-grid">${targets.join('')}</div>
+        </div>
+      `;
+    } else if (!forceSwitch && activeReq?.moves?.length) {
+      const effPill = (mult, prefix = '', title = '') => {
+        if (mult === 1) return '';
+        let cls = '';
+        let sym = '';
+        if (mult === 0) { cls = 'eff-0'; sym = '×0'; }
+        else if (mult >= 4) { cls = 'eff-4'; sym = '×4'; }
+        else if (mult >= 2) { cls = 'eff-2'; sym = '×2'; }
+        else if (mult <= 0.25) { cls = 'eff-q'; sym = '×¼'; }
+        else if (mult <= 0.5) { cls = 'eff-h'; sym = '×½'; }
+        else return '';
+        return `<span class="bt-eff ${cls}"${title ? ` title="${esc(title)}"` : ''}>${prefix}${sym}</span>`;
+      };
+
+      const foe0 = s.getFoeActive(0);
+      const foe1 = isDoubles ? s.getFoeActive(1) : null;
+      const aliveFoe0 = foe0 && !foe0.fainted ? foe0 : null;
+      const aliveFoe1 = foe1 && !foe1.fainted ? foe1 : null;
+
       const moveBtns = activeReq.moves.map((m, idx) => {
         const mv = Dex.moves.get(m.id || m.move);
         const [tName, tColor] = this.dex.typeInfo(mv.type);
         const esName = this.dex.moveName(mv.id || m.move);
         const disabled = Boolean(m.disabled) || m.pp === 0;
         let effBadge = '';
-        if (foeTypes.length && mv.category !== 'Status' && mv.basePower > 0) {
-          const mult = this.dex.effectiveness(mv.type, foeTypes);
-          if (mult === 0) effBadge = '<span class="bt-eff eff-0">×0</span>';
-          else if (mult >= 4) effBadge = '<span class="bt-eff eff-4">×4</span>';
-          else if (mult >= 2) effBadge = '<span class="bt-eff eff-2">×2</span>';
-          else if (mult <= 0.25) effBadge = '<span class="bt-eff eff-q">×¼</span>';
-          else if (mult <= 0.5) effBadge = '<span class="bt-eff eff-h">×½</span>';
+        const isDamaging = mv.category !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
+        if (isDamaging) {
+          if (isDoubles) {
+            if (aliveFoe0 && aliveFoe1) {
+              const m0 = this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe0));
+              const m1 = this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe1));
+              if (m0 === m1) {
+                effBadge = effPill(m0, '', 'vs ambos rivales');
+              } else {
+                const p0 = effPill(m0, 'I ', `vs ${this.dex.speciesName(aliveFoe0.species)}`);
+                const p1 = effPill(m1, 'D ', `vs ${this.dex.speciesName(aliveFoe1.species)}`);
+                if (p0 || p1) effBadge = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
+              }
+            } else if (aliveFoe0) {
+              effBadge = effPill(this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe0)));
+            } else if (aliveFoe1) {
+              effBadge = effPill(this.dex.effectiveness(mv.type, s.getEffectiveTypes(aliveFoe1)));
+            }
+          } else if (foeTypes.length) {
+            effBadge = effPill(this.dex.effectiveness(mv.type, foeTypes));
+          }
         }
         return `
           <button type="button"
@@ -2329,8 +2761,23 @@ export class BattleView {
         `;
       }).join('');
 
+      const megaBtn = activeReq.canMegaEvo && (!isDoubles || this._dMegaSlot === null)
+        ? (() => {
+            const target = selfAct ? getMegaTargetForSet(selfAct.species, selfAct.item) : null;
+            const label = target ? this.dex.speciesName(target.name) : 'Mega';
+            return `
+              <button type="button"
+                      id="bt-mega-btn"
+                      class="bt-mega-btn${this.megaArmed ? ' on' : ''}">
+                <span>✦ Megaevolucionar</span>
+                <b>${esc(label)}</b>
+              </button>
+            `;
+          })()
+        : '';
+
       const teraType = activeReq.canTerastallize;
-      const teraBtn = teraType
+      const teraBtn = teraType && (!isDoubles || this._dTeraSlot === null)
         ? (() => {
             const [tn, tc] = this.dex.typeInfo(teraType);
             return `
@@ -2352,8 +2799,8 @@ export class BattleView {
       movesHtml = `
         <div class="bt-dock-sec">
           <div class="bt-dock-hd">
-            <span class="eyb">Elige un movimiento ${rivalReadyBadge}</span>
-            ${teraBtn}
+            <span class="eyb">Elige un movimiento ${dblStepHtml} ${rivalReadyBadge}</span>
+            ${megaBtn || teraBtn}
           </div>
           <div class="bt-mv-grid-btn">${moveBtns}</div>
         </div>
@@ -2365,16 +2812,17 @@ export class BattleView {
         : '';
       movesHtml = `
         <div class="bt-force-banner">
-          <b>Debes cambiar de Pokémon ${rivalReadyBadge}</b>
+          <b>Debes cambiar de Pokémon ${dblStepHtml} ${rivalReadyBadge}</b>
           <span>Selecciona un compañero disponible para entrar al combate.</span>
         </div>
       `;
     }
 
+    const activeInfo = isDoubles ? this._renderActiveInfoStrip(curSlot) : infoStrip;
     this.dockEl.innerHTML = `
-      ${infoStrip}
+      ${activeInfo}
       <div class="bt-dock-primary">${movesHtml}</div>
-      <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped })}</div>
+      <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped, usedSlots })}</div>
     `;
   }
 
@@ -2426,6 +2874,9 @@ export class BattleView {
         this.sfx.playHeal();
       } else if (ev.kind === 'boost' || ev.kind === 'unboost') {
         this.sfx.playBoost(ev.kind === 'boost');
+      } else if (ev.kind === 'mega') {
+        this.sfx.playMega();
+        this.sfx.playCry(ev.species, this.dex, 260);
       } else if (ev.kind === 'tera') {
         this.sfx.playTera();
       } else if (ev.kind === 'faint') {

@@ -1,6 +1,11 @@
 import { Dex, toID } from '@pkmn/sim';
 import { CAT_ES, STAT_NAME_ES, TYPE_ES } from '../i18n/SpanishDex.js';
 import {
+  getCompatibleMegaStones,
+  getMegaTargetForSet,
+  isChampionsFormat,
+} from '../engine/ChampionsFormat.js';
+import {
   CUSTOM_FORMATS,
   STAT_KEYS,
   calculateStat,
@@ -351,6 +356,26 @@ export class TeamBuilderView {
     const itemObj = set.item ? Dex.items.get(set.item) : null;
     const itemEs = set.item ? this.dex.itemName(set.item) : '';
     const abilityId = set.ability ? toID(set.ability) : '';
+    const isChamp = isChampionsFormat(team.formatId);
+    const megaTarget = set.item ? getMegaTargetForSet(set.species, set.item) : null;
+    const megaCardHtml = megaTarget ? (() => {
+      const mTypes = (megaTarget.types || []).map((t) => {
+        const [tn, tc] = this.dex.typeInfo(t);
+        return `<span class="tp" style="--tc:${tc}">${esc(tn)}</span>`;
+      }).join('');
+      const mAb = megaTarget.abilities?.[0] ? this.dex.abilityName(megaTarget.abilities[0]) : '—';
+      const mBst = STAT_KEYS.reduce((sum, k) => sum + (megaTarget.baseStats?.[k] || 0), 0);
+      return `
+        <div class="bt-tb-mega-card">
+          ${this._spriteHtml(megaTarget.name, set.shiny, 'bt-tb-mega-img')}
+          <div class="bt-tb-mega-info">
+            <b>✦ ${esc(this.dex.speciesName(megaTarget.name))}</b>
+            <div class="bt-tb-mega-types">${mTypes}</div>
+            <small>${esc(mAb)} · BST ${mBst}</small>
+          </div>
+        </div>
+      `;
+    })() : '';
 
     return `
       <div class="bt-tb-editor cr" style="--tb-tc:${priColor}">
@@ -359,6 +384,7 @@ export class TeamBuilderView {
             ${this._spriteHtml(set.species, set.shiny, 'bt-tb-big-sprite')}
             <div class="bt-tb-types">${typeBadges}</div>
           </div>
+          ${megaCardHtml}
 
           <div class="bt-tb-field">
             <label class="eyb" for="bt-tb-species">Pokémon</label>
@@ -373,10 +399,17 @@ export class TeamBuilderView {
               <label class="eyb" for="bt-tb-nick">Mote</label>
               <input type="text" class="bt-online-input" id="bt-tb-nick" value="${esc(set.name)}" maxlength="18" placeholder="Opcional">
             </div>
-            <div class="bt-tb-field">
-              <label class="eyb" for="bt-tb-tera">Teratipo</label>
-              <select class="bt-online-input" id="bt-tb-tera">${teraOpts}</select>
-            </div>
+            ${isChamp ? `
+              <div class="bt-tb-field">
+                <span class="eyb">Mecánica</span>
+                <div class="bt-tb-champ-note">✦ Megaevolución · Nv. 50</div>
+              </div>
+            ` : `
+              <div class="bt-tb-field">
+                <label class="eyb" for="bt-tb-tera">Teratipo</label>
+                <select class="bt-online-input" id="bt-tb-tera">${teraOpts}</select>
+              </div>
+            `}
           </div>
 
           <div class="bt-tb-row3">
@@ -626,7 +659,14 @@ export class TeamBuilderView {
     });
 
     this.container.querySelector('#bt-tb-fmt')?.addEventListener('change', (e) => {
+      const wasChamp = isChampionsFormat(team.formatId);
       team.formatId = e.target.value;
+      const nowChamp = isChampionsFormat(team.formatId);
+      if (nowChamp && !wasChamp) {
+        team.sets.forEach((s) => { s.level = 50; });
+      } else if (!nowChamp && wasChamp) {
+        team.sets.forEach((s) => { if (s.level === 50) s.level = 100; });
+      }
       this._learnsetKey = '';
       this._persist();
       this._render();
@@ -649,7 +689,7 @@ export class TeamBuilderView {
 
     const addPokemon = () => {
       if (team.sets.length >= 6) return;
-      team.sets.push(createDefaultSet('Garchomp'));
+      team.sets.push(createDefaultSet('Garchomp', team.formatId));
       this.activeSlot = team.sets.length - 1;
       this._learnsetKey = '';
       this._pendingAddFocus = true;
@@ -790,8 +830,8 @@ export class TeamBuilderView {
         return `${this._spriteHtml(s.name, false, 'bt-tb-ac-sp')}<span><b>${esc(this.dex.speciesName(s.name))}</b><small>${esc(s.name)} · BST ${s.bst}</small></span><span class="bt-tb-ac-types">${dots}</span>`;
       },
       (picked) => {
-        const nextSet = createDefaultSet(picked.name);
-        nextSet.level = set.level;
+        const nextSet = createDefaultSet(picked.name, team.formatId);
+        nextSet.level = isChampionsFormat(team.formatId) ? 50 : set.level;
         team.sets[this.activeSlot] = nextSet;
         this._learnsetKey = '';
         this._persist();
@@ -834,9 +874,10 @@ export class TeamBuilderView {
       this._render();
     });
 
-    // Item autocomplete
+    // Item autocomplete (surfaces compatible Mega Stones first when editing Champions M-D teams)
     const itemIn = this.container.querySelector('#bt-tb-item');
     const itemList = this.container.querySelector('#bt-tb-item-list');
+    const compatStones = getCompatibleMegaStones(set.species);
     this._attachAutocomplete(
       itemIn,
       itemList,
@@ -845,12 +886,28 @@ export class TeamBuilderView {
         const all = getAllItemsForFormat(team.formatId);
         const curEs = set.item ? normSearch(this.dex.itemName(set.item)) : '';
         const query = !nq || nq === curEs ? '' : nq;
-        if (!query) return all.slice(0, 16);
-        return all.filter((it) => (
+        if (!query) {
+          if (isChampionsFormat(team.formatId) && compatStones.length) {
+            const megaIds = new Set(compatStones.map((m) => m.id));
+            const megaFirst = compatStones.map((m) => ({ id: m.id, name: m.name, isMegaStone: true, compat: true }));
+            const rest = all.filter((it) => !megaIds.has(it.id)).slice(0, Math.max(0, 16 - megaFirst.length));
+            return megaFirst.concat(rest);
+          }
+          return all.slice(0, 16);
+        }
+        const compatIds = new Set(compatStones.map((m) => m.id));
+        const matches = all.filter((it) => (
           normSearch(it.name).includes(query) || normSearch(this.dex.itemName(it.name)).includes(query)
-        )).slice(0, 18);
+        ));
+        if (isChampionsFormat(team.formatId) && compatIds.size) {
+          matches.sort((a, b) => (compatIds.has(b.id) ? 1 : 0) - (compatIds.has(a.id) ? 1 : 0));
+        }
+        return matches.slice(0, 18);
       },
-      (it) => `<span><b>${esc(this.dex.itemName(it.name))}</b><small>${esc(it.name)}</small></span>`,
+      (it) => {
+        const tag = it.compat ? ' · ✦ Mega' : '';
+        return `<span><b>${esc(this.dex.itemName(it.name))}${tag}</b><small>${esc(it.name)}</small></span>`;
+      },
       (picked) => {
         set.item = picked.name;
         this._persist();

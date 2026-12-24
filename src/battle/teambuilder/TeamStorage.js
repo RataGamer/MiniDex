@@ -1,11 +1,33 @@
 import { Dex, Teams, TeamValidator, toID } from '@pkmn/sim';
 import { TeamGenerators } from '@pkmn/randoms';
+import {
+  CHAMPIONS_VGC_ID,
+  CHAMPIONS_REG_MD_ID,
+  CHAMPIONS_REG_MD_6V6_ID,
+  DEFAULT_CHAMPIONS_SAMPLE_TEAM_TEXT,
+  DEFAULT_CHAMPIONS_VGC_TEAM_TEXT,
+  RANDOM_DOUBLES_ID,
+  buildChampionsTeam,
+  buildChaosTeam,
+  ensureChampionsFormats,
+  isChampionsFormat,
+  isChaosFormat,
+  isDoublesFormat,
+  isMegaSpecies,
+} from '../engine/ChampionsFormat.js';
 
 Teams.setGeneratorFactory(TeamGenerators);
+ensureChampionsFormats();
 
 const TEAMS_STORAGE_KEY = 'minidex_battle_teams_v1';
+const CHAMPIONS_SEEDED_KEY = 'minidex_champions_seeded_v1';
+const CHAMPIONS_VGC_SEEDED_KEY = 'minidex_champions_vgc_seeded_v1';
 
 export const CUSTOM_FORMATS = [
+  { id: CHAMPIONS_VGC_ID, name: 'Champions VGC · Reg M-D (Dobles 4v4)', desc: 'Oficial torneos Nv.50 · Megas · Llevas 6, eliges 4', defaultLevel: 50, isChampions: true, isDoubles: true, pickCount: 4 },
+  { id: CHAMPIONS_REG_MD_ID, name: 'Champions · Reg M-D (3v3)', desc: 'Ranked Individual Nv.50 · Megas · Llevas 6, eliges 3', defaultLevel: 50, isChampions: true, pickCount: 3 },
+  { id: CHAMPIONS_REG_MD_6V6_ID, name: 'Champions · Reg M-D (6v6)', desc: 'Reglas Champions M-D Nv.50 · Megas · 6 contra 6', defaultLevel: 50, isChampions: true, pickCount: 6 },
+  { id: 'gen9doublesou', name: 'Gen 9 Doubles OU', desc: 'Dobles competitivo 6v6', isDoubles: true },
   { id: 'gen9ou', name: 'Gen 9 OU', desc: 'Estándar competitivo 6v6' },
   { id: 'gen9ubers', name: 'Gen 9 Ubers', desc: 'Legendarios permitidos' },
   { id: 'gen9anythinggoes', name: 'Gen 9 Sin límites (AG)', desc: 'Cualquier Pokémon y estrategia' },
@@ -171,6 +193,28 @@ export function normalizeSet(raw = {}) {
   };
 }
 
+export function createChampionsVgcSampleTeam() {
+  const sets = importShowdownText(DEFAULT_CHAMPIONS_VGC_TEAM_TEXT).map((s) => ({ ...s, level: 50 }));
+  return {
+    id: makeId(),
+    name: 'Champions VGC (4v4)',
+    formatId: CHAMPIONS_VGC_ID,
+    sets,
+    updatedAt: Date.now(),
+  };
+}
+
+export function createChampionsSampleTeam() {
+  const sets = importShowdownText(DEFAULT_CHAMPIONS_SAMPLE_TEAM_TEXT).map((s) => ({ ...s, level: 50 }));
+  return {
+    id: makeId(),
+    name: 'Champions M-D (Megas)',
+    formatId: CHAMPIONS_REG_MD_ID,
+    sets,
+    updatedAt: Date.now(),
+  };
+}
+
 export function createSampleTeam() {
   const sets = importShowdownText(DEFAULT_SAMPLE_TEAM_TEXT);
   return {
@@ -196,19 +240,39 @@ export function loadTeams() {
   try {
     const raw = localStorage.getItem(TEAMS_STORAGE_KEY);
     if (!raw) {
-      const starter = [createSampleTeam()];
+      const starter = [createChampionsVgcSampleTeam(), createChampionsSampleTeam(), createSampleTeam()];
       saveTeams(starter);
+      try {
+        localStorage.setItem(CHAMPIONS_SEEDED_KEY, '1');
+        localStorage.setItem(CHAMPIONS_VGC_SEEDED_KEY, '1');
+      } catch { /* ignore */ }
       return starter;
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((t) => ({
+    const teams = parsed.map((t) => ({
       id: t.id || makeId(),
       name: String(t.name || 'Equipo').slice(0, 32),
       formatId: CUSTOM_FORMATS.some((f) => f.id === t.formatId) ? t.formatId : 'gen9ou',
       sets: Array.isArray(t.sets) ? t.sets.slice(0, 6).map(normalizeSet) : [],
       updatedAt: Number(t.updatedAt) || Date.now(),
     }));
+    // Seed a starter Champions Reg M-D team once for existing users without touching their saved teams.
+    let seeded = false;
+    try { seeded = Boolean(localStorage.getItem(CHAMPIONS_SEEDED_KEY)); } catch { /* ignore */ }
+    if (!seeded && !teams.some((t) => isChampionsFormat(t.formatId))) {
+      teams.unshift(createChampionsSampleTeam());
+      saveTeams(teams);
+      try { localStorage.setItem(CHAMPIONS_SEEDED_KEY, '1'); } catch { /* ignore */ }
+    }
+    let vgcSeeded = false;
+    try { vgcSeeded = Boolean(localStorage.getItem(CHAMPIONS_VGC_SEEDED_KEY)); } catch { /* ignore */ }
+    if (!vgcSeeded && !teams.some((t) => t.formatId === CHAMPIONS_VGC_ID)) {
+      teams.unshift(createChampionsVgcSampleTeam());
+      saveTeams(teams);
+      try { localStorage.setItem(CHAMPIONS_VGC_SEEDED_KEY, '1'); } catch { /* ignore */ }
+    }
+    return teams;
   } catch {
     return [];
   }
@@ -222,14 +286,14 @@ export function saveTeams(teams) {
   }
 }
 
-export function createDefaultSet(speciesName) {
+export function createDefaultSet(speciesName, formatId = 'gen9ou') {
   const sp = Dex.species.get(speciesName || 'Pikachu');
   return normalizeSet({
     species: sp.exists ? sp.name : speciesName,
     ability: sp.exists ? (sp.abilities?.[0] || '') : '',
     teraType: sp.exists ? (sp.types?.[0] || 'Normal') : 'Normal',
     nature: 'Serious',
-    level: 100,
+    level: isChampionsFormat(formatId) ? 50 : 100,
     moves: ['', '', '', ''],
   });
 }
@@ -252,10 +316,12 @@ export function exportShowdownText(sets) {
   return Teams.export(cleaned).trim();
 }
 
-export function packSets(sets) {
+export function packSets(sets, formatId = '') {
   if (!Array.isArray(sets) || !sets.length) return '';
+  const clamp50 = isChampionsFormat(formatId);
   const cleaned = sets.map((s) => ({
     ...s,
+    level: clamp50 ? 50 : s.level,
     moves: (s.moves || []).filter(Boolean),
     name: s.name && toID(s.name) !== toID(s.species) ? s.name : '',
   }));
@@ -278,11 +344,19 @@ export function translateValidationError(err) {
     .replace(/EVs cannot be higher than 252\.?/gi, 'ningún EV puede superar 252.')
     .replace(/has an invalid ability \(([^)]+)\)\.?/gi, 'tiene una habilidad no válida ($1).')
     .replace(/You must bring at least (\d+) Pokemon\.?/gi, 'Debes llevar al menos $1 Pokémon.')
-    .replace(/You are limited to (\d+) of each Pokemon by Species Clause\.?/gi, 'No puedes repetir la misma especie (Species Clause: máx. $1).');
+    .replace(/You are limited to (\d+) of each Pokemon by Species Clause\.?/gi, 'No puedes repetir la misma especie (Species Clause: máx. $1).')
+    .replace(/You are limited to (\d+) of each item by Item Clause\.?/gi, 'No puedes repetir el mismo objeto (Item Clause: máx. $1).')
+    .replace(/\(You have more than (\d+) ([^)]+)\)/gi, '(Tienes más de $1 $2)')
+    .replace(/is tagged Restricted Legendary, which is banned\.?/gi, 'es un legendario restringido y está prohibido en este formato.')
+    .replace(/is tagged Mythical, which is banned\.?/gi, 'es un Pokémon singular y está prohibido en este formato.')
+    .replace(/Restricted Legendary/gi, 'Legendario restringido')
+    .replace(/Mythical/gi, 'Pokémon singular')
+    .replace(/must be at least level (\d+)\.?/gi, 'debe ser al menos nivel $1.');
   return msg;
 }
 
 export function validateTeamForFormat(sets, formatId = 'gen9ou') {
+  ensureChampionsFormats();
   if (!Array.isArray(sets) || !sets.length) {
     return { valid: false, errors: ['Añade al menos 1 Pokémon al equipo.'] };
   }
@@ -295,8 +369,10 @@ export function validateTeamForFormat(sets, formatId = 'gen9ou') {
     };
   }
   try {
+    const clamp50 = isChampionsFormat(formatId);
     const cleaned = sets.map((s) => ({
       ...s,
+      level: clamp50 ? 50 : s.level,
       moves: (s.moves || []).filter(Boolean),
     }));
     const validator = new TeamValidator(formatId);
@@ -337,18 +413,25 @@ export function totalEvs(evs = {}) {
 }
 
 export function getAllSpeciesForFormat(formatId = 'gen9ou') {
+  const isChamp = isChampionsFormat(formatId);
   const isNatDex = formatId === 'gen9nationaldex';
-  const cacheKey = isNatDex ? 'natdex' : 'sv';
+  const cacheKey = isChamp ? 'champions' : isNatDex ? 'natdex' : 'sv';
   if (_speciesCache.has(cacheKey)) return _speciesCache.get(cacheKey);
 
   const list = Dex.species.all()
     .filter((sp) => {
       if (!sp.exists || sp.num <= 0) return false;
-      if (sp.isNonstandard === 'CAP' || sp.isNonstandard === 'Custom' || sp.isNonstandard === 'Future') return false;
-      if (!isNatDex && sp.isNonstandard === 'Past') return false;
+      if (sp.isNonstandard === 'CAP' || sp.isNonstandard === 'Custom' || sp.isNonstandard === 'Future' || sp.isNonstandard === 'LGPE') return false;
+      if (!isNatDex && !isChamp && sp.isNonstandard === 'Past') return false;
       if (sp.isNonstandard === 'Gigantamax') return false;
       if (sp.name.includes('-Totem') || sp.name.includes('-Gmax')) return false;
-      if (sp.battleOnly && !sp.name.includes('Mega')) return false;
+      if (isChamp) {
+        if (sp.battleOnly || isMegaSpecies(sp)) return false;
+        const tags = sp.tags || [];
+        if (tags.includes('Restricted Legendary') || tags.includes('Mythical')) return false;
+      } else if (sp.battleOnly && !sp.name.includes('Mega')) {
+        return false;
+      }
       return true;
     })
     .map((sp) => {
@@ -370,20 +453,27 @@ export function getAllSpeciesForFormat(formatId = 'gen9ou') {
 }
 
 export function getAllItemsForFormat(formatId = 'gen9ou') {
+  const isChamp = isChampionsFormat(formatId);
   const isNatDex = formatId === 'gen9nationaldex';
-  const cacheKey = isNatDex ? 'natdex' : 'sv';
+  const cacheKey = isChamp ? 'champions' : isNatDex ? 'natdex' : 'sv';
   if (_itemsCache.has(cacheKey)) return _itemsCache.get(cacheKey);
 
   const list = Dex.items.all()
     .filter((it) => {
       if (!it.exists) return false;
-      if (it.isNonstandard === 'CAP' || it.isNonstandard === 'Custom' || it.isNonstandard === 'Future') return false;
+      if (it.isNonstandard === 'CAP' || it.isNonstandard === 'Custom' || it.isNonstandard === 'LGPE') return false;
+      if (isChamp) {
+        if (it.zMove) return false;
+        return true;
+      }
+      if (it.isNonstandard === 'Future') return false;
       if (!isNatDex && it.isNonstandard === 'Past') return false;
       return true;
     })
     .map((it) => ({
       id: it.id,
       name: it.name,
+      isMegaStone: Boolean(it.megaStone),
       shortDesc: it.shortDesc || it.desc || '',
     }));
 
@@ -395,7 +485,8 @@ export function getAllItemsForFormat(formatId = 'gen9ou') {
 export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
   const sp = Dex.species.get(speciesName);
   if (!sp.exists) return [];
-  const isNatDex = formatId === 'gen9nationaldex';
+  const isChamp = isChampionsFormat(formatId);
+  const isNatDex = formatId === 'gen9nationaldex' || isChamp;
   const cacheKey = `${sp.id}|${isNatDex ? 'nat' : 'sv'}`;
   if (_learnsetCache.has(cacheKey)) return _learnsetCache.get(cacheKey);
 
@@ -465,7 +556,18 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
   return moves;
 }
 
-export function buildBotOpponentTeam() {
+export function buildBotOpponentTeam(formatId = 'gen9ou') {
+  if (isChampionsFormat(formatId)) {
+    return buildChampionsTeam();
+  }
+  if (isChaosFormat(formatId)) {
+    return buildChaosTeam();
+  }
+  if (isDoublesFormat(formatId)) {
+    const generated = Teams.generate(RANDOM_DOUBLES_ID);
+    const leveled = generated.slice(0, 6).map((s) => ({ ...s, level: 100 }));
+    return Teams.pack(leveled);
+  }
   const generated = Teams.generate('gen9randombattle');
   const leveled = generated.slice(0, 6).map((s) => ({
     ...s,

@@ -1,4 +1,5 @@
 import { Dex, toID } from '@pkmn/sim';
+import { isMegaSpecies } from '../engine/ChampionsFormat.js';
 
 export const TYPE_ES = {
   normal: ['Normal', '#a8a77a'],
@@ -129,6 +130,7 @@ const FORM_ES = {
   mega: 'Mega',
   megax: 'Mega X',
   megay: 'Mega Y',
+  megaz: 'Mega Z',
   gmax: 'Gigamax',
   therian: 'Tótem',
   incarnate: 'Avatar',
@@ -276,7 +278,12 @@ export class SpanishDex {
 
     const formeId = toID(sp.forme);
     if (REGION_ES[formeId]) return `${baseEs} de ${REGION_ES[formeId]}`;
-    if (formeId.startsWith('mega')) return `Mega-${baseEs}${formeId === 'megax' ? ' X' : formeId === 'megay' ? ' Y' : ''}`;
+    if (isMegaSpecies(sp) || formeId.includes('mega')) {
+      if (formeId.endsWith('megax')) return `Mega-${baseEs} X`;
+      if (formeId.endsWith('megay')) return `Mega-${baseEs} Y`;
+      if (formeId.endsWith('megaz')) return `Mega-${baseEs} Z`;
+      return `Mega-${baseEs}`;
+    }
     if (formeId === 'gmax') return `${baseEs} Gigamax`;
     const mapped = FORM_ES[formeId];
     if (mapped) return `${baseEs} (${mapped})`;
@@ -298,7 +305,13 @@ export class SpanishDex {
   itemName(nameOrId) {
     const it = Dex.items.get(nameOrId);
     const id = it.id || toID(nameOrId);
-    return this.maps.objeto.get(id)?.es || it.name || String(nameOrId || '');
+    const mapped = this.maps.objeto.get(id)?.es;
+    if (mapped) return mapped;
+    const raw = it.name || String(nameOrId || '');
+    if (it.megaStone) {
+      return raw.replace(/ite(\s+[XYZ])?$/i, (_, suf) => `ita${suf || ''}`);
+    }
+    return raw;
   }
 
   conditionName(raw) {
@@ -355,11 +368,32 @@ export class SpanishDex {
   spriteUrl(speciesName, { side = 'front', shiny = false } = {}) {
     const sp = Dex.species.get(speciesName);
     const num = sp.num || 0;
-    const entry = this.speciesEntry(speciesName);
-    const apiId = entry?.id || num;
+    const fullId = toID(sp.name || speciesName);
+    const direct = this.maps.pokemon.get(fullId);
     const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
     const shinySeg = shiny ? 'shiny/' : '';
     const backSeg = side === 'back' ? 'back/' : '';
+
+    if (isMegaSpecies(sp) && !direct) {
+      const sid = sp.spriteid || fullId;
+      const sdAniDir = `ani${side === 'back' ? '-back' : ''}${shiny ? '-shiny' : ''}`;
+      const sdGen5Dir = `gen5${side === 'back' ? '-back' : ''}${shiny ? '-shiny' : ''}`;
+      const sdFrontGen5 = `gen5${shiny ? '-shiny' : ''}`;
+      const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
+      const baseApiId = baseEntry?.id || num;
+      // Showdown often has front gen5 sprites for new Z-A / Champions Megas before animated back sprites exist.
+      // Fall back to the real Mega front sprite (instead of base form!) so the player visibly sees the Mega.
+      return {
+        primary: `https://play.pokemonshowdown.com/sprites/${sdAniDir}/${sid}.gif`,
+        fallback: `https://play.pokemonshowdown.com/sprites/${sdGen5Dir}/${sid}.png`,
+        artFallback: side === 'back'
+          ? `https://play.pokemonshowdown.com/sprites/${sdFrontGen5}/${sid}.png`
+          : (baseApiId ? `${base}other/showdown/${backSeg}${shinySeg}${baseApiId}.gif` : ''),
+      };
+    }
+
+    const entry = direct || this.speciesEntry(speciesName);
+    const apiId = entry?.id || num;
     const fallback = apiId
       ? `${base}${backSeg}${shinySeg}${apiId}.png`
       : '';
@@ -375,9 +409,27 @@ export class SpanishDex {
   miniIconUrl(speciesName) {
     const sp = Dex.species.get(speciesName);
     const num = sp.num || 0;
-    const entry = this.speciesEntry(speciesName);
-    const apiId = entry?.id || num;
+    const fullId = toID(sp.name || speciesName);
+    const direct = this.maps.pokemon.get(fullId);
     const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+
+    if (isMegaSpecies(sp) && !direct) {
+      const sid = sp.spriteid || fullId;
+      const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
+      const baseApiId = baseEntry?.id || num;
+      return {
+        primary: `https://play.pokemonshowdown.com/sprites/gen5/${sid}.png`,
+        fallback: baseApiId > 0 && baseApiId <= 905
+          ? `${base}versions/generation-viii/icons/${baseApiId}.png`
+          : baseApiId > 0
+            ? `${base}${baseApiId}.png`
+            : '',
+        artFallback: baseApiId > 0 ? `${base}other/official-artwork/${baseApiId}.png` : '',
+      };
+    }
+
+    const entry = direct || this.speciesEntry(speciesName);
+    const apiId = entry?.id || num;
     if (apiId > 0 && apiId <= 905) {
       return {
         primary: `${base}versions/generation-viii/icons/${apiId}.png`,

@@ -1,4 +1,5 @@
 import { Dex, toID } from '@pkmn/sim';
+import { isMegaSpecies } from './ChampionsFormat.js';
 
 const EXTENDER_ITEMS = {
   sunnyday: 'heatrock',
@@ -57,6 +58,7 @@ function createPokemonState(sideId) {
     teraType: null,
     teraRevealed: false,
     terastallized: false,
+    isMega: false,
     hp: 100,
     maxhp: 100,
     hpPercent: 100,
@@ -181,6 +183,7 @@ export class BattleState {
     };
     this.request = null;
     this.waiting = false;
+    this.pickedTeamSize = null;
     this.ended = false;
     this.winner = null; // name or null for tie
     this.winnerSide = null;
@@ -304,6 +307,9 @@ export class BattleState {
           prev.teraRevealed = true;
           prev.teraType = rp.terastallized;
         }
+        if (isMegaSpecies(det.species)) {
+          prev.isMega = true;
+        }
         prev.hp = cond.hp;
         if (cond.fainted && prev.maxhp > 100) {
           // Keep previously known exact maxHP on fainted own Pokémon
@@ -364,10 +370,24 @@ export class BattleState {
       side.pokemon = nextList;
       side.totalPokemon = nextList.length;
 
-      // Sync active pointers
+      // Detect doubles from request immediately (even before |gametype| or on resume)
+      if ((Array.isArray(req.active) && req.active.length > 1) || (Array.isArray(req.forceSwitch) && req.forceSwitch.length > 1)) {
+        this.gametype = 'doubles';
+        if (this.sides.p1.active.length < 2) this.sides.p1.active.push(null);
+        if (this.sides.p2.active.length < 2) this.sides.p2.active.push(null);
+      }
+
+      // Keep already-on-field active pointers synced with updated Pokemon objects,
+      // but NEVER place a Pokemon onto an empty field slot before |switch| plays.
       const activeCount = this.gametype === 'doubles' ? 2 : 1;
       for (let i = 0; i < activeCount; i++) {
-        side.active[i] = side.pokemon[i]?.active ? side.pokemon[i] : side.active[i];
+        if (!side.active[i]) continue;
+        const rp = side.pokemon[i];
+        if (rp?.active) {
+          side.active[i] = rp;
+        } else if (!rp?.fainted && !req.teamPreview) {
+          side.active[i] = null;
+        }
       }
 
       // Sync exact active move PP from request.active
@@ -573,6 +593,15 @@ export class BattleState {
       }
 
       case 'teampreview': {
+        this.pickedTeamSize = parseInt(args[0], 10) || null;
+        break;
+      }
+
+      case 'start': {
+        if (this.pickedTeamSize) {
+          this.sides.p1.totalPokemon = Math.min(this.sides.p1.totalPokemon || 6, this.pickedTeamSize);
+          this.sides.p2.totalPokemon = Math.min(this.sides.p2.totalPokemon || 6, this.pickedTeamSize);
+        }
         break;
       }
 
@@ -664,8 +693,24 @@ export class BattleState {
         break;
       }
 
+      case 'swap': {
+        const [ident, posStr] = args;
+        const parsed = parseIdent(ident);
+        const side = this._getSide(parsed.side);
+        const fromIdx = parsed.slotIndex || 0;
+        const toIdx = parseInt(posStr, 10);
+        if (!Number.isNaN(toIdx) && side.active[fromIdx] !== undefined && side.active[toIdx] !== undefined && fromIdx !== toIdx) {
+          const tmp = side.active[fromIdx];
+          side.active[fromIdx] = side.active[toIdx];
+          side.active[toIdx] = tmp;
+        }
+        break;
+      }
+
       case 'move': {
         const [ident, moveName, targetIdent] = args;
+        const parsedAtt = parseIdent(ident);
+        const parsedTgt = targetIdent ? parseIdent(targetIdent) : null;
         const p = this._findPokemon(ident);
         const target = targetIdent ? this._findPokemon(targetIdent) : null;
         if (!p) break;
@@ -677,7 +722,10 @@ export class BattleState {
         this.pendingAnimEvents.push({
           kind: 'attack',
           side: p.side,
+          slot: parsedAtt.slotIndex || 0,
           targetSide: target?.side || (p.side === this.mySide ? this.foeSide : this.mySide),
+          targetSlot: parsedTgt ? (parsedTgt.slotIndex || 0) : 0,
+          isSpread: mv.target === 'allAdjacentFoes' || mv.target === 'allAdjacent' || mv.target === 'all',
           moveType: (mv.type || 'Normal').toLowerCase(),
           category: mv.category || 'Physical',
           moveId: mv.id || toID(moveName),
@@ -719,6 +767,7 @@ export class BattleState {
           this.pendingAnimEvents.push({
             kind: 'damage',
             side: p.side,
+            slot: parseIdent(ident).slotIndex || 0,
             delta: Math.abs(Math.round(delta)),
             from: tags.from || null,
           });
@@ -726,6 +775,7 @@ export class BattleState {
           this.pendingAnimEvents.push({
             kind: 'heal',
             side: p.side,
+            slot: parseIdent(ident).slotIndex || 0,
             delta: Math.abs(Math.round(delta)),
           });
         }
@@ -764,7 +814,7 @@ export class BattleState {
         p.status = '';
         p.volatiles.clear();
         p.boosts = createEmptyBoosts();
-        this.pendingAnimEvents.push({ kind: 'faint', side: p.side });
+        this.pendingAnimEvents.push({ kind: 'faint', side: p.side, slot: parseIdent(args[0]).slotIndex || 0 });
         this._pushEvent({
           type: 'faint',
           side: p.side,
@@ -779,7 +829,7 @@ export class BattleState {
         if (!p) break;
         p.status = (status || '').toLowerCase();
         this._recordFromTag(p, tags);
-        this.pendingAnimEvents.push({ kind: 'status', side: p.side, status: p.status });
+        this.pendingAnimEvents.push({ kind: 'status', side: p.side, slot: parseIdent(ident).slotIndex || 0, status: p.status });
         if (!tags.silent) {
           this._pushEvent({
             type: 'status',
@@ -830,6 +880,7 @@ export class BattleState {
         this.pendingAnimEvents.push({
           kind: cmd === '-boost' ? 'boost' : 'unboost',
           side: p.side,
+          slot: parseIdent(ident).slotIndex || 0,
           stat,
           amount: rawAmt,
         });
@@ -1047,6 +1098,7 @@ export class BattleState {
         this.pendingAnimEvents.push({
           kind: 'tera',
           side: p.side,
+          slot: parseIdent(ident).slotIndex || 0,
           teraType: (teraType || 'normal').toLowerCase(),
         });
         this._pushEvent({
@@ -1058,22 +1110,53 @@ export class BattleState {
         break;
       }
 
+      case '-mega': {
+        const [ident, _speciesRaw, itemName] = args;
+        const p = this._findPokemon(ident);
+        if (!p) break;
+        p.isMega = true;
+        if (itemName) this._revealItem(p, itemName, false);
+        const msp = Dex.species.get(p.species);
+        if (msp.exists && msp.abilities?.[0] && !msp.abilities?.[1] && !msp.abilities?.H) {
+          this._revealAbility(p, msp.abilities[0]);
+        }
+        this.pendingAnimEvents.push({
+          kind: 'mega',
+          side: p.side,
+          slot: parseIdent(ident).slotIndex || 0,
+          species: p.species,
+          item: itemName || '',
+        });
+        this._pushEvent({
+          type: 'mega',
+          side: p.side,
+          pokemon: this._ref(p),
+          itemId: toID(itemName || ''),
+          itemName: itemName || '',
+        });
+        break;
+      }
+
       case 'detailschange':
       case '-formechange': {
         const [ident, details] = args;
         const p = this._findPokemon(ident);
         if (!p) break;
         const det = parseDetails(details);
+        const megaNow = isMegaSpecies(det.species);
         p.species = det.species;
         p.speciesId = det.speciesId;
         if (det.level) p.level = det.level;
         if (det.gender) p.gender = det.gender;
-        this._pushEvent({
-          type: 'forme',
-          side: p.side,
-          pokemon: this._ref(p),
-          species: det.species,
-        });
+        if (megaNow) p.isMega = true;
+        if (!megaNow || cmd === '-formechange') {
+          this._pushEvent({
+            type: 'forme',
+            side: p.side,
+            pokemon: this._ref(p),
+            species: det.species,
+          });
+        }
         break;
       }
 
@@ -1238,6 +1321,10 @@ export class BattleState {
     const ev = this.pendingAnimEvents;
     this.pendingAnimEvents = [];
     return ev;
+  }
+
+  isDoubles() {
+    return this.gametype === 'doubles';
   }
 
   getMySide() {

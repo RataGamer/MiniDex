@@ -12,6 +12,7 @@ const BEAT_DELAYS = {
   '-damage': 1080,
   '-heal': 960,
   faint: 1220,
+  '-mega': 1380,
   '-terastallize': 1380,
   '-status': 900,
   '-curestatus': 780,
@@ -87,10 +88,21 @@ export class TurnQueue {
     const rawLines = chunk.split('\n');
     let pendingInstant = [];
 
-    for (const line of rawLines) {
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i];
       const cmd = getCmd(line);
       if (!cmd || isSilentLine(line)) {
         pendingInstant.push(line);
+        continue;
+      }
+
+      if (cmd === 'detailschange' && i + 1 < rawLines.length && getCmd(rawLines[i + 1]) === '-mega') {
+        if (pendingInstant.length) {
+          this._queue.push({ lines: pendingInstant, delay: 0 });
+          pendingInstant = [];
+        }
+        this._queue.push({ lines: [line, rawLines[i + 1]], delay: BEAT_DELAYS['-mega'] });
+        i += 1;
         continue;
       }
 

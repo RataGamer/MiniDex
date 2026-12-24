@@ -192,6 +192,13 @@ export class SfxPlayer {
     this._playTone({ freq: 784, type: 'sine', duration: 0.18, gainScale: 0.24, startOffset: 0.16 });
   }
 
+  playMega() {
+    this._playTone({ freq: 523, endFreq: 784, type: 'triangle', duration: 0.2, gainScale: 0.24 });
+    this._playTone({ freq: 659, endFreq: 988, type: 'sine', duration: 0.24, gainScale: 0.24, startOffset: 0.08 });
+    this._playTone({ freq: 784, endFreq: 1175, type: 'triangle', duration: 0.28, gainScale: 0.22, startOffset: 0.16 });
+    this._playTone({ freq: 1047, endFreq: 1568, type: 'sine', duration: 0.34, gainScale: 0.2, startOffset: 0.24 });
+  }
+
   playTera() {
     this._playTone({ freq: 659, endFreq: 1318, type: 'sine', duration: 0.22, gainScale: 0.26 });
     this._playTone({ freq: 988, endFreq: 1568, type: 'triangle', duration: 0.26, gainScale: 0.22, startOffset: 0.06 });

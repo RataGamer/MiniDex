@@ -1,7 +1,17 @@
 import { BattleStreams, Teams, RandomPlayerAI } from '@pkmn/sim';
 import { TeamGenerators } from '@pkmn/randoms';
+import {
+  RANDOM_DOUBLES_ID,
+  RANDOM_SINGLES_ID,
+  buildChampionsTeam,
+  buildChaosTeam,
+  ensureChampionsFormats,
+  isChampionsFormat,
+  isChaosFormat,
+} from './ChampionsFormat.js';
 
 Teams.setGeneratorFactory(TeamGenerators);
+ensureChampionsFormats();
 
 /**
  * Local bot transport using @pkmn/sim BattleStream.
@@ -38,8 +48,15 @@ export class LocalBotTransport {
     const battleStream = new BattleStreams.BattleStream();
     this.streams = BattleStreams.getPlayerStreams(battleStream);
 
-    const p1Team = this.p1Team || Teams.pack(Teams.generate('gen9randombattle'));
-    const p2Team = this.p2Team || Teams.pack(Teams.generate('gen9randombattle'));
+    ensureChampionsFormats();
+    const generateTeam = () => {
+      if (isChampionsFormat(this.formatId)) return buildChampionsTeam();
+      if (isChaosFormat(this.formatId)) return buildChaosTeam();
+      if (this.formatId === RANDOM_DOUBLES_ID) return Teams.pack(Teams.generate(RANDOM_DOUBLES_ID));
+      return Teams.pack(Teams.generate(RANDOM_SINGLES_ID));
+    };
+    const p1Team = this.p1Team || generateTeam();
+    const p2Team = this.p2Team || generateTeam();
 
     // Start p1 listener (only p1's fog-of-war view!)
     (async () => {
@@ -53,8 +70,8 @@ export class LocalBotTransport {
       }
     })();
 
-    // Start bot on p2 stream
-    this.ai = new RandomPlayerAI(this.streams.p2);
+    // Start bot on p2 stream (enable Mega Evolution frequency for Champions Reg M-D!)
+    this.ai = new RandomPlayerAI(this.streams.p2, { mega: 0.85 });
     void this.ai.start().catch((err) => {
       if (!this.destroyed) this.onError(err);
     });

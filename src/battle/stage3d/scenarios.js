@@ -3,6 +3,15 @@ import * as THREE from 'three';
 export const SELF_POS = new THREE.Vector3(-3.6, 0, 1.9);
 export const FOE_POS = new THREE.Vector3(3.6, 0, -2.1);
 
+export const DOUBLES_SELF_POS = [
+  new THREE.Vector3(-4.95, 0, 1.25),
+  new THREE.Vector3(-1.35, 0, 2.7),
+];
+export const DOUBLES_FOE_POS = [
+  new THREE.Vector3(1.35, 0, -2.75),
+  new THREE.Vector3(4.95, 0, -1.25),
+];
+
 export const SCENARIOS = [
   { id: 'random', name: 'Aleatorio', icon: '🎲', desc: 'Cambia de escenario en cada combate' },
   { id: 'champions', name: 'Estadio Campeones', icon: '🏟️', desc: 'Arena nocturna con focos y anillos luminosos' },
