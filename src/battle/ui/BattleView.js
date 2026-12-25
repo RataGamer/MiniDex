@@ -451,7 +451,7 @@ export class BattleView {
         </div>
 
         <div class="bt-credits">
-          <b>Créditos y aviso legal:</b> Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT). Audio y fondos: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.
+          Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT). Audio y fondos: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.
         </div>
       </div>
     `;

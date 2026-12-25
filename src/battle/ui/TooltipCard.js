@@ -164,8 +164,8 @@ export class TooltipCard {
     const isActionSwitch = target.matches('button[data-switch-slot]') && !target.disabled;
     if (isActionMove || isActionSwitch) return;
 
-    // Own Team Preview pick cards: quick tap selects slot, short long-press inspects
-    if (target.hasAttribute('data-pick-idx')) {
+    // Own Team Preview dock pick cards: quick tap selects slot, short long-press inspects
+    if (target.hasAttribute('data-pick-slot')) {
       this._longPressTimer = setTimeout(() => {
         this._longPressFired = true;
         this._pinned = true;
@@ -187,8 +187,8 @@ export class TooltipCard {
     const target = info.target;
     if (!target || !target.isConnected) return;
 
-    // Actionable move / switch / Team Preview pick cards handle their own tap
-    if (target.hasAttribute('data-pick-idx')) return;
+    // Actionable move / switch / Team Preview dock pick cards handle their own tap
+    if (target.hasAttribute('data-pick-slot')) return;
     if (target.matches('button[data-move-slot]') && !target.disabled) return;
     if (target.matches('button[data-switch-slot]') && !target.disabled) return;
 
@@ -214,6 +214,7 @@ export class TooltipCard {
     this._pinned = false;
     this.el.classList.remove('on', 'pinned');
     this.el.hidden = true;
+    this.el.style.maxHeight = '';
     if (wasVisible && this._onHide) this._onHide();
   }
 
@@ -245,17 +246,85 @@ export class TooltipCard {
   }
 
   _position(anchor) {
+    this.el.style.maxHeight = '';
     const r = anchor.getBoundingClientRect();
     const pad = 10;
+    const gap = 10;
     const w = this.el.offsetWidth || 310;
     const h = this.el.offsetHeight || 220;
     let left = r.left + r.width / 2 - w / 2;
     left = Math.max(pad, Math.min(window.innerWidth - w - pad, left));
-    let top = r.top - h - 10;
-    if (top < pad) {
-      top = Math.min(window.innerHeight - h - pad, r.bottom + 10);
+
+    let top;
+    const tpGrid = anchor.closest?.('.bt-tpa-grid');
+    if (tpGrid) {
+      const gr = tpGrid.getBoundingClientRect();
+      const preferBelow = (r.top + r.height / 2) >= (gr.top + gr.height / 2) - 2;
+      const spaceAbove = Math.max(0, r.top - pad - gap);
+      const spaceBelow = Math.max(0, window.innerHeight - r.bottom - pad - gap);
+
+      if (window.innerWidth >= 860) {
+        const placeSide = () => {
+          const rightPos = r.right + 12;
+          const leftPos = r.left - w - 12;
+          if (rightPos + w <= window.innerWidth - pad) {
+            left = rightPos;
+            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top + r.height / 2 - h / 2));
+            return true;
+          }
+          if (leftPos >= pad) {
+            left = leftPos;
+            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top + r.height / 2 - h / 2));
+            return true;
+          }
+          return false;
+        };
+
+        if (!preferBelow) {
+          if (spaceAbove >= h) {
+            top = r.top - h - gap;
+          } else if (spaceBelow >= h) {
+            top = r.bottom + gap;
+          } else if (!placeSide()) {
+            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top - h - gap));
+          }
+        } else if (spaceBelow >= h) {
+          top = r.bottom + gap;
+        } else if (!placeSide()) {
+          if (spaceAbove >= h) {
+            top = r.top - h - gap;
+          } else {
+            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.bottom + gap));
+          }
+        }
+      } else {
+        const minFit = Math.min(h, 160);
+        if (preferBelow) {
+          if (spaceBelow >= minFit || spaceBelow >= spaceAbove) {
+            if (h > spaceBelow) this.el.style.maxHeight = `${Math.floor(spaceBelow)}px`;
+            top = r.bottom + gap;
+          } else {
+            if (h > spaceAbove) this.el.style.maxHeight = `${Math.floor(spaceAbove)}px`;
+            const usedH = Math.min(h, spaceAbove);
+            top = Math.max(pad, r.top - usedH - gap);
+          }
+        } else if (spaceAbove >= minFit || spaceAbove >= spaceBelow) {
+          if (h > spaceAbove) this.el.style.maxHeight = `${Math.floor(spaceAbove)}px`;
+          const usedH = Math.min(h, spaceAbove);
+          top = Math.max(pad, r.top - usedH - gap);
+        } else {
+          if (h > spaceBelow) this.el.style.maxHeight = `${Math.floor(spaceBelow)}px`;
+          top = r.bottom + gap;
+        }
+      }
+    } else {
+      top = r.top - h - gap;
+      if (top < pad) {
+        top = Math.min(window.innerHeight - h - pad, r.bottom + gap);
+      }
+      if (top < pad) top = pad;
     }
-    if (top < pad) top = pad;
+
     this.el.style.left = `${Math.round(left)}px`;
     this.el.style.top = `${Math.round(top)}px`;
   }
