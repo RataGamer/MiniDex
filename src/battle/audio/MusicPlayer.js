@@ -1,6 +1,7 @@
 const SHOWDOWN_AUDIO_BASE = 'https://play.pokemonshowdown.com/audio/';
 const AUDIO_DB_NAME = 'minidex_battle_audio';
 const AUDIO_STORE = 'tracks';
+const MAX_CACHED_BUFFERS = 6;
 
 export const MUSIC_TRACKS = [
   {
@@ -72,6 +73,8 @@ export const MUSIC_TRACKS = [
     sub: 'Espada / Escudo',
     icon: '⚔️',
     localFile: './audio/swsh-trainer.mp3',
+    loopStart: 12.566304,
+    loopEnd: 96.287234,
     builtIn: false,
   },
   {
@@ -80,6 +83,8 @@ export const MUSIC_TRACKS = [
     sub: 'Escarlata / Púrpura',
     icon: '🍇',
     localFile: './audio/sv-trainer.mp3',
+    loopStart: 6.254014,
+    loopEnd: 89.619342,
     builtIn: false,
   },
   {
@@ -88,6 +93,8 @@ export const MUSIC_TRACKS = [
     sub: 'Versus Entrenador',
     icon: '🏆',
     localFile: './audio/champions-trainer.mp3',
+    loopStart: 12.91907,
+    loopEnd: 99.378707,
     builtIn: false,
   },
 ];
@@ -158,14 +165,60 @@ async function idbDelete(key) {
   });
 }
 
+function detectTrimmedBounds(buffer) {
+  const dur = buffer?.duration || 0;
+  if (!buffer || dur <= 1.0) return { start: 0, end: dur };
+  const sr = buffer.sampleRate;
+  const ch0 = buffer.getChannelData(0);
+  const threshold = 0.002; // ~ -54 dB
+  const maxScan = Math.min(Math.floor(sr * 0.6), Math.floor(ch0.length * 0.25));
+
+  let startIdx = 0;
+  for (let i = 0; i < maxScan; i++) {
+    if (Math.abs(ch0[i]) >= threshold) {
+      startIdx = i;
+      break;
+    }
+  }
+
+  let endIdx = ch0.length - 1;
+  const minEnd = ch0.length - maxScan;
+  for (let i = ch0.length - 1; i >= minEnd; i--) {
+    if (Math.abs(ch0[i]) >= threshold) {
+      endIdx = i;
+      break;
+    }
+  }
+
+  const start = startIdx / sr;
+  const end = (endIdx + 1) / sr;
+  if (end - start <= 1.0) return { start: 0, end: dur };
+  return { start, end };
+}
+
 export class MusicPlayer {
   constructor({ volume = 0.1, muted = false, onStateChange } = {}) {
+    this._volume = Math.max(0, Math.min(1, Number.isFinite(Number(volume)) ? Number(volume) : 0.1));
+    this._muted = Boolean(muted);
+    this.onStateChange = onStateChange || (() => {});
+
+    // Web Audio API (primary gapless loopStart/loopEnd engine)
+    this._ctx = null;
+    this._gain = null;
+    this._source = null;
+    this._bufferCache = new Map(); // url -> AudioBuffer (LRU)
+    this._abortCtrl = null;
+    this._pendingStart = null; // { id, buffer, startOffset, loopStart, loopEnd }
+    this._engine = 'none'; // 'webaudio' | 'html5' | 'none'
+    this.loopInfo = null; // { engine, loopStart, loopEnd, duration }
+
+    // HTML5 Audio fallback (when Web Audio or CORS fetch is unavailable)
     this.audio = new Audio();
     this.audio.loop = true;
     this.audio.preload = 'auto';
-    this.audio.volume = Math.max(0, Math.min(1, Number(volume) || 0.1));
-    this.audio.muted = Boolean(muted);
-    this.onStateChange = onStateChange || (() => {});
+    this.audio.volume = this._volume;
+    this.audio.muted = this._muted;
+    this._htmlLoopBounds = null; // { loopStart, loopEnd } | null
 
     this.activeTrackId = null;
     this.awaitingGesture = false;
@@ -179,23 +232,108 @@ export class MusicPlayer {
 
     this._onError = () => this._handleAudioError();
     this._onPlaying = () => {
-      if (this._destroyed) return;
+      if (this._destroyed || this._engine !== 'html5') return;
       this.playing = true;
       this.awaitingGesture = false;
       this._removeGestureUnlock();
       this.onStateChange();
     };
     this._onPause = () => {
-      if (this._destroyed) return;
+      if (this._destroyed || this._engine !== 'html5') return;
       this.playing = false;
       this.onStateChange();
+    };
+    this._onTimeUpdate = () => {
+      if (this._destroyed || this._engine !== 'html5' || !this._htmlLoopBounds) return;
+      const { loopStart, loopEnd } = this._htmlLoopBounds;
+      if (this.audio.currentTime >= loopEnd - 0.05) {
+        this.audio.currentTime = loopStart;
+      }
     };
 
     this.audio.addEventListener('error', this._onError);
     this.audio.addEventListener('playing', this._onPlaying);
     this.audio.addEventListener('pause', this._onPause);
+    this.audio.addEventListener('timeupdate', this._onTimeUpdate);
 
     this.ready = this._initSources();
+  }
+
+  _ensureContext() {
+    if (this._ctx) return this._ctx;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      this._ctx = new AudioCtx();
+      this._gain = this._ctx.createGain();
+      this._gain.gain.value = this._muted ? 0 : this._volume;
+      this._gain.connect(this._ctx.destination);
+      return this._ctx;
+    } catch {
+      this._ctx = null;
+      this._gain = null;
+      return null;
+    }
+  }
+
+  _applyGain() {
+    const target = this._muted ? 0 : this._volume;
+    if (this._gain && this._ctx) {
+      try {
+        this._gain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.02);
+      } catch {
+        this._gain.gain.value = target;
+      }
+    }
+    this.audio.volume = this._volume;
+    this.audio.muted = this._muted;
+  }
+
+  _cacheSet(url, buffer) {
+    if (this._bufferCache.has(url)) this._bufferCache.delete(url);
+    this._bufferCache.set(url, buffer);
+    while (this._bufferCache.size > MAX_CACHED_BUFFERS) {
+      const oldestKey = this._bufferCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this._bufferCache.delete(oldestKey);
+    }
+  }
+
+  _cacheGet(url) {
+    if (!this._bufferCache.has(url)) return null;
+    const buf = this._bufferCache.get(url);
+    // Refresh LRU order
+    this._bufferCache.delete(url);
+    this._bufferCache.set(url, buf);
+    return buf;
+  }
+
+  _stopSourceNode() {
+    if (this._source) {
+      try {
+        this._source.onended = null;
+        this._source.stop();
+      } catch {
+        // Ignore already-stopped node
+      }
+      try {
+        this._source.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this._source = null;
+    }
+  }
+
+  _abortFetch() {
+    if (this._abortCtrl) {
+      try {
+        this._abortCtrl.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      this._abortCtrl = null;
+    }
   }
 
   async _initSources() {
@@ -258,7 +396,10 @@ export class MusicPlayer {
     const ok = await idbSet(trackId, { name: file.name, blob: file });
     if (!ok) return false;
     const prev = this.customTracks.get(trackId);
-    if (prev?.url) URL.revokeObjectURL(prev.url);
+    if (prev?.url) {
+      this._bufferCache.delete(prev.url);
+      URL.revokeObjectURL(prev.url);
+    }
     this.customTracks.set(trackId, { name: file.name, url: URL.createObjectURL(file) });
     this.onStateChange();
     return true;
@@ -266,7 +407,10 @@ export class MusicPlayer {
 
   async removeCustomFile(trackId) {
     const prev = this.customTracks.get(trackId);
-    if (prev?.url) URL.revokeObjectURL(prev.url);
+    if (prev?.url) {
+      this._bufferCache.delete(prev.url);
+      URL.revokeObjectURL(prev.url);
+    }
     this.customTracks.delete(trackId);
     await idbDelete(trackId);
     if (this.activeTrackId === trackId && !this.hasSource(trackId)) {
@@ -277,24 +421,48 @@ export class MusicPlayer {
 
   _resolveUrl(trackId, preferOgg = false) {
     const custom = this.customTracks.get(trackId);
-    if (custom?.url) return custom.url;
+    if (custom?.url) return { url: custom.url, isLocal: false, isCustom: true };
     const meta = getTrackMeta(trackId);
-    if (this.localAvailable.has(trackId) && meta.localFile) return meta.localFile;
+    if (this.localAvailable.has(trackId) && meta.localFile) {
+      return { url: meta.localFile, isLocal: true, isCustom: false };
+    }
     if (meta.file) {
-      return `${SHOWDOWN_AUDIO_BASE}${meta.file}.${preferOgg ? 'ogg' : 'mp3'}`;
+      return {
+        url: `${SHOWDOWN_AUDIO_BASE}${meta.file}.${preferOgg ? 'ogg' : 'mp3'}`,
+        isLocal: false,
+        isCustom: false,
+      };
     }
     return null;
   }
 
+  _computeLoopParams(trackId, buffer, useExplicitLoop) {
+    const meta = getTrackMeta(trackId);
+    const dur = buffer?.duration || 0;
+    if (
+      useExplicitLoop &&
+      Number.isFinite(meta?.loopStart) &&
+      Number.isFinite(meta?.loopEnd) &&
+      meta.loopStart >= 0 &&
+      meta.loopEnd > meta.loopStart &&
+      meta.loopEnd <= dur
+    ) {
+      // Play opening intro once from 0:00, then loop seamlessly [loopStart, loopEnd)
+      return { startOffset: 0, loopStart: meta.loopStart, loopEnd: meta.loopEnd };
+    }
+    const trimmed = detectTrimmedBounds(buffer);
+    return { startOffset: trimmed.start, loopStart: trimmed.start, loopEnd: trimmed.end };
+  }
+
   _handleAudioError() {
-    if (this._destroyed || !this.activeTrackId) return;
+    if (this._destroyed || !this.activeTrackId || this._engine !== 'html5') return;
     const meta = getTrackMeta(this.activeTrackId);
     if (!this._triedOgg && meta?.file && !this.customTracks.has(this.activeTrackId)) {
       this._triedOgg = true;
-      const oggUrl = this._resolveUrl(this.activeTrackId, true);
-      if (oggUrl) {
-        this.audio.src = oggUrl;
-        void this._attemptPlay();
+      const resolved = this._resolveUrl(this.activeTrackId, true);
+      if (resolved?.url) {
+        this.audio.src = resolved.url;
+        void this._attemptHtmlPlay();
         return;
       }
     }
@@ -309,11 +477,17 @@ export class MusicPlayer {
         this._removeGestureUnlock();
         return;
       }
-      if (!this.audio.muted && this.audio.paused) {
-        void this._attemptPlay();
-      } else {
-        this._removeGestureUnlock();
+      if (this._pendingStart && !this._muted) {
+        const pending = this._pendingStart;
+        this._pendingStart = null;
+        void this._startBufferNode(pending, this._playToken);
+        return;
       }
+      if (this._engine === 'html5' && !this._muted && this.audio.paused) {
+        void this._attemptHtmlPlay();
+        return;
+      }
+      this._removeGestureUnlock();
     };
     window.addEventListener('pointerdown', this._gestureHandler, { once: true, capture: true });
     window.addEventListener('keydown', this._gestureHandler, { once: true, capture: true });
@@ -326,9 +500,94 @@ export class MusicPlayer {
     this._gestureHandler = null;
   }
 
-  async _attemptPlay() {
-    if (this._destroyed || this.audio.muted || !this.audio.src) return;
-    const tok = ++this._playToken;
+  async _startBufferNode(params, token) {
+    const ctx = this._ensureContext();
+    if (!ctx || this._destroyed || token !== this._playToken) return;
+
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // Autoplay blocked until user gesture
+      }
+      if (this._destroyed || token !== this._playToken) return;
+    }
+
+    if (ctx.state === 'suspended') {
+      this._pendingStart = params;
+      this.awaitingGesture = true;
+      this.playing = false;
+      this._engine = 'webaudio';
+      this.loopInfo = {
+        engine: 'webaudio',
+        loopStart: params.loopStart,
+        loopEnd: params.loopEnd,
+        duration: params.buffer.duration,
+      };
+      this._attachGestureUnlock();
+      this.onStateChange();
+      return;
+    }
+
+    this._stopSourceNode();
+    this._removeGestureUnlock();
+    this._pendingStart = null;
+
+    const src = ctx.createBufferSource();
+    src.buffer = params.buffer;
+    src.loop = true;
+    src.loopStart = params.loopStart;
+    src.loopEnd = params.loopEnd;
+    src.connect(this._gain);
+    this._applyGain();
+    src.start(0, params.startOffset);
+
+    this._source = src;
+    this._engine = 'webaudio';
+    this.awaitingGesture = false;
+    this.playing = !this._muted;
+    this.loopInfo = {
+      engine: 'webaudio',
+      loopStart: params.loopStart,
+      loopEnd: params.loopEnd,
+      duration: params.buffer.duration,
+    };
+    this.onStateChange();
+  }
+
+  async _playWebAudio(id, url, token, useExplicitLoop) {
+    const ctx = this._ensureContext();
+    if (!ctx) return false;
+
+    let buffer = this._cacheGet(url);
+    if (!buffer) {
+      const ctrl = new AbortController();
+      this._abortCtrl = ctrl;
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const arr = await res.arrayBuffer();
+        if (this._destroyed || token !== this._playToken) return true;
+        buffer = await ctx.decodeAudioData(arr);
+        if (this._destroyed || token !== this._playToken) return true;
+        this._cacheSet(url, buffer);
+      } catch (err) {
+        if (err?.name === 'AbortError' || this._destroyed || token !== this._playToken) return true;
+        return false; // Fall back cleanly to HTML5 <audio>
+      } finally {
+        if (this._abortCtrl === ctrl) this._abortCtrl = null;
+      }
+    }
+
+    if (this._destroyed || token !== this._playToken) return true;
+    const { startOffset, loopStart, loopEnd } = this._computeLoopParams(id, buffer, useExplicitLoop);
+    await this._startBufferNode({ id, buffer, startOffset, loopStart, loopEnd }, token);
+    return true;
+  }
+
+  async _attemptHtmlPlay() {
+    if (this._destroyed || this._muted || !this.audio.src || this._engine !== 'html5') return;
+    const tok = this._playToken;
     try {
       await this.audio.play();
       if (tok !== this._playToken || this._destroyed) return;
@@ -346,49 +605,122 @@ export class MusicPlayer {
     }
   }
 
-  playTrack(trackId) {
-    if (this._destroyed) return;
-    const id = trackId === 'random' ? this.pickRandomTrack(this.activeTrackId) : trackId;
-    const url = this._resolveUrl(id, false);
-    if (!url) return;
-
-    this.activeTrackId = id;
+  _playHtmlFallback(id, url, token, useExplicitLoop) {
+    if (this._destroyed || token !== this._playToken) return;
+    this._stopSourceNode();
+    this._pendingStart = null;
+    this._engine = 'html5';
     this._triedOgg = false;
-    if (this.audio.src !== url) {
+
+    const meta = getTrackMeta(id);
+    if (
+      useExplicitLoop &&
+      Number.isFinite(meta?.loopStart) &&
+      Number.isFinite(meta?.loopEnd) &&
+      meta.loopEnd > meta.loopStart
+    ) {
+      this._htmlLoopBounds = { loopStart: meta.loopStart, loopEnd: meta.loopEnd };
+      this.loopInfo = { engine: 'html5', loopStart: meta.loopStart, loopEnd: meta.loopEnd, duration: null };
+    } else {
+      this._htmlLoopBounds = null;
+      this.loopInfo = { engine: 'html5', loopStart: 0, loopEnd: null, duration: null };
+    }
+
+    if (this.audio.src !== new URL(url, window.location.href).href) {
       this.audio.src = url;
       this.audio.currentTime = 0;
     }
-    if (!this.audio.muted) {
-      void this._attemptPlay();
+    this._applyGain();
+    if (!this._muted) {
+      void this._attemptHtmlPlay();
     } else {
       this.onStateChange();
     }
   }
 
+  playTrack(trackId) {
+    if (this._destroyed) return;
+    const id = trackId === 'random' ? this.pickRandomTrack(this.activeTrackId) : trackId;
+    const resolved = this._resolveUrl(id, false);
+    if (!resolved?.url) return;
+
+    this._abortFetch();
+    this._stopSourceNode();
+    this._removeGestureUnlock();
+    this._pendingStart = null;
+    this.audio.pause();
+    this._htmlLoopBounds = null;
+    this._triedOgg = false;
+
+    const token = ++this._playToken;
+    this.activeTrackId = id;
+    this.loopInfo = null;
+    this.onStateChange();
+
+    const useExplicitLoop = Boolean(resolved.isLocal && !resolved.isCustom);
+    const canWebAudioFetch = Boolean(resolved.isLocal || resolved.isCustom);
+
+    if (!canWebAudioFetch) {
+      this._playHtmlFallback(id, resolved.url, token, false);
+      return;
+    }
+
+    void this._playWebAudio(id, resolved.url, token, useExplicitLoop).then((handled) => {
+      if (handled || this._destroyed || token !== this._playToken) return;
+      this._playHtmlFallback(id, resolved.url, token, useExplicitLoop);
+    });
+  }
+
   setVolume(vol) {
     const v = Math.max(0, Math.min(1, Number(vol)));
-    this.audio.volume = Number.isFinite(v) ? v : 0.1;
-    if (this.audio.volume > 0 && this.audio.muted) {
+    this._volume = Number.isFinite(v) ? v : 0.1;
+    if (this._volume > 0 && this._muted) {
       this.setMuted(false);
       return;
     }
+    this._applyGain();
     this.onStateChange();
   }
 
   setMuted(muted) {
-    this.audio.muted = Boolean(muted);
-    if (this.audio.muted) {
-      this.audio.pause();
+    this._muted = Boolean(muted);
+    this._applyGain();
+    if (this._muted) {
+      if (this._engine === 'html5') this.audio.pause();
       this._removeGestureUnlock();
+      this.playing = false;
     } else if (this.activeTrackId) {
-      void this._attemptPlay();
+      if (this._pendingStart) {
+        const pending = this._pendingStart;
+        this._pendingStart = null;
+        void this._startBufferNode(pending, this._playToken);
+      } else if (this._engine === 'webaudio' && this._ctx) {
+        if (this._ctx.state === 'suspended') {
+          void this._ctx.resume().then(() => {
+            if (!this._destroyed && !this._muted && this._source) {
+              this.playing = true;
+              this.onStateChange();
+            }
+          }).catch(() => {});
+        } else if (this._source) {
+          this.playing = true;
+        }
+      } else if (this._engine === 'html5') {
+        void this._attemptHtmlPlay();
+      }
     }
     this.onStateChange();
   }
 
   stop() {
     this._playToken += 1;
+    this._abortFetch();
     this._removeGestureUnlock();
+    this._stopSourceNode();
+    this._pendingStart = null;
+    this._htmlLoopBounds = null;
+    this._engine = 'none';
+    this.loopInfo = null;
     this.audio.pause();
     this.audio.currentTime = 0;
     this.playing = false;
@@ -401,9 +733,20 @@ export class MusicPlayer {
     if (this._destroyed) return;
     this._destroyed = true;
     this.stop();
+    this._bufferCache.clear();
+    if (this._ctx) {
+      try {
+        void this._ctx.close();
+      } catch {
+        // Ignore close errors
+      }
+      this._ctx = null;
+      this._gain = null;
+    }
     this.audio.removeEventListener('error', this._onError);
     this.audio.removeEventListener('playing', this._onPlaying);
     this.audio.removeEventListener('pause', this._onPause);
+    this.audio.removeEventListener('timeupdate', this._onTimeUpdate);
     this.audio.removeAttribute('src');
     this.audio.load();
     for (const rec of this.customTracks.values()) {

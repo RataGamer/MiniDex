@@ -238,6 +238,7 @@ export class BattleView {
     this._unsubState = null;
     this._unsubDex = null;
     this._destroyed = false;
+    this._musicStartedForBattle = false;
     this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
 
@@ -268,6 +269,9 @@ export class BattleView {
         const hasChoiceErr = lines.some((l) => l.startsWith('|error|[Invalid choice]') || l.startsWith('|error|[Unavailable choice]'));
         const wasEnded = this.state.ended;
         this.state.applyLines(lines);
+        if (!this._musicStartedForBattle && this.state.started && !this.state.ended) {
+          this._startBattleMusic();
+        }
         if (!wasEnded && this.state.ended) {
           this.music?.stop();
           this._syncAudioUi();
@@ -626,26 +630,23 @@ export class BattleView {
       return `<option value="${sc.id}" ${selected}>${esc(`${sc.icon} ${sc.name}`)}</option>`;
     }).join('');
     const scenDesc = this.settings.scenario === 'random'
-      ? `Aleatorio (ahora: ${activeMeta.name})`
-      : `${activeMeta.name} · ${activeMeta.desc}`;
+      ? `Actual: ${activeMeta.name}`
+      : '';
     const scenPreview = activeMeta.bgUrl
       ? `<img class="bt-sc-thumb bt-sc-preview" src="${esc(activeMeta.bgUrl)}" alt="" loading="lazy" style="background:${activeMeta.fallback}">`
       : `<span class="bt-sc-ic">${activeMeta.icon}</span>`;
 
     const playingMeta = this.music?.activeTrackId ? getTrackMeta(this.music.activeTrackId) : null;
-    const musicCards = MUSIC_TRACKS.map((tr) => {
+    const randomOn = this.settings.music === 'random';
+    const randomCur = randomOn && playingMeta ? `Actual: ${playingMeta.label}` : '';
+    const musicCards = MUSIC_TRACKS.filter((tr) => tr.id !== 'random').map((tr) => {
       const on = this.settings.music === tr.id;
       const available = this.music.hasSource(tr.id);
       const custom = this.music.hasCustom(tr.id);
-      let sub = tr.sub;
-      if (tr.id === 'random' && playingMeta) {
-        sub = `${tr.sub} (ahora: ${playingMeta.label})`;
-      } else if (custom) {
-        sub = `Archivo local: ${this.music.customName(tr.id)}`;
-      }
-      const uploadHtml = tr.id !== 'random' && !tr.builtIn && (!this.music.localAvailable.has(tr.id) || custom)
+      const upTitle = custom ? `Archivo local: ${this.music.customName(tr.id)}` : 'Adjuntar MP3/OGG/WAV local';
+      const uploadHtml = !tr.builtIn && (!this.music.localAvailable.has(tr.id) || custom)
         ? `<div class="bt-tr-actions">
-             <label class="bt-tr-up" title="Adjuntar MP3/OGG/WAV local">${custom ? 'Cambiar' : 'Subir audio'}<input type="file" accept="audio/*" data-up-track="${tr.id}" hidden></label>
+             <label class="bt-tr-up" title="${esc(upTitle)}">${custom ? 'Cambiar' : 'Subir audio'}<input type="file" accept="audio/*" data-up-track="${tr.id}" hidden></label>
              ${custom ? `<button type="button" class="bt-tr-del" data-del-track="${tr.id}">Quitar</button>` : ''}
            </div>`
         : '';
@@ -655,7 +656,6 @@ export class BattleView {
             <span class="bt-sc-ic">${tr.icon}</span>
             <span class="bt-sc-tx">
               <b>${esc(tr.label)}${!available ? ' <em class="bt-tr-miss">Sin archivo</em>' : ''}</b>
-              <small>${esc(sub)}</small>
             </span>
           </button>
           ${uploadHtml}
@@ -669,7 +669,7 @@ export class BattleView {
           ${scenPreview}
           <div>
             <b>Escenario</b>
-            <small class="mu">${esc(scenDesc)}</small>
+            ${scenDesc ? `<small class="mu">${esc(scenDesc)}</small>` : ''}
           </div>
         </div>
         <div class="bt-sc-picker-ctl">
@@ -706,20 +706,18 @@ export class BattleView {
 
       <div class="bt-set-sec bt-set-divider">
         <div class="bt-set-music-hd">
-          <span class="eyb">Música de combate (VS Entrenador)</span>
+          <div class="bt-music-hd-left">
+            <span class="eyb">Música de combate</span>
+            ${randomCur ? `<span class="bt-music-cur">${esc(randomCur)}</span>` : ''}
+          </div>
+          <button type="button" class="bt-tr-rand-btn${randomOn ? ' on' : ''}" data-track="random" aria-pressed="${randomOn ? 'true' : 'false'}">🎲 Aleatorio</button>
         </div>
         <div class="bt-sc-grid">${musicCards}</div>
-        <p class="bt-music-note mu">${
-          this.music.hasSource('gen8') && this.music.hasSource('gen9') && this.music.hasSource('champions')
-            ? 'Todas las generaciones (Gen I–IX) y Pokémon Champions disponibles.'
-            : 'Gen I–VII se reproducen desde Pokémon Showdown. Para Gen VIII, Gen IX y Pokémon Champions puedes subir tu propio MP3/OGG (se guarda solo en tu navegador).'
-        }</p>
       </div>
 
       <div class="bt-set-row">
         <div>
           <b>Velocidad de animaciones</b>
-          <small class="mu">Duración de cada acción del turno</small>
         </div>
         <div class="sw2">
           <button type="button" data-speed="normal" class="${this.settings.speed === 'normal' ? 'on' : ''}">Normal</button>
@@ -730,7 +728,6 @@ export class BattleView {
       <div class="bt-set-row">
         <div>
           <b>Efectos de combate 2D</b>
-          <small class="mu">Nivel de animaciones y partículas de los movimientos</small>
         </div>
         <div class="sw2">
           <button type="button" data-fx2d="full" class="${(this.settings.effects2d || 'full') === 'full' ? 'on' : ''}">Completos</button>
@@ -1092,7 +1089,6 @@ export class BattleView {
                     <span class="bt-reg-pill">${esc(it.badge)}</span>
                   </div>
                   <b>${esc(it.name)}</b>
-                  <small>${esc(it.desc)}</small>
                 </button>
               `).join('')}
             </div>
@@ -1107,7 +1103,6 @@ export class BattleView {
         <article class="bt-lobby-card cr">
           <span class="bt-badge">${esc(getRegulationMeta(o.botRegulation)?.name || 'Combate')} · ${esc(getRegulationMeta(o.botRegulation)?.badge || '6v6')}</span>
           <h2>Combate contra Bot</h2>
-          <p class="mu">Elige regulación (VGC Dobles 4v4, Champions 3v3/6v6, Caos Total sin reglas o Gen 9 clásico) o juega con tu equipo guardado.</p>
           <div class="bt-room-opts">
             <div class="bt-bot-top-opts">
               <div class="bt-opt-col">
@@ -1148,7 +1143,6 @@ export class BattleView {
         <article class="bt-lobby-card cr online">
           <span class="bt-badge online">PeerJS WebRTC · Sala privada</span>
           <h2>Combate Online</h2>
-          <p class="mu">Crea una sala privada (BO1 o BO3) en Champions VGC Dobles 4v4, Singles 3v3/6v6, Caos Total o Gen 9 clásico.</p>
           ${inviteHtml}
           ${errHtml}
           <div class="bt-set-sec">
@@ -1636,10 +1630,31 @@ export class BattleView {
       this.busy = false;
       this.music?.stop();
       this._syncAudioUi();
+    } else if (this.state.started) {
+      this._startBattleMusic();
     }
     this._syncToolbarUi();
     this._renderAll();
     this.stage?.pushCallout?.(`¡Sesión reanudada! (Sala ${roomCode})`, 'ev-tera');
+  }
+
+  _startBattleMusic() {
+    if (this._destroyed || this._musicStartedForBattle || !this.state?.started || this.state.ended) return;
+    this._musicStartedForBattle = true;
+    const desiredMusic = this.settings.music || 'random';
+    if (desiredMusic === 'random' || !this.music.hasSource(desiredMusic)) {
+      this.music.playTrack('random');
+    } else {
+      this.music.playTrack(desiredMusic);
+    }
+    void this.music.ready.then(() => {
+      if (this._destroyed || !this._musicStartedForBattle || !this.state?.started || this.state.ended) return;
+      if (desiredMusic !== 'random' && this.music.hasSource(desiredMusic) && this.music.activeTrackId !== desiredMusic) {
+        this.music.playTrack(desiredMusic);
+      }
+      if (this.settingsModal && !this.settingsModal.hidden) this._renderSettings();
+    });
+    this._syncAudioUi();
   }
 
   _resetOnlineMatchState(side, hostName, guestName, meta = null) {
@@ -1659,12 +1674,8 @@ export class BattleView {
       this.stage?.setScenario?.(this.activeScenarioId);
     }
 
-    const desiredMusic = this.settings.music || 'random';
-    if (desiredMusic === 'random' || !this.music.hasSource(desiredMusic)) {
-      this.music.playTrack('random');
-    } else {
-      this.music.playTrack(desiredMusic);
-    }
+    this._musicStartedForBattle = false;
+    this.music?.stop();
     this._syncAudioUi();
 
     this.teraArmed = false;
@@ -2103,19 +2114,8 @@ export class BattleView {
       this.stage?.setScenario?.(this.activeScenarioId);
     }
 
-    const desiredMusic = this.settings.music || 'random';
-    if (desiredMusic === 'random' || !this.music.hasSource(desiredMusic)) {
-      this.music.playTrack('random');
-    } else {
-      this.music.playTrack(desiredMusic);
-    }
-    void this.music.ready.then(() => {
-      if (this._destroyed || this.state?.ended) return;
-      if (desiredMusic !== 'random' && this.music.hasSource(desiredMusic) && this.music.activeTrackId !== desiredMusic) {
-        this.music.playTrack(desiredMusic);
-      }
-      if (this.settingsModal && !this.settingsModal.hidden) this._renderSettings();
-    });
+    this._musicStartedForBattle = false;
+    this.music?.stop();
     this._syncAudioUi();
 
     this.teraArmed = false;
