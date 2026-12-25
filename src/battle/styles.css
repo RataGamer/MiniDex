@@ -3651,6 +3651,56 @@
   margin: 0 auto;
 }
 
+/* Mobile Touch UX: prevent text selection, image save menus & show 2-tap armed cue */
+.bt-arena,
+.bt-dock,
+.bt-hud-bar,
+.bt-tp-arena,
+.bt-mv-btn,
+.bt-sw-btn,
+.bt-chip,
+.bt-ticon,
+.bt-battler,
+.bt-tpa-mon {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.bt-arena img,
+.bt-dock img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+.bt-mv-btn.touch-armed,
+.bt-sw-btn.touch-armed {
+  position: relative;
+  border-color: var(--p) !important;
+  box-shadow: 0 0 0 2px rgba(var(--a), .38), 0 8px 20px rgba(0, 0, 0, .35);
+  background: rgba(var(--a), .16) !important;
+}
+
+.bt-mv-btn.touch-armed::after,
+.bt-sw-btn.touch-armed::after {
+  content: 'Pulsa otra vez';
+  position: absolute;
+  top: -8px;
+  right: 8px;
+  z-index: 5;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #0c0d06;
+  background: var(--p);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
+  pointer-events: none;
+}
+
 .bt-tp-arena[hidden] {
   display: none !important;
 }

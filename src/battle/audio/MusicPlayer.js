@@ -1,6 +1,7 @@
 const SHOWDOWN_AUDIO_BASE = 'https://play.pokemonshowdown.com/audio/';
 const AUDIO_DB_NAME = 'minidex_battle_audio';
 const AUDIO_STORE = 'tracks';
+const AUDIO_CACHE_NAME = 'minidex-audio-v2';
 const MAX_CACHED_BUFFERS = 6;
 
 export const MUSIC_TRACKS = [
@@ -72,7 +73,7 @@ export const MUSIC_TRACKS = [
     label: 'Gen VIII · Galar',
     sub: 'Espada / Escudo',
     icon: '⚔️',
-    localFile: './audio/swsh-trainer.mp3',
+    localFile: './audio/swsh-trainer.mp3?v=2',
     loopStart: 12.566304,
     loopEnd: 96.287234,
     builtIn: false,
@@ -82,7 +83,7 @@ export const MUSIC_TRACKS = [
     label: 'Gen IX · Paldea',
     sub: 'Escarlata / Púrpura',
     icon: '🍇',
-    localFile: './audio/sv-trainer.mp3',
+    localFile: './audio/sv-trainer.mp3?v=2',
     loopStart: 6.254014,
     loopEnd: 89.619342,
     builtIn: false,
@@ -92,9 +93,9 @@ export const MUSIC_TRACKS = [
     label: 'Pokémon Champions',
     sub: 'Versus Entrenador',
     icon: '🏆',
-    localFile: './audio/champions-trainer.mp3',
+    localFile: './audio/champions-trainer.mp3?v=2',
     loopStart: 12.91907,
-    loopEnd: 99.378707,
+    loopEnd: 99.378685,
     builtIn: false,
   },
 ];
@@ -207,6 +208,8 @@ export class MusicPlayer {
     this._gain = null;
     this._source = null;
     this._bufferCache = new Map(); // url -> AudioBuffer (LRU)
+    this._rawCache = new Map(); // url -> ArrayBuffer (preloaded before AudioContext)
+    this._preloadPromises = new Map(); // url -> Promise
     this._abortCtrl = null;
     this._pendingStart = null; // { id, buffer, startOffset, loopStart, loopEnd }
     this._engine = 'none'; // 'webaudio' | 'html5' | 'none'
@@ -391,6 +394,79 @@ export class MusicPlayer {
     return src[Math.floor(Math.random() * src.length)];
   }
 
+  resolveNextTrack(trackId) {
+    const id = !trackId || trackId === 'random' ? this.pickRandomTrack(this.activeTrackId) : trackId;
+    return this.hasSource(id) ? id : this.pickRandomTrack(this.activeTrackId);
+  }
+
+  _isCacheableLocalUrl(url) {
+    if (!url || url.startsWith('blob:')) return false;
+    try {
+      return new URL(url, window.location.href).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  async _fetchCachedArrayBuffer(url, signal) {
+    const canCache = this._isCacheableLocalUrl(url) && typeof window !== 'undefined' && 'caches' in window;
+    if (canCache) {
+      try {
+        const cache = await window.caches.open(AUDIO_CACHE_NAME);
+        const hit = await cache.match(url);
+        if (hit) return await hit.arrayBuffer();
+        const res = await fetch(url, { signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        try {
+          await cache.put(url, res.clone());
+        } catch {
+          // Ignore quota / private mode cache errors
+        }
+        return await res.arrayBuffer();
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        // Fall through to plain fetch if Cache API throws
+      }
+    }
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.arrayBuffer();
+  }
+
+  async preloadTrack(trackId) {
+    if (this._destroyed || !trackId || trackId === 'random') return false;
+    const resolved = this._resolveUrl(trackId, false);
+    if (!resolved?.url || (!resolved.isLocal && !resolved.isCustom)) return false;
+    const { url } = resolved;
+    if (this._bufferCache.has(url) || this._rawCache.has(url)) return true;
+    if (this._preloadPromises.has(url)) return this._preloadPromises.get(url);
+
+    const task = (async () => {
+      try {
+        const arr = await this._fetchCachedArrayBuffer(url);
+        if (this._destroyed) return false;
+        if (this._ctx) {
+          try {
+            const buf = await this._ctx.decodeAudioData(arr.slice(0));
+            if (!this._destroyed) this._cacheSet(url, buf);
+            return true;
+          } catch {
+            // Keep raw bytes to decode later if needed
+          }
+        }
+        this._rawCache.set(url, arr);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this._preloadPromises.delete(url);
+      }
+    })();
+
+    this._preloadPromises.set(url, task);
+    return task;
+  }
+
   async attachCustomFile(trackId, file) {
     if (!file || this._destroyed) return false;
     const ok = await idbSet(trackId, { name: file.name, blob: file });
@@ -398,6 +474,7 @@ export class MusicPlayer {
     const prev = this.customTracks.get(trackId);
     if (prev?.url) {
       this._bufferCache.delete(prev.url);
+      this._rawCache.delete(prev.url);
       URL.revokeObjectURL(prev.url);
     }
     this.customTracks.set(trackId, { name: file.name, url: URL.createObjectURL(file) });
@@ -409,6 +486,7 @@ export class MusicPlayer {
     const prev = this.customTracks.get(trackId);
     if (prev?.url) {
       this._bufferCache.delete(prev.url);
+      this._rawCache.delete(prev.url);
       URL.revokeObjectURL(prev.url);
     }
     this.customTracks.delete(trackId);
@@ -564,9 +642,13 @@ export class MusicPlayer {
       const ctrl = new AbortController();
       this._abortCtrl = ctrl;
       try {
-        const res = await fetch(url, { signal: ctrl.signal });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const arr = await res.arrayBuffer();
+        let arr = this._rawCache.get(url) || null;
+        if (arr) {
+          this._rawCache.delete(url);
+          arr = arr.slice(0);
+        } else {
+          arr = await this._fetchCachedArrayBuffer(url, ctrl.signal);
+        }
         if (this._destroyed || token !== this._playToken) return true;
         buffer = await ctx.decodeAudioData(arr);
         if (this._destroyed || token !== this._playToken) return true;
@@ -734,6 +816,8 @@ export class MusicPlayer {
     this._destroyed = true;
     this.stop();
     this._bufferCache.clear();
+    this._rawCache.clear();
+    this._preloadPromises.clear();
     if (this._ctx) {
       try {
         void this._ctx.close();

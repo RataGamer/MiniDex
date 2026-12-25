@@ -40,6 +40,8 @@ export class TooltipCard {
     this._activeEl = null;
     this._longPressTimer = null;
     this._longPressFired = false;
+    this._touchDownInfo = null;
+    this._onHide = null;
     this._reqToken = 0;
     this._pinned = false;
     this._lastX = null;
@@ -51,10 +53,18 @@ export class TooltipCard {
       if (e.pointerType !== 'touch') {
         this._lastX = e.clientX;
         this._lastY = e.clientY;
+      } else if (this._touchDownInfo) {
+        const dx = e.clientX - this._touchDownInfo.x;
+        const dy = e.clientY - this._touchDownInfo.y;
+        if (dx * dx + dy * dy > 144) {
+          this._touchDownInfo.moved = true;
+          clearTimeout(this._longPressTimer);
+        }
       }
     };
     this._onDown = this._handlePointerDown.bind(this);
     this._onUp = this._handlePointerUp.bind(this);
+    this._onContextMenu = this._handleContextMenu.bind(this);
     this._onClickCapture = this._handleClickCapture.bind(this);
     this._onKey = (e) => { if (e.key === 'Escape') this.hide(); };
     this._onScroll = (e) => {
@@ -72,6 +82,10 @@ export class TooltipCard {
     });
   }
 
+  setOnHide(fn) {
+    this._onHide = typeof fn === 'function' ? fn : null;
+  }
+
   attach(root) {
     this.root = root;
     root.addEventListener('pointerover', this._onOver);
@@ -80,6 +94,7 @@ export class TooltipCard {
     root.addEventListener('pointerdown', this._onDown, { passive: true });
     root.addEventListener('pointerup', this._onUp);
     root.addEventListener('pointercancel', this._onUp);
+    root.addEventListener('contextmenu', this._onContextMenu);
     root.addEventListener('click', this._onClickCapture, true);
     document.addEventListener('keydown', this._onKey);
     window.addEventListener('scroll', this._onScroll, { passive: true, capture: true });
@@ -93,6 +108,7 @@ export class TooltipCard {
       this.root.removeEventListener('pointerdown', this._onDown);
       this.root.removeEventListener('pointerup', this._onUp);
       this.root.removeEventListener('pointercancel', this._onUp);
+      this.root.removeEventListener('contextmenu', this._onContextMenu);
       this.root.removeEventListener('click', this._onClickCapture, true);
     }
     document.removeEventListener('pointermove', this._onMove);
@@ -122,9 +138,16 @@ export class TooltipCard {
     this.hide();
   }
 
+  _handleContextMenu(e) {
+    if (e.target.closest('[data-tip-kind], .bt-arena img, .bt-dock img, .bt-mv-btn, .bt-sw-btn')) {
+      e.preventDefault();
+    }
+  }
+
   _handlePointerDown(e) {
     const target = e.target.closest('[data-tip-kind]');
     if (!target) {
+      this._touchDownInfo = null;
       if (this._pinned && !this.el.contains(e.target)) this.hide();
       return;
     }
@@ -134,18 +157,46 @@ export class TooltipCard {
     }
     this._longPressFired = false;
     clearTimeout(this._longPressTimer);
-    this._longPressTimer = setTimeout(() => {
-      this._longPressFired = true;
-      this._pinned = true;
-      this.showFor(target, true);
-    }, 340);
+    this._touchDownInfo = { x: e.clientX, y: e.clientY, target, moved: false };
+
+    // Actionable move / switch buttons use 2-tap confirm in BattleView — skip long-press timer
+    const isActionMove = target.matches('button[data-move-slot]') && !target.disabled;
+    const isActionSwitch = target.matches('button[data-switch-slot]') && !target.disabled;
+    if (isActionMove || isActionSwitch) return;
+
+    // Own Team Preview pick cards: quick tap selects slot, short long-press inspects
+    if (target.hasAttribute('data-pick-idx')) {
+      this._longPressTimer = setTimeout(() => {
+        this._longPressFired = true;
+        this._pinned = true;
+        this.showFor(target, true);
+      }, 300);
+    }
   }
 
   _handlePointerUp(e) {
     clearTimeout(this._longPressTimer);
-    if (e.pointerType === 'touch' && this._longPressFired) {
-      // Keep tooltip visible and swallow subsequent click
+    if (e.pointerType !== 'touch') return;
+    const info = this._touchDownInfo;
+    this._touchDownInfo = null;
+    if (this._longPressFired) {
       setTimeout(() => { this._longPressFired = false; }, 120);
+      return;
+    }
+    if (!info || info.moved || e.type === 'pointercancel') return;
+    const target = info.target;
+    if (!target || !target.isConnected) return;
+
+    // Actionable move / switch / Team Preview pick cards handle their own tap
+    if (target.hasAttribute('data-pick-idx')) return;
+    if (target.matches('button[data-move-slot]') && !target.disabled) return;
+    if (target.matches('button[data-switch-slot]') && !target.disabled) return;
+
+    // Single quick tap immediately toggles info card for sprites, rival preview, chips, team icons & disabled bench slots
+    if (this._activeEl === target && !this.el.hidden && this._pinned) {
+      this.hide();
+    } else {
+      this.showFor(target, true);
     }
   }
 
@@ -158,10 +209,12 @@ export class TooltipCard {
   }
 
   hide() {
+    const wasVisible = !this.el.hidden || this._activeEl !== null;
     this._activeEl = null;
     this._pinned = false;
     this.el.classList.remove('on', 'pinned');
     this.el.hidden = true;
+    if (wasVisible && this._onHide) this._onHide();
   }
 
   showFor(anchor, pinned = false) {

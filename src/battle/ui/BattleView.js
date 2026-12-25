@@ -239,6 +239,9 @@ export class BattleView {
     this._unsubDex = null;
     this._destroyed = false;
     this._musicStartedForBattle = false;
+    this._pendingBattleTrackId = null;
+    this._lastPointerType = 'mouse';
+    this._touchArmedKey = null;
     this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
 
@@ -309,6 +312,7 @@ export class BattleView {
     });
 
     this._renderShell();
+    this.tooltip.setOnHide(() => this._clearTouchArmed());
     this.tooltip.attach(this.container);
     this._unsubDex = this.dex.onReady(() => {
       if (!this._destroyed && this.state) this._renderAll();
@@ -533,6 +537,12 @@ export class BattleView {
       });
     });
 
+    this.dockEl.addEventListener('pointerdown', (e) => {
+      this._lastPointerType = e.pointerType || 'mouse';
+      if (!e.target.closest('button[data-move-slot], button[data-switch-slot]')) {
+        this._clearTouchArmed();
+      }
+    }, { capture: true });
     this.dockEl.addEventListener('click', (e) => this._handleDockClick(e));
   }
 
@@ -758,6 +768,7 @@ export class BattleView {
         if (btn.disabled) return;
         const next = btn.dataset.track;
         this.settings.music = next;
+        this._pendingBattleTrackId = null;
         saveSettings(this.settings);
         this.music.playTrack(next);
         this._syncAudioUi();
@@ -934,6 +945,14 @@ export class BattleView {
     this.transport = null;
     this.tooltip.hide();
     this.music?.stop();
+    this._pendingBattleTrackId = null;
+    void this.music?.ready?.then(() => {
+      if (this._destroyed || this.screen !== 'lobby') return;
+      const preferred = this.settings.music || 'random';
+      if (preferred !== 'random') {
+        void this.music.preloadTrack(preferred);
+      }
+    });
     this.stage?.destroy();
     this.stage = null;
     this._closeOnlineModal();
@@ -985,6 +1004,14 @@ export class BattleView {
     this.transport = null;
     this.tooltip.hide();
     this.music?.stop();
+    this._pendingBattleTrackId = null;
+    void this.music?.ready?.then(() => {
+      if (this._destroyed || this.screen !== 'lobby') return;
+      const preferred = this.settings.music || 'random';
+      if (preferred !== 'random') {
+        void this.music.preloadTrack(preferred);
+      }
+    });
     this.stage?.destroy();
     this.stage = null;
     this._tbView?.destroy();
@@ -1638,14 +1665,36 @@ export class BattleView {
     this.stage?.pushCallout?.(`¡Sesión reanudada! (Sala ${roomCode})`, 'ev-tera');
   }
 
+  _prepareBattleMusic() {
+    this._musicStartedForBattle = false;
+    this.music?.stop();
+    const desired = this.settings.music || 'random';
+    if (this.music.getAvailableTrackIds().length) {
+      const picked = this.music.resolveNextTrack(desired);
+      this._pendingBattleTrackId = picked;
+      void this.music.preloadTrack(picked);
+    } else {
+      this._pendingBattleTrackId = null;
+      void this.music.ready.then(() => {
+        if (this._destroyed || this._musicStartedForBattle) return;
+        const picked = this.music.resolveNextTrack(this.settings.music || 'random');
+        this._pendingBattleTrackId = picked;
+        void this.music.preloadTrack(picked);
+      });
+    }
+    this._syncAudioUi();
+  }
+
   _startBattleMusic() {
     if (this._destroyed || this._musicStartedForBattle || !this.state?.started || this.state.ended) return;
     this._musicStartedForBattle = true;
     const desiredMusic = this.settings.music || 'random';
-    if (desiredMusic === 'random' || !this.music.hasSource(desiredMusic)) {
+    const picked = this._pendingBattleTrackId || desiredMusic;
+    this._pendingBattleTrackId = null;
+    if (picked === 'random' || !this.music.hasSource(picked)) {
       this.music.playTrack('random');
     } else {
-      this.music.playTrack(desiredMusic);
+      this.music.playTrack(picked);
     }
     void this.music.ready.then(() => {
       if (this._destroyed || !this._musicStartedForBattle || !this.state?.started || this.state.ended) return;
@@ -1674,9 +1723,7 @@ export class BattleView {
       this.stage?.setScenario?.(this.activeScenarioId);
     }
 
-    this._musicStartedForBattle = false;
-    this.music?.stop();
-    this._syncAudioUi();
+    this._prepareBattleMusic();
 
     this.teraArmed = false;
     this.megaArmed = false;
@@ -2114,9 +2161,7 @@ export class BattleView {
       this.stage?.setScenario?.(this.activeScenarioId);
     }
 
-    this._musicStartedForBattle = false;
-    this.music?.stop();
-    this._syncAudioUi();
+    this._prepareBattleMusic();
 
     this.teraArmed = false;
     this.megaArmed = false;
@@ -2179,7 +2224,13 @@ export class BattleView {
     return ['normal', 'any', 'adjacentFoe', 'adjacentAlly', 'adjacentAllyOrSelf'].includes(target);
   }
 
+  _clearTouchArmed() {
+    this._touchArmedKey = null;
+    this.dockEl?.querySelectorAll('.touch-armed').forEach((el) => el.classList.remove('touch-armed'));
+  }
+
   _resetDoublesTurn() {
+    this._clearTouchArmed();
     this._dChoices = [];
     this._dSlot = 0;
     this._dPendingMove = null;
@@ -2325,6 +2376,7 @@ export class BattleView {
 
     const megaBtn = e.target.closest('#bt-mega-btn');
     if (megaBtn && !megaBtn.disabled) {
+      this._clearTouchArmed();
       this.megaArmed = !this.megaArmed;
       if (this.megaArmed) this.teraArmed = false;
       this._renderDock();
@@ -2333,6 +2385,7 @@ export class BattleView {
 
     const teraBtn = e.target.closest('#bt-tera-btn');
     if (teraBtn && !teraBtn.disabled) {
+      this._clearTouchArmed();
       this.teraArmed = !this.teraArmed;
       if (this.teraArmed) this.megaArmed = false;
       this._renderDock();
@@ -2341,10 +2394,22 @@ export class BattleView {
 
     const isDoubles = this.state.isDoubles();
     const curSlot = isDoubles ? this._dSlot : 0;
+    const isTouch = this._lastPointerType === 'touch';
 
     const mvBtn = e.target.closest('button[data-move-slot]');
     if (mvBtn && !mvBtn.disabled) {
       const moveSlot = Number(mvBtn.dataset.moveSlot);
+      if (isTouch) {
+        const armKey = `mv:${curSlot}:${moveSlot}`;
+        if (this._touchArmedKey !== armKey) {
+          this._clearTouchArmed();
+          this._touchArmedKey = armKey;
+          mvBtn.classList.add('touch-armed');
+          this.tooltip.showFor(mvBtn, true);
+          return;
+        }
+        this._clearTouchArmed();
+      }
       const mvId = mvBtn.dataset.tipId;
       const mv = Dex.moves.get(mvId);
       const useMega = this.megaArmed;
@@ -2379,6 +2444,17 @@ export class BattleView {
     const swBtn = e.target.closest('button[data-switch-slot]');
     if (swBtn && !swBtn.disabled) {
       const slot = swBtn.dataset.switchSlot;
+      if (isTouch) {
+        const armKey = `sw:${curSlot}:${slot}`;
+        if (this._touchArmedKey !== armKey) {
+          this._clearTouchArmed();
+          this._touchArmedKey = armKey;
+          swBtn.classList.add('touch-armed');
+          this.tooltip.showFor(swBtn, true);
+          return;
+        }
+        this._clearTouchArmed();
+      }
       if (isDoubles) {
         this._commitDoublesSlotChoice(curSlot, `switch ${slot}`);
         return;
@@ -2493,6 +2569,7 @@ export class BattleView {
   }
 
   _renderDock() {
+    this._clearTouchArmed();
     const s = this.state;
     const req = s.request;
     const infoStrip = this._renderActiveInfoStrip();
