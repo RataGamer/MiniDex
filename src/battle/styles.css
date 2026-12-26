@@ -1476,6 +1476,31 @@
   border-radius: 50%;
 }
 
+.bt-mv-tgt {
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .78);
+  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .14);
+  white-space: nowrap;
+}
+
+.bt-mv-tgt.spread,
+.bt-tgt-pill.spread {
+  color: #8fd3ff;
+  background: rgba(110, 190, 255, .14);
+  border-color: rgba(110, 190, 255, .38);
+}
+
+.bt-mv-tgt.warn,
+.bt-tgt-pill.warn {
+  color: #ffc27a;
+  background: rgba(255, 166, 77, .16);
+  border-color: rgba(255, 166, 77, .42);
+}
+
 .bt-mv-cat {
   display: inline-flex;
   align-items: center;
@@ -4941,16 +4966,31 @@
   border: 1px solid rgba(var(--a), .36);
 }
 
+.bt-dock-hd-left,
+.bt-force-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .bt-dbl-back {
-  padding: 3px 10px;
-  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
   border-radius: 99px;
-  border: 1px solid var(--l1);
-  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .08);
   color: var(--tx);
   cursor: pointer;
+  white-space: nowrap;
+  transition: background .16s, border-color .16s;
 }
 .bt-dbl-back:hover {
+  background: rgba(var(--a), .16);
   border-color: var(--p);
 }
 

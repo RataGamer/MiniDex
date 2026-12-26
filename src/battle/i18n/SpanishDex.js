@@ -123,6 +123,24 @@ export const CONDITION_ES = {
   partiallytrapped: 'Atrapado',
 };
 
+export const MOVE_TARGET_ES = {
+  normal: { short: 'Elegido', full: 'Blanco elegido', kind: 'single' },
+  any: { short: 'Elegido', full: 'Blanco elegido (cualquiera)', kind: 'single' },
+  adjacentFoe: { short: '1 rival', full: 'Blanco elegido (1 rival)', kind: 'single' },
+  allAdjacentFoes: { short: 'Rivales', full: 'Todos los rivales', kind: 'spread' },
+  allAdjacent: { short: 'Todos', full: 'Todos (incluye aliado)', kind: 'all' },
+  all: { short: 'Campo', full: 'Todo el campo', kind: 'field' },
+  self: { short: 'Propio', full: 'Usuario', kind: 'self' },
+  adjacentAlly: { short: 'Aliado', full: 'Aliado', kind: 'ally' },
+  adjacentAllyOrSelf: { short: 'Aliado / Propio', full: 'Usuario o aliado', kind: 'ally' },
+  allies: { short: 'Aliados', full: 'Usuario y aliados', kind: 'ally' },
+  allySide: { short: 'Campo propio', full: 'Campo propio', kind: 'field' },
+  foeSide: { short: 'Campo rival', full: 'Campo rival', kind: 'field' },
+  allyTeam: { short: 'Tu equipo', full: 'Todo tu equipo', kind: 'ally' },
+  randomNormal: { short: 'Al azar', full: 'Rival al azar', kind: 'single' },
+  scripted: { short: 'Atacante', full: 'Último atacante', kind: 'single' },
+};
+
 const REGION_ES = {
   alola: 'Alola',
   galar: 'Galar',

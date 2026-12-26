@@ -30,7 +30,7 @@ import {
 import { TeamBuilderView } from '../teambuilder/TeamBuilderView.js';
 import { bindSpriteFallbacks, resolveChainStart } from './spriteFallback.js';
 import { TurnQueue } from '../engine/TurnQueue.js';
-import { SpanishDex, CAT_ES, STATUS_ES } from '../i18n/SpanishDex.js';
+import { SpanishDex, CAT_ES, STATUS_ES, MOVE_TARGET_ES } from '../i18n/SpanishDex.js';
 import { formatEvent } from './LogFormatter.js';
 import { Stage2D } from './Stage2D.js';
 import { SCENARIOS_2D, getScenario2DMeta, normalizeScenarioId, pickRandomScenario } from './backdrops2d.js';
@@ -2923,9 +2923,9 @@ export class BattleView {
     const foeAct = s.getFoeActive(0);
     const foeTypes = foeAct && !foeAct.fainted ? s.getEffectiveTypes(foeAct) : [];
     const canUndoDoubles = isDoubles && this._dChoices.some((c, i) => i < curSlot && c && c !== 'pass');
+    const dblBackBtn = canUndoDoubles ? '<button type="button" class="bt-dbl-back" id="bt-dbl-back">← Volver</button>' : '';
     const dblStepHtml = isDoubles && selfAct
       ? `<span class="bt-dbl-step">` +
-        `${canUndoDoubles ? `<button type="button" class="bt-dbl-back" id="bt-dbl-back">← Volver</button>` : ''}` +
         `<span class="bt-dbl-badge">${curSlot + 1}/2 · ${esc(this.dex.speciesName(selfAct.species))} (${curSlot === 0 ? 'Izq.' : 'Der.'})</span>` +
         `</span>`
       : '';
@@ -2982,8 +2982,10 @@ export class BattleView {
       movesHtml = `
         <div class="bt-dock-sec">
           <div class="bt-dock-hd">
-            <span class="eyb">Objetivo para <b style="color:${tColor}">${esc(this.dex.moveName(pm.mvId))}</b> (${esc(tName)}) ${dblStepHtml}</span>
-            <button type="button" class="bt-dbl-back" id="bt-tgt-cancel">← Cambiar ataque</button>
+            <div class="bt-dock-hd-left">
+              <button type="button" class="bt-dbl-back" id="bt-tgt-cancel">← Cambiar ataque</button>
+              <span class="eyb">Objetivo para <b style="color:${tColor}">${esc(this.dex.moveName(pm.mvId))}</b> (${esc(tName)}) ${dblStepHtml}</span>
+            </div>
           </div>
           <div class="bt-target-grid">${targets.join('')}</div>
         </div>
@@ -3042,12 +3044,21 @@ export class BattleView {
         const ppLabel = m.pp != null && m.maxpp != null
           ? `${m.pp}/${m.maxpp} PP`
           : (isRecharge ? 'Turno de recarga' : '—');
+        const moveTarget = m.target || mv.target || '';
+        const tgtMeta = MOVE_TARGET_ES[moveTarget];
+        const tgtCls = tgtMeta
+          ? (tgtMeta.kind === 'all' && isDoubles ? ' warn' : (tgtMeta.kind === 'spread' || tgtMeta.kind === 'all') ? ' spread' : '')
+          : '';
+        const tgtBadge = tgtMeta
+          ? `<span class="bt-mv-tgt${tgtCls}" title="${esc(tgtMeta.full)}">${esc(tgtMeta.short)}</span>`
+          : '';
         return `
           <button type="button"
                   class="bt-mv-btn"
                   data-move-slot="${idx + 1}"
                   data-tip-kind="move"
                   data-tip-id="${esc(mv.id || rawId)}"
+                  data-tip-target="${esc(moveTarget)}"
                   style="--tc:${tColor}"
                   ${disabled ? 'disabled' : ''}>
             <div class="bt-mv-top">
@@ -3058,6 +3069,7 @@ export class BattleView {
               <span class="bt-mv-tp"><i style="background:${tColor}"></i>${esc(tName)}</span>
               <span class="bt-mv-cat">${this.bridge?.ic?.(moveCat.toLowerCase(), 12) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
               <span class="bt-mv-pw">${mv.basePower ? `Pot. ${mv.basePower}` : '—'}</span>
+              ${tgtBadge}
               <span class="bt-mv-pp">${esc(ppLabel)}</span>
             </div>
           </button>
@@ -3102,7 +3114,10 @@ export class BattleView {
       movesHtml = `
         <div class="bt-dock-sec">
           <div class="bt-dock-hd">
-            <span class="eyb">Elige un movimiento ${dblStepHtml} ${rivalReadyBadge}</span>
+            <div class="bt-dock-hd-left">
+              ${dblBackBtn}
+              <span class="eyb">Elige un movimiento ${dblStepHtml} ${rivalReadyBadge}</span>
+            </div>
             ${megaBtn || teraBtn}
           </div>
           <div class="bt-mv-grid-btn">${moveBtns}</div>
@@ -3116,13 +3131,19 @@ export class BattleView {
       movesHtml = isReviving
         ? `
         <div class="bt-force-banner">
-          <b>Plegaria Vital · Elige un Pokémon para revivir ${dblStepHtml} ${rivalReadyBadge}</b>
+          <div class="bt-force-hd">
+            ${dblBackBtn}
+            <b>Plegaria Vital · Elige un Pokémon para revivir ${dblStepHtml} ${rivalReadyBadge}</b>
+          </div>
           <span>Selecciona un compañero debilitado del equipo para devolverlo al combate con la mitad de sus PS.</span>
         </div>
       `
         : `
         <div class="bt-force-banner">
-          <b>Debes cambiar de Pokémon ${dblStepHtml} ${rivalReadyBadge}</b>
+          <div class="bt-force-hd">
+            ${dblBackBtn}
+            <b>Debes cambiar de Pokémon ${dblStepHtml} ${rivalReadyBadge}</b>
+          </div>
           <span>Selecciona un compañero disponible para entrar al combate.</span>
         </div>
       `;

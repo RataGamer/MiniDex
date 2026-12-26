@@ -4,6 +4,7 @@ import {
   STATUS_ES,
   STAT_NAME_ES,
   STAT_SHORT_ES,
+  MOVE_TARGET_ES,
   stageMultiplier,
   stageAccuracyMultiplier,
   statRangeAtLevel,
@@ -616,6 +617,14 @@ export class TooltipCard {
 
     const acc = mv.accuracy === true ? '—' : `${mv.accuracy}%`;
     const fallbackDesc = mv.shortDesc || mv.desc || 'Sin descripción.';
+    const moveTarget = anchor.dataset.tipTarget || mv.target || '';
+    const tgtMeta = MOVE_TARGET_ES[moveTarget];
+    const tgtCls = tgtMeta
+      ? (tgtMeta.kind === 'all' && state.isDoubles() ? ' warn' : tgtMeta.kind === 'spread' ? ' spread' : '')
+      : '';
+    const tgtPill = tgtMeta
+      ? `<span class="tp bt-tp bt-tgt-pill${tgtCls}">Blanco · ${esc(tgtMeta.full)}</span>`
+      : '';
 
     this.dex.fetchRichInfo('move', mv.id).then((rich) => {
       if (!rich || tok !== this._reqToken || this.el.hidden) return;
@@ -636,6 +645,7 @@ export class TooltipCard {
           <div class="bt-tip-types">
             ${typePill(mv.type, this.dex)}
             <span class="tp bt-tp">${this.bridge?.ic?.(moveCat.toLowerCase(), 13) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
+            ${tgtPill}
             ${effHtml}
           </div>
         </div>
