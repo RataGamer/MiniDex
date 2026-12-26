@@ -558,7 +558,7 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
 
 export function buildBotOpponentTeam(formatId = 'gen9ou') {
   if (isChampionsFormat(formatId)) {
-    return buildChampionsTeam();
+    return buildChampionsTeam(formatId);
   }
   if (isChaosFormat(formatId)) {
     return buildChaosTeam();

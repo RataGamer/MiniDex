@@ -53,7 +53,7 @@ export class LocalBotTransport {
 
     ensureChampionsFormats();
     const generateTeam = () => {
-      if (isChampionsFormat(this.formatId)) return buildChampionsTeam();
+      if (isChampionsFormat(this.formatId)) return buildChampionsTeam(this.formatId);
       if (isChaosFormat(this.formatId)) return buildChaosTeam();
       if (this.formatId === RANDOM_DOUBLES_ID) return Teams.pack(Teams.generate(RANDOM_DOUBLES_ID));
       return Teams.pack(Teams.generate(RANDOM_SINGLES_ID));
