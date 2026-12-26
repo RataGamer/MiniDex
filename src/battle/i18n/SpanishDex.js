@@ -103,6 +103,7 @@ export const CONDITION_ES = {
   yawn: 'Bostezo',
   curse: 'Maldición',
   perishsong: 'Canto Mortal',
+  perish: 'Canto Mortal',
   attract: 'Enamorado',
   aquaring: 'Acua Aro',
   ingrain: 'Arraigo',
@@ -117,6 +118,9 @@ export const CONDITION_ES = {
   smackdown: 'Antiaéreo',
   telekinesis: 'Telequinesis',
   magnetrise: 'Levitón',
+  uproar: 'Alboroto',
+  trapped: 'Atrapado',
+  partiallytrapped: 'Atrapado',
 };
 
 const REGION_ES = {

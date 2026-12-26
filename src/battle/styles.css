@@ -1136,6 +1136,18 @@
   border: 1px solid rgba(255, 138, 126, .35);
 }
 
+.bt-bchip.vol {
+  color: #a9d4ff;
+  background: rgba(120, 180, 255, .14);
+  border: 1px solid rgba(120, 180, 255, .36);
+}
+
+.bt-bchip.vol.trap {
+  color: #ffc27a;
+  background: rgba(255, 166, 77, .16);
+  border: 1px solid rgba(255, 166, 77, .42);
+}
+
 .bt-conds {
   display: flex;
   flex-wrap: wrap;

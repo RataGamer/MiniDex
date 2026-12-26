@@ -8,6 +8,7 @@ import {
   stageAccuracyMultiplier,
   statRangeAtLevel,
 } from '../i18n/SpanishDex.js';
+import { formatVolatileChips } from '../engine/BattleState.js';
 
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
@@ -452,6 +453,8 @@ export class TooltipCard {
         const mult = (k === 'accuracy' || k === 'evasion') ? stageAccuracyMultiplier(v) : stageMultiplier(v);
         return `<span class="bt-bchip ${v > 0 ? 'up' : 'dn'}">${esc(STAT_SHORT_ES[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)} (${mult})</span>`;
       }).join('');
+    const volChips = formatVolatileChips(poke, this.dex);
+    const allChips = boostChips + volChips;
 
     const bs = sp.baseStats || {};
     const statOrder = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -545,7 +548,7 @@ export class TooltipCard {
         <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${poke.hpPercent > 50 ? '#4fd17a' : poke.hpPercent > 20 ? '#f2c94c' : '#ff6b5e'}"></i></div>
       </div>
       ${poke.commanding ? `<div class="bt-tip-cmd">Dentro de ${esc(this.dex.speciesName(poke.commandedTarget || 'Dondozo'))} (Comandar): no puede recibir ataques ni actuar hasta que se debilite.</div>` : ''}
-      ${boostChips ? `<div class="bt-bchips">${boostChips}</div>` : ''}
+      ${allChips ? `<div class="bt-bchips">${allChips}</div>` : ''}
       <div class="bt-tip-kv">
         <div><span>Habilidad</span>${abHtml}</div>
         <div><span>Objeto</span>${itemHtml}</div>

@@ -181,6 +181,12 @@ export function formatEvent(ev, dex, mySide) {
         html: `${p(ev.pokemon)} quedó bajo <b>${esc(dex.conditionName(ev.effectName))}</b>${fromSuffix}.`,
       };
     case 'end':
+      if (ev.isTrap) {
+        return {
+          cls: 'ev-meta',
+          html: `${p(ev.pokemon)} se liberó de <b>${esc(dex.conditionName(ev.effectName))}</b>.`,
+        };
+      }
       return {
         cls: 'ev-meta',
         html: `${p(ev.pokemon)} ya no está bajo <b>${esc(dex.conditionName(ev.effectName))}</b>.`,
@@ -225,6 +231,12 @@ export function formatEvent(ev, dex, mySide) {
         return {
           cls: 'ev-meta',
           html: `${p(ev.pokemon)} se metió dentro de ${ev.target ? p(ev.target) : 'Dondozo'} (<b>Comandar</b>) y no puede ser atacado.`,
+        };
+      }
+      if (ev.isTrap) {
+        return {
+          cls: 'ev-meta',
+          html: `${p(ev.pokemon)} quedó atrapado en <b>${esc(dex.conditionName(ev.effectName))}</b>.`,
         };
       }
       return {

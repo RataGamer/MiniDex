@@ -8,6 +8,7 @@ import {
 import { CalloutStack } from './CalloutStack.js';
 import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
 import { bindSpriteFallbacks, isBackSpriteUrl, resolveChainStart } from './spriteFallback.js';
+import { formatVolatileChips } from '../engine/BattleState.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
@@ -338,6 +339,8 @@ export class Stage2D {
       .filter(([, v]) => v !== 0)
       .map(([k, v]) => `<span class="bt-bchip ${v > 0 ? 'up' : 'dn'}">${esc(STAT_SHORT_ES[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)}</span>`)
       .join('');
+    const volChips = formatVolatileChips(poke, this.dex);
+    const chipHtml = boosts + volChips;
     const mega = poke.isMega
       ? '<span class="bt-mega-badge">✦ Mega</span>'
       : '';
@@ -373,7 +376,7 @@ export class Stage2D {
           <span class="bt-hptx">${esc(hpText)}</span>
         </div>
         ${isCmd ? '<div class="bt-cmd-note">Intocable · No se puede atacar</div>' : ''}
-        ${boosts ? `<div class="bt-bchips">${boosts}</div>` : ''}
+        ${chipHtml ? `<div class="bt-bchips">${chipHtml}</div>` : ''}
       </div>
     `;
   }

@@ -28,6 +28,132 @@ const FIXED_DURATION = {
   tailwind: 4,
 };
 
+export const PARTIAL_TRAPPING_MOVES = new Set([
+  'bind',
+  'wrap',
+  'firespin',
+  'clamp',
+  'whirlpool',
+  'sandtomb',
+  'magmastorm',
+  'infestation',
+  'snaptrap',
+  'thundercage',
+]);
+
+const VOLATILE_DURATION = {
+  partiallytrapped: { min: 4, max: 5, extender: 'gripclaw', extended: 7 },
+  taunt: { min: 3, max: 3 },
+  encore: { min: 3, max: 3 },
+  disable: { min: 4, max: 4 },
+  healblock: { min: 5, max: 5 },
+  embargo: { min: 5, max: 5 },
+  throatchop: { min: 2, max: 2 },
+  magnetrise: { min: 5, max: 5 },
+  telekinesis: { min: 3, max: 3 },
+  syrupbomb: { min: 3, max: 3 },
+  yawn: { min: 2, max: 2 },
+  confusion: { min: 2, max: 5 },
+  uproar: { min: 3, max: 3 },
+};
+
+const HIDDEN_VOLATILES = new Set([
+  'commanding',
+  'commanded',
+  'typechange',
+  'dynamax',
+  'fall',
+  'futuremove',
+  'protect',
+  'kingsshield',
+  'spikyshield',
+  'banefulbunker',
+  'obstruct',
+  'silkstrap',
+  'silktrap',
+  'burningbulwark',
+  'endure',
+  'mustrecharge',
+  'lockedmove',
+  'twoturnmove',
+  'rollout',
+  'iceball',
+  'charge',
+  'roost',
+  'gastroacid',
+  'tarshot',
+  'electrify',
+  'powder',
+  'laserfocus',
+  'stockpile',
+  'defensecurl',
+  'minimize',
+  'flashfire',
+  'slowstart',
+  'truant',
+  'imprison',
+  'grudge',
+  'destinybond',
+  'rage',
+  'bide',
+  'focuspunch',
+  'shelltrap',
+  'beakblast',
+  'snatch',
+  'magiccoat',
+  'followme',
+  'ragepowder',
+  'spotlight',
+  'helpinghand',
+  'foresight',
+  'miracleeye',
+  'odorsleuth',
+  'nightmare',
+  'telekinesis',
+  'noretreat',
+  'octolock',
+  'glaiverush',
+]);
+
+const TRAP_OR_HARM_VOLATILES = new Set([
+  'partiallytrapped',
+  'leechseed',
+  'saltcure',
+  'curse',
+  'perish',
+  'taunt',
+  'encore',
+  'disable',
+  'throatchop',
+  'healblock',
+  'embargo',
+  'torment',
+  'yawn',
+  'confusion',
+  'syrupbomb',
+  'attract',
+]);
+
+export function formatVolatileChips(poke, dex) {
+  if (!poke?.volatiles || !poke.volatiles.size) return '';
+  const chips = [];
+  for (const v of poke.volatiles.values()) {
+    if (!v || !v.id) continue;
+    if (HIDDEN_VOLATILES.has(v.id)) continue;
+    if (/^(protosynthesis|quarkdrive)(atk|def|spa|spd|spe)$/.test(v.id)) continue;
+    const label = dex ? dex.conditionName(v.name || v.id) : (v.name || v.id);
+    if (!label) continue;
+    let dur = '';
+    if (v.minLeft != null && v.maxLeft != null) {
+      dur = v.minLeft === v.maxLeft ? ` ${v.minLeft} t.` : ` ${v.minLeft}–${v.maxLeft} t.`;
+    }
+    const isTrap = Boolean(v.isTrap || TRAP_OR_HARM_VOLATILES.has(v.id));
+    const safeLabel = String(label).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    chips.push(`<span class="bt-bchip vol${isTrap ? ' trap' : ''}">${safeLabel}${dur}</span>`);
+  }
+  return chips.join('');
+}
+
 export function normalizeMoveId(raw) {
   const id = toID(raw || '');
   if (/^return\d+$/.test(id)) return 'return';
@@ -552,8 +678,21 @@ export class BattleState {
     return { minLeft: 5, maxLeft: 8, startedTurn: Math.max(1, this.turn) };
   }
 
+  _calcVolatileDuration(id, tags) {
+    const startedTurn = Math.max(1, this.turn);
+    const cfg = VOLATILE_DURATION[id];
+    if (!cfg) return { minLeft: null, maxLeft: null, startedTurn };
+    if (cfg.extender) {
+      const setter = tags?.of ? this._findPokemon(tags.of) : this.lastMoveContext?.attacker || null;
+      if (setter && setter.itemId === cfg.extender) {
+        return { minLeft: cfg.extended, maxLeft: cfg.extended, startedTurn };
+      }
+    }
+    return { minLeft: cfg.min, maxLeft: cfg.max, startedTurn };
+  }
+
   _tickEffect(eff) {
-    if (!eff || eff.minLeft == null || eff.startedTurn >= this.turn) return;
+    if (!eff || eff.noTick || eff.minLeft == null || eff.startedTurn >= this.turn) return;
     eff.minLeft -= 1;
     eff.maxLeft -= 1;
     if (eff.minLeft <= 0 && eff.maxLeft > 0) {
@@ -679,6 +818,10 @@ export class BattleState {
         for (const pw of this.pseudoWeather.values()) this._tickEffect(pw);
         for (const side of Object.values(this.sides)) {
           for (const cond of Object.values(side.conditions)) this._tickEffect(cond);
+          for (const p of side.active) {
+            if (!p?.volatiles) continue;
+            for (const v of p.volatiles.values()) this._tickEffect(v);
+          }
         }
         this.waiting = false;
         break;
@@ -1251,7 +1394,26 @@ export class BattleState {
         if (!p) break;
         const clean = (effectRaw || '').replace(/^(move|ability):\s*/i, '').trim();
         const id = toID(clean);
-        p.volatiles.set(id, { id, name: clean, extra: extra && !extra.startsWith('[') ? extra : null });
+        const perishMatch = /^perish(\d)$/.exec(id);
+        if (perishMatch) {
+          const n = parseInt(perishMatch[1], 10);
+          p.volatiles.set('perish', {
+            id: 'perish',
+            name: 'Perish Song',
+            minLeft: n,
+            maxLeft: n,
+            noTick: true,
+            isTrap: true,
+            startedTurn: Math.max(1, this.turn),
+          });
+        } else {
+          p.volatiles.set(id, {
+            id,
+            name: clean,
+            extra: extra && !extra.startsWith('[') ? extra : null,
+            ...this._calcVolatileDuration(id, tags),
+          });
+        }
         if (effectRaw.startsWith('typechange') && extra && !extra.startsWith('[')) {
           p.typesOverride = extra.split('/');
         }
@@ -1275,6 +1437,9 @@ export class BattleState {
         if (!p) break;
         const clean = (effectRaw || '').replace(/^(move|ability):\s*/i, '').trim();
         const id = toID(clean);
+        const isTrap = args.includes('[partiallytrapped]') || PARTIAL_TRAPPING_MOVES.has(id);
+        if (isTrap) p.volatiles.delete('partiallytrapped');
+        if (/^perish/.test(id)) p.volatiles.delete('perish');
         p.volatiles.delete(id);
         if (!tags.silent) {
           this._pushEvent({
@@ -1283,6 +1448,7 @@ export class BattleState {
             pokemon: this._ref(p),
             effectId: id,
             effectName: clean,
+            isTrap,
           });
         }
         break;
@@ -1348,6 +1514,16 @@ export class BattleState {
         const effectId = toID(clean);
         this._recordFromTag(p, tags);
         let ally = null;
+        const isTrap = PARTIAL_TRAPPING_MOVES.has(effectId);
+        if (isTrap && p) {
+          p.volatiles.set('partiallytrapped', {
+            id: 'partiallytrapped',
+            moveId: effectId,
+            name: clean,
+            isTrap: true,
+            ...this._calcVolatileDuration('partiallytrapped', tags),
+          });
+        }
         if (effectId === 'commander' && p) {
           p.commanding = true;
           p.volatiles.set('commanding', { id: 'commanding', name: 'Comandar', extra: null });
@@ -1370,6 +1546,7 @@ export class BattleState {
             target: ally ? this._ref(ally) : null,
             effectId,
             effectName: clean,
+            isTrap,
           });
         }
         break;
