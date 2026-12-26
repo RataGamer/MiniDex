@@ -159,12 +159,10 @@ export class TooltipCard {
     clearTimeout(this._longPressTimer);
     this._touchDownInfo = { x: e.clientX, y: e.clientY, target, moved: false };
 
-    // Actionable move / switch buttons use 2-tap confirm in BattleView — skip long-press timer
     const isActionMove = target.matches('button[data-move-slot]') && !target.disabled;
     const isActionSwitch = target.matches('button[data-switch-slot]') && !target.disabled;
     if (isActionMove || isActionSwitch) return;
 
-    // Own Team Preview dock pick cards: quick tap selects slot, short long-press inspects
     if (target.hasAttribute('data-pick-slot')) {
       this._longPressTimer = setTimeout(() => {
         this._longPressFired = true;
@@ -187,12 +185,10 @@ export class TooltipCard {
     const target = info.target;
     if (!target || !target.isConnected) return;
 
-    // Actionable move / switch / Team Preview dock pick cards handle their own tap
     if (target.hasAttribute('data-pick-slot')) return;
     if (target.matches('button[data-move-slot]') && !target.disabled) return;
     if (target.matches('button[data-switch-slot]') && !target.disabled) return;
 
-    // Single quick tap immediately toggles info card for sprites, rival preview, chips, team icons & disabled bench slots
     if (this._activeEl === target && !this.el.hidden && this._pinned) {
       this.hide();
     } else {
@@ -450,7 +446,6 @@ export class TooltipCard {
       ? `<span class="bt-tera-tag">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
       : '';
 
-    // Stat stage changes
     const boostChips = Object.entries(poke.boosts)
       .filter(([, v]) => v !== 0)
       .map(([k, v]) => {
@@ -458,7 +453,6 @@ export class TooltipCard {
         return `<span class="bt-bchip ${v > 0 ? 'up' : 'dn'}">${esc(STAT_SHORT_ES[k] || k)} ${v > 0 ? '+' : '−'}${Math.abs(v)} (${mult})</span>`;
       }).join('');
 
-    // Stats block: exact for self, base + level range for foe (never leak hidden EVs/IVs)
     const bs = sp.baseStats || {};
     const statOrder = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
     const statRows = statOrder.map((k) => {
@@ -481,7 +475,6 @@ export class TooltipCard {
       return `<div class="bt-strow"><span>${esc(STAT_SHORT_ES[k])}</span><b>${valHtml}${stageBadge}</b><div class="bt-stbar"><i style="width:${pct}%"></i></div></div>`;
     }).join('');
 
-    // Ability (strict fog of war)
     let abHtml = '';
     if (poke.ability || (isSelf && poke.baseAbility)) {
       const abName = this.dex.abilityName(poke.ability || poke.baseAbility);
@@ -491,7 +484,6 @@ export class TooltipCard {
       abHtml = `<span class="mu">Sin revelar${possible.length ? ` · Posibles: ${esc(possible.join(', '))}` : ''}</span>`;
     }
 
-    // Item (strict fog of war)
     let itemHtml = '';
     if (isSelf) {
       itemHtml = poke.item
@@ -511,7 +503,6 @@ export class TooltipCard {
       itemHtml = '<span class="mu">Sin revelar</span>';
     }
 
-    // Moves (own 4 with exact PP & effectiveness vs foe; foe: ONLY revealed moves)
     let movesHtml = '';
     const foeAct = isSelf ? state.getFoeActive(0) : null;
     const foeTypes = foeAct && !foeAct.fainted ? state.getEffectiveTypes(foeAct) : [];
@@ -611,7 +602,6 @@ export class TooltipCard {
       }
     }
 
-    // Live PP if player owns this move (check both active slots in Doubles)
     let ppText = `${mv.pp ?? '—'}`;
     let owned = null;
     for (const sl of state.isDoubles() ? [0, 1] : [0]) {
@@ -624,7 +614,6 @@ export class TooltipCard {
     const acc = mv.accuracy === true ? '—' : `${mv.accuracy}%`;
     const fallbackDesc = mv.shortDesc || mv.desc || 'Sin descripción.';
 
-    // Async enrich with Spanish PokéAPI description + MiniDex structured pills
     this.dex.fetchRichInfo('move', mv.id).then((rich) => {
       if (!rich || tok !== this._reqToken || this.el.hidden) return;
       const dEl = this.el.querySelector('.bt-tip-desc');

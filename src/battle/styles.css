@@ -1,5 +1,3 @@
-/* MiniDex Battle Section — Champions-inspired dark glass layout */
-
 .bt-wrap {
   display: flex;
   flex-direction: column;
@@ -258,7 +256,6 @@
   display: flex;
 }
 
-/* Stage / Arena */
 .bt-stage {
   position: relative;
   flex: 1 1 auto;
@@ -502,7 +499,6 @@
   white-space: nowrap;
 }
 
-/* Arena viewport */
 .bt-arena {
   position: relative;
   flex: 1 1 auto;
@@ -938,7 +934,6 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Sprite animations (applied to inner mask so .bt-unit hover hitbox stays stationary) */
 .anim-in .bt-sprite-mask {
   animation: bt-in .58s cubic-bezier(.2, .8, .2, 1);
 }
@@ -1010,7 +1005,6 @@
   100% { transform: scale(1); filter: brightness(1) drop-shadow(0 0 18px var(--tc, #5ce1e6)); }
 }
 
-/* HUD Plates */
 .bt-plate {
   padding: 10px 14px;
   border-radius: 14px;
@@ -1160,7 +1154,6 @@
   color: var(--tx);
 }
 
-/* Command Dock */
 .bt-dock {
   display: flex;
   flex-direction: column;
@@ -1484,7 +1477,6 @@
   font-weight: 600;
 }
 
-/* Effectiveness badges */
 .bt-eff {
   padding: 2px 8px;
   border-radius: 99px;
@@ -1514,7 +1506,6 @@
   color: var(--mu);
 }
 
-/* Switch bar */
 .bt-sw-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1667,7 +1658,6 @@
   font-size: 20px;
 }
 
-/* Battle Log */
 .bt-log-col {
   display: flex;
   flex-direction: column;
@@ -1795,7 +1785,6 @@
   padding: 16px 4px;
 }
 
-/* Rich Floating Tooltip Card */
 .bt-tip {
   position: fixed;
   z-index: 60;
@@ -2048,7 +2037,6 @@
   text-decoration: underline;
 }
 
-/* Responsive */
 @media (max-width: 1180px) {
   .bt-sw-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2122,9 +2110,6 @@
   }
 }
 
-/* Legacy narrow breakpoint superseded by authoritative Mobile Battle Mode block at end of file */
-
-/* Scenario tag & Settings thumbnails */
 .bt-sc-thumb {
   width: 48px;
   height: 30px;
@@ -2356,7 +2341,6 @@
   }
 }
 
-/* Music controls & selector */
 .bt-audio-ctl {
   display: inline-flex;
   align-items: center;
@@ -2599,7 +2583,6 @@
   margin: 2px 0 0;
 }
 
-/* 2D Official Showdown Backdrops, Hazards & VFX */
 .bt-arena-2d {
   background: #0f121b;
 }
@@ -2639,7 +2622,6 @@
   width: 192px;
 }
 
-/* Desktop Singles (1v1) diagonal Showdown coordinates */
 .bt-arena-2d .bt-battler.self[data-slot="0"] {
   left: 24%;
   bottom: 13%;
@@ -3003,7 +2985,6 @@
   border-top: 0;
 }
 
-/* Phase 3: Online private rooms (PeerJS / WebRTC) */
 .bt-online-dot {
   display: inline-block;
   width: 8px;
@@ -3255,7 +3236,6 @@
   }
 }
 
-/* Mode picker lobby */
 .bt-battle-screen {
   display: flex;
   flex-direction: column;
@@ -3457,7 +3437,6 @@
   }
 }
 
-/* Lobby hero actions, Session Resume Banner & Room Options */
 .bt-lobby-hero-acts {
   display: flex;
   gap: 8px;
@@ -3628,7 +3607,6 @@
   cursor: pointer;
 }
 
-/* Team Preview 6v6 Arena Face-Off & Symmetrical Dock */
 .bt-arena-2d.in-teampreview .bt-field-row,
 .bt-arena-2d.in-teampreview .bt-team-strip {
   display: none !important;
@@ -3651,7 +3629,6 @@
   margin: 0 auto;
 }
 
-/* Mobile Touch UX: prevent text selection, image save menus & show 2-tap armed cue */
 .bt-arena,
 .bt-dock,
 .bt-hud-bar,
@@ -3888,7 +3865,6 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, .45);
 }
 
-/* Team Preview Dock (Own Team Selection Only) */
 .bt-tp-wrap {
   display: flex;
   flex-direction: column;
@@ -4126,7 +4102,6 @@
   }
 }
 
-/* Phase 4: Team Builder ("Mis Equipos") */
 .bt-tb-screen {
   display: flex;
   flex-direction: column;
@@ -4650,7 +4625,6 @@
   box-shadow: 0 0 24px #5ce1e6, inset 0 0 20px #ffd166;
 }
 
-/* Categorized Regulation Selector */
 .bt-reg-groups {
   display: flex;
   flex-direction: column;
@@ -4799,7 +4773,6 @@
   }
 }
 
-/* Doubles 2D Stage diagonal Showdown coordinates */
 .bt-arena-2d.is-doubles .bt-battler.self[data-slot="0"] {
   left: 15%;
   bottom: 13%;
@@ -4937,7 +4910,6 @@
   height: 7px;
 }
 
-/* Doubles slot step bar & Target Picker */
 .bt-dbl-step {
   display: inline-flex;
   align-items: center;
@@ -5405,7 +5377,6 @@
   }
 }
 
-/* Team Builder Drag-and-Drop & EV/IV Presets */
 .bt-tb-slot[draggable="true"] {
   cursor: grab;
   user-select: none;
@@ -5467,7 +5438,6 @@
   margin: 0 2px;
 }
 
-/* Authoritative Mobile Battle Mode (1344x2992 / 448x997, 412x915, 390x844) */
 @media (max-width: 720px) {
   .bt-wrap {
     gap: 6px;
@@ -5533,7 +5503,6 @@
     height: clamp(320px, 41svh, 420px);
   }
 
-  /* Compact single-row floating HUD (never covers battle area) */
   .bt-hud-bar {
     top: 6px;
     left: 6px;
@@ -5615,7 +5584,6 @@
     left: 6px;
   }
 
-  /* Mobile Plate & Sprite Sizing */
   .bt-arena-2d .bt-plate {
     padding: 4px 7px;
     border-radius: 10px;
@@ -5640,7 +5608,6 @@
     font-size: 10px;
   }
 
-  /* Singles 1v1 Mobile Coordinates */
   .bt-arena-2d .bt-slot-self-hud,
   .bt-arena-2d .bt-slot-foe-hud {
     width: 152px;
@@ -5669,7 +5636,6 @@
     --spr-max-h: 100px;
   }
 
-  /* Doubles 2v2 Portrait Formation (Zero Plate Collision!) */
   .bt-arena-2d.is-doubles .bt-slot-self-hud,
   .bt-arena-2d.is-doubles .bt-slot-foe-hud {
     width: 144px;
@@ -5708,7 +5674,6 @@
     --spr-max-h: 84px;
   }
 
-  /* Thumb-Friendly Mobile Dock */
   .bt-dock {
     padding: 8px;
     gap: 6px;
@@ -5768,7 +5733,6 @@
     font-size: 11.5px;
   }
 
-  /* Mobile Team Preview */
   .bt-tp-arena {
     inset: 40px 6px 8px;
     gap: 4px;

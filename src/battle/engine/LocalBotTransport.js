@@ -14,11 +14,6 @@ import {
 Teams.setGeneratorFactory(TeamGenerators);
 ensureChampionsFormats();
 
-/**
- * Local bot transport using @pkmn/sim BattleStream.
- * Emits ONLY p1's filtered protocol stream so UI logic enforces the exact same
- * fog-of-war contract that Phase 3 online (PeerJS) will use.
- */
 export class LocalBotTransport {
   constructor({
     formatId = 'gen9randombattle',
@@ -61,7 +56,6 @@ export class LocalBotTransport {
     const p1Team = this.p1Team || generateTeam();
     const p2Team = this.p2Team || generateTeam();
 
-    // Start p1 listener (only p1's fog-of-war view!)
     (async () => {
       try {
         for await (const chunk of this.streams.p1) {
@@ -73,7 +67,6 @@ export class LocalBotTransport {
       }
     })();
 
-    // Start bot on p2 stream (fair fog-of-war SmartBotAI or classic RandomPlayerAI)
     this.ai = this.aiLevel === 'random'
       ? new RandomPlayerAI(this.streams.p2, { mega: 0.85 })
       : new SmartBotAI(this.streams.p2, { difficulty: this.aiLevel });
@@ -81,14 +74,13 @@ export class LocalBotTransport {
       if (!this.destroyed) this.onError(err);
     });
 
-    // Drain omniscient silently so internal stream never backs up
     void (async () => {
       try {
         for await (const _chunk of this.streams.omniscient) {
           if (this.destroyed) break;
         }
       } catch {
-        // Ignored; surfaced on p1 stream
+
       }
     })();
 
@@ -119,7 +111,7 @@ export class LocalBotTransport {
     try {
       this.streams?.omniscient.writeEnd();
     } catch {
-      // Ignore cleanup errors
+
     }
     this.streams = null;
     this.ai = null;

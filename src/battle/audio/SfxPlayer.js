@@ -33,7 +33,7 @@ export class SfxPlayer {
     this._destroyed = false;
     this._activeAudio = new Set();
     this._timers = new Set();
-    this._cryCache = new Map(); // speciesId -> working URL (or '')
+    this._cryCache = new Map();
   }
 
   setVolume(vol) {

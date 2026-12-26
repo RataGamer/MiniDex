@@ -70,18 +70,18 @@ export function saveOnlineSession(snapshot) {
   try {
     sessionStorage.setItem(ONLINE_SESSION_KEY, payload);
   } catch {
-    // Ignore storage errors
+
   }
   try {
     localStorage.setItem(ONLINE_SESSION_KEY, payload);
   } catch {
-    // Ignore storage errors
+
   }
 }
 
 export function loadOnlineSession() {
   try {
-    // Prefer tab-scoped sessionStorage so two tabs in the same browser keep separate roles.
+
     const raw = sessionStorage.getItem(ONLINE_SESSION_KEY) || localStorage.getItem(ONLINE_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
@@ -111,7 +111,7 @@ export function clearOnlineSession() {
       localStorage.removeItem(ONLINE_SESSION_KEY);
     }
   } catch {
-    try { localStorage.removeItem(ONLINE_SESSION_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(ONLINE_SESSION_KEY); } catch {  }
   }
 }
 
@@ -223,9 +223,6 @@ function splitLongString(str, maxLen = 9000) {
   return out;
 }
 
-/**
- * Shared connection lifecycle helpers for both Host and Guest WebRTC transports.
- */
 class BasePeerTransport {
   constructor({ onStatus, onDisconnect, onError }) {
     this.onStatus = onStatus || (() => {});
@@ -243,12 +240,12 @@ class BasePeerTransport {
   }
 
   _ensureChannelOpen(conn = this.conn) {
-    // Workaround for PeerJS 1.5.5 cross-browser race where ondatachannel delivers an already-open DataChannel.
+
     if (conn && !conn.open && conn.dataChannel?.readyState === 'open') {
       try {
         conn.dataChannel.onopen?.();
       } catch {
-        // Ignore
+
       }
     }
   }
@@ -286,10 +283,10 @@ class BasePeerTransport {
 
     this._onBeforeUnload = () => {
       try {
-        // Send 'suspend' on page reload/tab close so the session stays resumable by code.
+
         if (this.conn?.open) this.conn.send({ type: 'suspend' });
       } catch {
-        // Ignore unload errors
+
       }
     };
     window.addEventListener('beforeunload', this._onBeforeUnload);
@@ -354,7 +351,7 @@ class BasePeerTransport {
       try {
         this.conn.peerConnection.removeEventListener('iceconnectionstatechange', this._iceHandler);
       } catch {
-        // Ignore
+
       }
     }
     this._iceHandler = null;
@@ -375,23 +372,18 @@ class BasePeerTransport {
     try {
       this.conn?.close();
     } catch {
-      // Ignore
+
     }
     this.conn = null;
     try {
       this.peer?.destroy();
     } catch {
-      // Ignore
+
     }
     this.peer = null;
   }
 }
 
-/**
- * Host transport: runs @pkmn/sim BattleStream locally with deterministic seed replay,
- * emits ONLY streams.p1 to host UI, sends ONLY streams.p2 chunks to guest,
- * supports Bo1/Bo3 series, custom team validation, and seamless session reconnection.
- */
 export class OnlineHostTransport extends BasePeerTransport {
   constructor({
     formatId = 'gen9randombattle',
@@ -535,9 +527,9 @@ export class OnlineHostTransport extends BasePeerTransport {
     }
     this._stopHeartbeat();
     this._detachIceState();
-    try { this.conn?.close(); } catch { /* ignore */ }
+    try { this.conn?.close(); } catch {  }
     this.conn = null;
-    try { this.peer?.destroy(); } catch { /* ignore */ }
+    try { this.peer?.destroy(); } catch {  }
     this.peer = null;
     void this._createPeer({ keepRoomCode: true });
   }
@@ -600,7 +592,7 @@ export class OnlineHostTransport extends BasePeerTransport {
         try {
           peer.reconnect();
         } catch {
-          // Handled by peer error event
+
         }
       }, delay);
     });
@@ -610,7 +602,7 @@ export class OnlineHostTransport extends BasePeerTransport {
         conn.close();
         return;
       }
-      // Always allow a returning guest reconnection, reject unrelated third peer if battle is live
+
       this._attachGuestConnection(conn);
     });
 
@@ -618,7 +610,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       if (this.destroyed || this.peer !== peer) return;
       if (err?.type === 'unavailable-id' && !opened && !isResume && this._retries < MAX_HOST_ID_RETRIES) {
         this._retries += 1;
-        try { peer.destroy(); } catch { /* ignore */ }
+        try { peer.destroy(); } catch {  }
         this.peer = null;
         void this._createPeer();
         return;
@@ -629,7 +621,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       if (isResume && err?.type === 'unavailable-id' && !opened) {
         if (this._retries < 6) {
           this._retries += 1;
-          try { peer.destroy(); } catch { /* ignore */ }
+          try { peer.destroy(); } catch {  }
           this.peer = null;
           this.onStatus({
             status: 'reconnecting',
@@ -663,12 +655,12 @@ export class OnlineHostTransport extends BasePeerTransport {
     this._guestDisconnected = true;
     this._stopHeartbeat();
     this._detachIceState();
-    try { this.conn?.close(); } catch { /* ignore */ }
+    try { this.conn?.close(); } catch {  }
     this.conn = null;
     if (!this.peer || this.peer.destroyed) {
       void this._createPeer({ keepRoomCode: true });
     } else if (this.peer.disconnected) {
-      try { this.peer.reconnect(); } catch { /* ignore */ }
+      try { this.peer.reconnect(); } catch {  }
     }
     const msg = `${reason} Si vuelve a entrar con el código ${this.roomCode}, el combate continuará.`;
     this.onStatus({ status: 'reconnecting', roomCode: this.roomCode, message: msg });
@@ -676,7 +668,7 @@ export class OnlineHostTransport extends BasePeerTransport {
   }
 
   _attachGuestConnection(conn) {
-    // Reject extra peer only if another active guest is currently welcomed, open, and recently heard from
+
     const recentlyAlive = Date.now() - this._lastSeen <= 6000;
     if (this.conn && this.conn !== conn && this._guestWelcomed && !this._guestDisconnected && this.conn.open && recentlyAlive) {
       let checked = false;
@@ -684,16 +676,16 @@ export class OnlineHostTransport extends BasePeerTransport {
         if (checked) return;
         checked = true;
         if (msg?.type === 'hello' && msg.guestSecret && this.guestSecret && msg.guestSecret === this.guestSecret) {
-          // Same returning guest whose old socket hadn't closed yet -> replace cleanly!
+
           this._replaceAndHandleGuest(conn, msg);
           return;
         }
         try {
           conn.send({ type: 'reject', reason: 'La sala ya está llena.' });
         } catch {
-          // Ignore
+
         }
-        setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, 200);
+        setTimeout(() => { try { conn.close(); } catch {  } }, 200);
       });
       return;
     }
@@ -702,7 +694,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       try {
         this.conn.close();
       } catch {
-        // Ignore stale connection close errors
+
       }
     }
     this.conn = conn;
@@ -713,7 +705,7 @@ export class OnlineHostTransport extends BasePeerTransport {
     try {
       this.conn?.close();
     } catch {
-      // Ignore
+
     }
     this.conn = conn;
     this._guestDisconnected = true;
@@ -728,12 +720,11 @@ export class OnlineHostTransport extends BasePeerTransport {
     const handleHello = (msg) => {
       if (welcomed) return;
 
-      // Case 1: Reconnecting into an active/saved session
       const hasHistory = this._p2History.length > 0;
       if (hasHistory && (this._guestDisconnected || (msg.guestSecret && msg.guestSecret === this.guestSecret))) {
         if (this.guestSecret && msg.guestSecret && msg.guestSecret !== this.guestSecret && !this._guestDisconnected) {
           this._send({ type: 'reject', reason: 'La sala ya está llena.' });
-          setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, 200);
+          setTimeout(() => { try { conn.close(); } catch {  } }, 200);
           return;
         }
         welcomed = true;
@@ -768,7 +759,6 @@ export class OnlineHostTransport extends BasePeerTransport {
         return;
       }
 
-      // Prepare guest name
       this.hostName = sanitizeTrainerName(this.playerName, 'Anfitrión');
       let gName = sanitizeTrainerName(msg.name, 'Invitado');
       if (this.hostName.toLowerCase() === gName.toLowerCase()) {
@@ -776,7 +766,6 @@ export class OnlineHostTransport extends BasePeerTransport {
       }
       this.guestName = gName;
 
-      // Case 2: Custom team room -> validate guest team first
       if (this.teamMode === 'custom') {
         if (!msg.team) {
           awaitingTeam = true;
@@ -1048,7 +1037,7 @@ export class OnlineHostTransport extends BasePeerTransport {
       try {
         this.streams.omniscient.writeEnd();
       } catch {
-        // Ignore cleanup errors
+
       }
       this.streams = null;
     }
@@ -1089,7 +1078,6 @@ export class OnlineHostTransport extends BasePeerTransport {
 
     let lastChunkAt = Date.now();
 
-    // Host receives ONLY p1's fog-of-war view
     void (async () => {
       try {
         for await (const chunk of streams.p1) {
@@ -1108,7 +1096,6 @@ export class OnlineHostTransport extends BasePeerTransport {
       }
     })();
 
-    // Guest receives ONLY p2's fog-of-war view over WebRTC
     void (async () => {
       try {
         for await (const chunk of streams.p2) {
@@ -1132,14 +1119,13 @@ export class OnlineHostTransport extends BasePeerTransport {
       }
     })();
 
-    // Drain omniscient silently
     void (async () => {
       try {
         for await (const _chunk of streams.omniscient) {
           if (this.destroyed || myGen !== this._streamGen) break;
         }
       } catch {
-        // Ignored; surfaced on player streams
+
       }
     })();
 
@@ -1160,7 +1146,6 @@ export class OnlineHostTransport extends BasePeerTransport {
 
     if (!replay) return Promise.resolve();
 
-    // Wait briefly until replay stream settles so _p1History and _p2History are complete.
     return new Promise((resolve) => {
       const started = Date.now();
       const check = () => {
@@ -1295,10 +1280,6 @@ export class OnlineHostTransport extends BasePeerTransport {
   }
 }
 
-/**
- * Guest transport: connects to host room via PeerJS, supports custom team submission,
- * Bo1/Bo3 series updates, and automatic + manual session reconnection.
- */
 export class OnlineGuestTransport extends BasePeerTransport {
   constructor({
     roomCode,
@@ -1464,9 +1445,9 @@ export class OnlineGuestTransport extends BasePeerTransport {
     if (this.destroyed || this._disconnected) return;
     this._stopHeartbeat();
     this._detachIceState();
-    try { this.conn?.close(); } catch { /* ignore */ }
+    try { this.conn?.close(); } catch {  }
     this.conn = null;
-    try { this.peer?.destroy(); } catch { /* ignore */ }
+    try { this.peer?.destroy(); } catch {  }
     this.peer = null;
 
     if (!this._reconnectStartedAt) this._reconnectStartedAt = Date.now();

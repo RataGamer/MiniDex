@@ -1,10 +1,3 @@
-/**
- * Shared ordered sprite fallback helper.
- * Each <img> receives:
- * - data-skey: cache key for the resolved working URL
- * - data-sfb: remaining fallback URLs joined by "|"
- */
-
 export function resolveChainStart(chain, key, cache) {
   const list = Array.isArray(chain) ? chain.filter(Boolean) : [];
   if (!list.length) return { src: '', rest: '' };

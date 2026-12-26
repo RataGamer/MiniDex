@@ -412,16 +412,16 @@ export class SpanishDex {
 
     const chain = [];
     if (side === 'back') {
-      // 1. Animated back (exact form)
+
       if (!isNewMega && apiId) chain.push(`${pk}other/showdown/back/${pkShiny}${apiId}.gif`);
       chain.push(`${sd}ani-back${sdShiny}/${sid}.gif`);
-      // 2. Static back (exact form)
+
       chain.push(`${sd}gen5-back${sdShiny}/${sid}.png`);
       if (!isNewMega && apiId) chain.push(`${pk}back/${pkShiny}${apiId}.png`);
-      // 3. Animated front (exact form — e.g. Mega Raichu X / Y before ani-back exists)
+
       chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
       if (!isNewMega && apiId) chain.push(`${pk}other/showdown/${pkShiny}${apiId}.gif`);
-      // 4. Static front (exact form)
+
       chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
       chain.push(`${sd}dex/${sid}.png`);
       chain.push(`${sd}home${sdShiny}/${sid}.png`);
@@ -429,7 +429,7 @@ export class SpanishDex {
         chain.push(`${pk}${pkShiny}${apiId}.png`);
         chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
       }
-      // 5. Non-shiny exact-form fallbacks
+
       if (shiny) {
         chain.push(`${sd}ani-back/${sid}.gif`);
         chain.push(`${sd}gen5-back/${sid}.png`);
@@ -438,7 +438,7 @@ export class SpanishDex {
         chain.push(`${sd}dex/${sid}.png`);
         chain.push(`${sd}home/${sid}.png`);
       }
-      // 6. Last resort: base species
+
       if (baseSid && baseSid !== sid) {
         chain.push(`${sd}ani-back/${baseSid}.gif`);
         chain.push(`${sd}ani/${baseSid}.gif`);
@@ -448,10 +448,10 @@ export class SpanishDex {
         chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
       }
     } else {
-      // 1. Animated front (exact form)
+
       if (!isNewMega && apiId) chain.push(`${pk}other/showdown/${pkShiny}${apiId}.gif`);
       chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
-      // 2. Static front (exact form)
+
       chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
       chain.push(`${sd}dex/${sid}.png`);
       chain.push(`${sd}home${sdShiny}/${sid}.png`);
@@ -459,14 +459,14 @@ export class SpanishDex {
         chain.push(`${pk}${pkShiny}${apiId}.png`);
         chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
       }
-      // 3. Non-shiny exact-form fallbacks
+
       if (shiny) {
         chain.push(`${sd}ani/${sid}.gif`);
         chain.push(`${sd}gen5/${sid}.png`);
         chain.push(`${sd}dex/${sid}.png`);
         chain.push(`${sd}home/${sid}.png`);
       }
-      // 4. Last resort: base species
+
       if (baseApiId) {
         chain.push(`${pk}other/showdown/${baseApiId}.gif`);
         chain.push(`${pk}${baseApiId}.png`);
@@ -491,12 +491,12 @@ export class SpanishDex {
     const pkShiny = shiny ? 'shiny/' : '';
 
     const chain = [];
-    // Static exact-form sprites first (crisp for cards/previews)
+
     if (!isNewMega && apiId) chain.push(`${pk}${pkShiny}${apiId}.png`);
     chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
     chain.push(`${sd}dex/${sid}.png`);
     chain.push(`${sd}home${sdShiny}/${sid}.png`);
-    // Exact-form animated front before falling back to base species (crucial for Mega Raichu X / Y!)
+
     chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
     if (!isNewMega && apiId) chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
     if (shiny) {
@@ -505,7 +505,7 @@ export class SpanishDex {
       chain.push(`${sd}home/${sid}.png`);
       chain.push(`${sd}ani/${sid}.gif`);
     }
-    // Last resort: base species
+
     if (baseApiId) {
       chain.push(`${pk}${baseApiId}.png`);
       chain.push(`${pk}other/official-artwork/${baseApiId}.png`);
@@ -547,10 +547,6 @@ export class SpanishDex {
     };
   }
 
-  /**
-   * Fetches enriched Spanish description + structured pills from MiniDex's API cache.
-   * Returns null gracefully if not available or offline.
-   */
   async fetchRichInfo(kind, nameOrId) {
     const idKey = `${kind}:${toID(nameOrId)}`;
     if (this._richCache.has(idKey)) return this._richCache.get(idKey);

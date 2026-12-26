@@ -6,8 +6,7 @@
 <title>MiniDex</title>
 <link rel="icon" type="image/png" href="docs/images/logo.png">
 <link rel="apple-touch-icon" href="docs/images/logo.png">
-<style>
-:root{color-scheme:dark;--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
+<style>:root{color-scheme:dark;--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
 *{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--p2) #0a0a0a}
 body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;background-color:var(--g2);transition:background-color .9s}
@@ -287,12 +286,11 @@ body.battle-mode main{max-width:none;width:100%;padding:6px 24px 14px;display:fl
 <button id="more" aria-label="Seguir bajando"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <main id="v"></main>
 <footer>Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures, GAME FREAK ni The Pokémon Company. Pokémon y sus nombres e imágenes son © de sus propietarios. Datos: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.</footer>
-<script>
-"use strict";
+<script>"use strict";
 
 const API="https://pokeapi.co/api/v2/";
 const CSV="https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/";
-const cache=new Map(); 
+const cache=new Map();
 
 const DBV="v2",TTL=30*864e5;
 const idb=new Promise(ok=>{try{const r=indexedDB.open("minidex",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}catch(e){ok(null)}});
@@ -354,13 +352,12 @@ const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".t
   const onR=()=>{if(!g.isConnected){removeEventListener("resize",onR);return}pos()};addEventListener("resize",onR);
   set(+g.dataset.v,true)};
 
-
 const KINDS={pokemon:["🐱","Pokémon","pokemon_species_names","pokemon"],objeto:["📦","Objeto","item_names","objeto"],movimiento:["⚔️","Movimiento","move_names","movimiento"],habilidad:["⚡","Habilidad","ability_names","habilidad"]};
 const IDX=[],NAMES={pokemon:{},objeto:{},movimiento:{},habilidad:{}};
-// id de la forma Mega -> id de su Megapiedra
+
 const STONE={10033:698,10034:699,10035:717,10036:700,10037:718,10038:695,10039:714,10040:710,10041:715,10042:711,10043:701,10044:702,10045:697,10046:709,10047:719,10048:705,10049:708,10050:703,10051:696,10052:720,10053:706,10054:704,10055:721,10056:707,10057:716,10058:722,10059:712,10060:713,10062:760,10063:761,10064:793,10065:794,10066:795,10067:796,10068:797,10069:798,10070:800,10071:801,10072:802,10073:803,10074:804,10075:805,10076:799,10087:808,10088:809,10089:810,10090:811,10278:2233,10279:2234,10280:2235,10281:2236,10282:2237,10283:2238,10284:2239,10285:2240,10286:2243,10287:2244,10288:2245,10289:2246,10290:2247,10291:2248,10292:2249,10293:2250,10294:2251,10295:2252,10296:2253,10297:2254,10298:2255,10299:2256,10300:2257,10301:2258,10302:2259,10303:2261,10304:2262,10305:2263,10306:2264,10307:2265,10308:2266,10309:2267,10310:2268,10311:2241,10312:2242,10313:2269,10314:2270,10315:2271,10316:2272,10317:2273,10318:2273,10319:2260,10320:2274,10321:2277,10322:2276,10323:2276,10324:2276,10325:2275,10326:2270};
 const REGN={alola:"Alola",galar:"Galar",hisui:"Hisui",paldea:"Paldea"};
-// g: 0 base, 1 mega, 2 gigamax, 3 regional, 4 sexo, 5 otras
+
 function formInfo(suf,base,enBase=base){
   const tidy=s=>pretty(s.replace(/(^|-)standard(?=-|$)/,"").replace(/^-/,"")).replace(/\bFemale\b/,"♀").replace(/\bMale\b/,"♂");
   const par=s=>s?` (${s})`:"";let m;
@@ -388,7 +385,7 @@ async function buildIndex(){
       if(!m.size)throw new Error("CSV vacío");
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
     }catch(e){
-      
+
       try{const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
         const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url);if(k==="habilidad"&&id>=10000)continue;const n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
       }catch(_){}
@@ -401,7 +398,6 @@ let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await 
 const idxP=buildIndex();
 const link=(k,id,txt)=>`<a href="#/${k}/${id}">${txt}</a>`;
 const nameP=id=>(NAMES.pokemon[id]||{}).es;
-
 
 let timer,sugs=[],sel=-1;
 const q=$("#q"),sug=$("#sug");
@@ -420,7 +416,6 @@ sug.onclick=e=>{const a=e.target.closest("a[data-i]");if(a){e.preventDefault();g
 document.addEventListener("click",e=>{if(!e.target.closest("#top"))sug.hidden=true});
 function go(e){sug.hidden=true;q.value="";location.hash=`#/${e.k}/${e.id}`}
 
-
 const hsl2rgb=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return [f(0),f(8),f(4)].map(x=>Math.round(x*255))};
 const hs=hex=>{const n=parseInt(hex.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=Math.round(h*60);if(h<0)h+=360}const l=(mx+mn)/2;return [h,Math.round((d?d/(1-Math.abs(2*l-1)):0)*100)]};
 
@@ -434,16 +429,13 @@ function cssRgb(name,def){const v=getComputedStyle(document.documentElement).get
   if(c.length<3||c.some(x=>!isFinite(x)))c=[1,3,5].map(i=>parseInt(def.slice(i,i+2),16));
   return c.map(x=>x/255)}
 
-
 const AURA=(()=>{
   const cv=$("#auragl");if(!cv)return null;
-  
-  
+
   let gl=null;
   try{gl=cv.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"high-performance",failIfMajorPerformanceCaveat:true})}catch(_){gl=null}
   if(!gl){document.documentElement.classList.add("no-gl");return null}
-  
-  
+
   try{
     const dbg=gl.getExtension("WEBGL_debug_renderer_info");
     const renderer=(dbg&&gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)||gl.getParameter(gl.RENDERER)||"").toLowerCase();
@@ -477,8 +469,7 @@ const AURA=(()=>{
   const draw=()=>{if(!ok||gl.isContextLost())return false;const W=cv.width,H=cv.height;if(!W||!H)return true;gl.viewport(0,0,W,H);
     gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
     if(gl.getError()!==gl.NO_ERROR){off();return false}
-    
-    
+
     if(!checked){const px=new Uint8Array(4),yy=Math.max(0,Math.min(H-1,Math.round(H-1-cur.y*dpr)));
       gl.readPixels(W>>1,yy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
       if(gl.getError()!==gl.NO_ERROR||[0,1,2].some(i=>Math.abs(px[i]-cur.a[i]*255)>12)){off();return false}checked=true}
@@ -511,7 +502,6 @@ function theme(t,syncAura=true){const r=document.documentElement.style,K=["--a",
   const [h,x]=hs(TIPOS[t][1]),S=Math.max(30,Math.min(x,85));
   const v={"--a":hsl2rgb(h,S,62).join(","),"--p":`hsl(${h} ${S}% 62%)`,"--p2":`hsl(${h} ${S}% 48%)`,"--l1":`hsl(${h} 35% 20%)`,"--l2":`hsl(${h} 30% 15%)`,"--bg2":`hsl(${h} 35% 8%)`,"--g1":`hsl(${h} 45% 15%)`,"--g2":`hsl(${h} 40% 4%)`,"--mu":`hsl(${h} 15% 65%)`,"--tx":`hsl(${h} 30% 94%)`};
   for(const k in v)r.setProperty(k,v[k]);if(syncAura)auraSoon()}
-
 
 let navTok=0,fallbackLayoutTimer=0,fallbackLayoutTop=null,fallbackLayoutHandler=null;
 function snapFallbackAfterLayout(){
@@ -576,12 +566,11 @@ addEventListener("scroll",chk,{passive:true});addEventListener("resize",chk);new
 more.onclick=()=>scrollBy({top:innerHeight*.7,behavior:"smooth"});
 function home(){V.innerHTML=""}
 
-
 function formMenu(){
   const m=$(".fms");if(!m)return;const pill=m.querySelector(".fpill"),bg=m.querySelector(".fbg"),box=m.querySelector(".fbox"),tx=m.querySelector(".ftx"),links=[...box.children],hover=matchMedia("(hover: hover)").matches,calm=matchMedia("(prefers-reduced-motion: reduce)");let t;
   const name=el=>{tx.firstElementChild.textContent=el.dataset.l;tx.lastElementChild.textContent=el.dataset.s};
   const tabs=o=>links.forEach(a=>a.tabIndex=o?0:-1);
-  // Los mismos círculos se deslizan de una posición a otra: nada se vuelve a crear
+
   const set=o=>{clearTimeout(t);if(o===m.classList.contains("open"))return;
     const els=[...links,tx],from=els.map(e=>[e.getBoundingClientRect(),getComputedStyle(e).opacity]),b0=bg.getBoundingClientRect(),p0=pill.getBoundingClientRect();
     [bg,...els].forEach(e=>e.getAnimations().forEach(x=>x.cancel()));
@@ -622,7 +611,7 @@ async function pokemon(id,my=navTok){
   const both=!!((split||s.has_gender_differences)&&M3.d&&F3.d);
   const AW=`<div class="artw" id="aw">${art?`<img class="art" id="art" src="${esc(art)}" alt="${esc(base)}" onerror="this.style.opacity=.25">`:`<div class="art" id="art" style="display:grid;place-items:center;font-size:48px;opacity:.3">?</div>`}</div>`;
   const gmain=both?`<div class="vp" id="vp"><div class="sl a">${AW}</div><div class="sl b"><div class="pr"><figure><img class="r3" id="rm" src="${M3.d}" alt="Macho"><span class="sx" style="color:#7fb0ff">♂</span></figure><figure><img class="r3" id="rf" src="${F3.d}" alt="Hembra"><span class="sx" style="color:#ff8fb3">♀</span></figure></div></div></div>`:AW;
-  
+
   const forms=s.varieties.filter(v=>!/totem/.test(v.pokemon.name)).map(v=>{const n=v.pokemon.name,sx=/-(male|female)$/.test(n)&&s.varieties.some(x=>/-female$/.test(x.pokemon.name));
     return{n,i:idOf(v.pokemon.url),...formInfo(v.is_default&&!sx?"":sufOf(n),base)}}).sort((a,b)=>a.g-b.g);
   const tipf=f=>{const st=(NAMES.objeto[STONE[f.i]]||{}).es;
@@ -652,7 +641,7 @@ async function pokemon(id,my=navTok){
   if(copy){const bn=p.name.replace(/-(mega(-[xyz])?|gmax)$/,""),bv=s.varieties.find(v=>v.pokemon.name===bn)||s.varieties.find(v=>v.is_default);
     api(bv.pokemon.url).then(b=>{if(isCur(my))movsBind({...p,moves:b.moves},my)}).catch(()=>{if(isCur(my))movsBind(p,my)})}
   else movsBind(p,my);
-  
+
   formMenu();
   {let sh=false;const aw=$("#aw"),im=$("#art"),gc=$(".gcol"),hm=p.sprites.other.home||{},sm=p.sprites.other["official-artwork"].front_shiny||p.sprites.front_shiny;
    const flip=el=>{if(im.tagName!=="IMG")return;sh=!sh;im.src=sh?sm:art;$("#shn").textContent=sh?" ✨":"";
@@ -661,7 +650,7 @@ async function pokemon(id,my=navTok){
      if(sh){const g=gc.getBoundingClientRect(),a=(el===aw?im:el).getBoundingClientRect();for(let k=0;k<12;k++){const st=document.createElement("i"),an=Math.random()*6.28,r=70+Math.random()*70,z=10+Math.random()*14;st.className="st";st.style.cssText=`left:${a.left-g.left+a.width/2}px;top:${a.top-g.top+a.height/2}px;--x:${Math.cos(an)*r}px;--y:${Math.sin(an)*r}px;animation-delay:${Math.random()*.25}s;width:${z}px;height:${z}px`;gc.appendChild(st);setTimeout(()=>st.remove(),1400)}}};
    if(sm&&art)[aw,$("#rm"),$("#rf")].forEach(x=>{if(x)x.onclick=()=>flip(x)});
    const gb=$("#gsw");if(gb)gb.onclick=()=>{const op=$("#vp").classList.toggle("open");gb.classList.toggle("on",op);gb.classList.remove("pop");void gb.offsetWidth;gb.classList.add("pop")}}
-  
+
   {const cur=p;let lv=0;
    const rng=(b,i,L)=>i===0&&b===1?[1,1]:i===0?[(2*b*L)/100|0,((2*b+94)*L)/100|0].map(x=>x+L+10):[(((2*b*L)/100|0)+5)*9/10|0,((((2*b+94)*L)/100|0)+5)*11/10|0];
    const draw=()=>{const sc=lv===0?200:lv===50?400:720;
@@ -672,7 +661,7 @@ async function pokemon(id,my=navTok){
    draw();
    $("#lvs").onclick=e=>{const b=e.target.closest("button");if(!b)return;lv=+b.dataset.l;$("#lvs").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()};
   }
-  
+
   api(s.evolution_chain.url).then(async c=>{
     if(!isCur(my))return;
     const LN=await locNames();if(!isCur(my))return;
@@ -685,18 +674,18 @@ async function pokemon(id,my=navTok){
       if(d.known_move)r.push("Conocer "+mvn(d.known_move));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
       if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);
       if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+itm(d.held_item));
-      
+
       if(d.needs_overworld_rain)r.push("Con lluvia");if(d.turn_upside_down)r.push("Consola boca abajo");
       if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
       if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
       return r.join(", ")};
-    
+
     const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name,gs:new Set(),ng:false};if(d.location)g.locs.add(loc(d.location));else g.plain=true;if(d.gender)g.gs.add(d.gender);else g.ng=true;G.set(k,g)}
       const L=new Set();for(const [k,g] of G){const gl=g.ng?"":g.gs.has(1)&&!g.gs.has(2)?"Solo hembra":g.gs.has(2)&&!g.gs.has(1)?"Solo macho":"",b0=k||TR[g.tr]||pretty(g.tr),b=gl?b0+", "+gl:b0;
         if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
       return [...L].join("<br>")};
     const RG=/-(alola|galar|hisui|paldea)(?!-cap)(?=-|$)/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
-    
+
     const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
     const ids=[],walk=n=>{ids.push(idOf(n.species.url));n.evolves_to.forEach(walk)};walk(c.chain);
     const sps={};(await Promise.all(ids.map(i=>api("pokemon-species/"+i)))).forEach(x=>sps[x.id]=x);
@@ -708,13 +697,13 @@ async function pokemon(id,my=navTok){
       const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(rv(ks)||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
       return {sp,v,kids}};
     const t=build(c.chain);
-    
+
     const EVI={lv:'<path d="M12 19V5M6 11l6-6 6 6"/>',item:'<path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14"/>',trade:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'};
     const evIc=ds=>{const d=(ds||[])[0];if(!d)return"lv";if(d.trigger.name==="trade")return"trade";if(d.item||d.held_item)return"item";if(d.time_of_day==="day")return"sun";if(d.time_of_day==="night")return"moon";if(d.min_happiness||d.min_affection)return"heart";return"lv"};
     const arrow=d=>`<div class="ea"><i></i><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EVI[evIc(d)]}</svg><em>${how(d)}</em></span><i></i></div>`;
     const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" onerror="this.style.opacity=.2"><b>${esc(nameP(t.sp.id)||pretty(t.sp.name))}</b>${t.v.reg?`<small>${RL[t.v.reg]}</small>`:""}<small>#${String(t.sp.id).padStart(4,"0")}</small></a>${t.kids.length?`<div class="br${t.kids.length>1?" multi":""}">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
     const evEl=$("#ev");if(evEl)evEl.innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."}).catch(()=>{if(isCur(my)&&$("#ev"))$("#ev").textContent="No se pudo cargar la cadena evolutiva."});
-  
+
   Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
     if(!isCur(my))return;
     const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
@@ -725,7 +714,7 @@ async function pokemon(id,my=navTok){
       if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
       else for(const t in m){const f=e==="se"?(m[t]>1?.75:null):e[t];if(f!=null)(mark[t]=mark[t]||[]).push({a:a.nm,x:m[t]*f,g:e==="se",s:a.slug})}}
     const pl=(t,y)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${y.s}" data-tn="${TIPOS[t][0]}" data-tx="Con ${esc(y.a)}, el daño pasa de ×${String(m[t]).replace(".",",")} a ×${String(y.x).replace(".",",")}."><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag sw"><span>${y.a}</span><b class="nv">×${String(m[t]).replace(".",",")} → ×${String(y.x).replace(".",",")}</b></span></span>`;
-    
+
     const num=v=>"×"+String(v).replace(".",",");
     const dentro=(t,gs)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${gs.map(y=>y.s).join(" ")}" data-tn="${TIPOS[t][0]}" data-tx="${gs.map(y=>`Con ${esc(y.a)}, el daño baja de ${num(m[t])} a ${num(y.x)}.`).join(" ")}"><i style="background:${TIPOS[t][1]}"></i>${TIPOS[t][0]}<span class="tag sw"><span>${gs.map(y=>y.a).join(" / ")}</span><b class="nv">${num(m[t])} → ${num(gs[0].x)}</b></span></span>`;
     const grupo=x=>Object.keys(m).filter(t=>(mark[t]||[]).some(y=>y.g&&(single?y.x:m[t])===x));
@@ -748,7 +737,6 @@ function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,p
 
 let _fm;const flagMap=()=>_fm||(_fm=(async()=>{try{let t=await kget("mvflags");if(!t){const r=await fetch(CSV+"move_flag_map.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("mvflags",t)}return new Set(t.split(/\r?\n/).map(l=>l.split(",")).filter(r=>r[1]==="1").map(r=>+r[0]))}catch(e){_fm=null;return new Set()}})());
 
-
 const ICONS={physical:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 2l2.4 5.6L20 5l-2.6 5.6L23 12l-5.6 2.4L20 19l-5.6-2.6L12 22l-2.4-5.6L4 19l2.6-5.6L1 12l5.6-2.4L4 5l5.6 2.6z" fill="#ffb35e"/></svg>',
  special:'<svg viewBox="0 0 24 24" width="@" height="@"><circle cx="12" cy="12" r="10" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="#7fb0ff"/></svg>',
  status:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 3a9 9 0 1 1-9 9M12 8a4 4 0 1 1-4 4" fill="none" stroke="#b9b9b9" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -759,9 +747,7 @@ const head=(icon,name,sub,extra="")=>`<div class="hd"><div class="ht">${icon}</d
 const tl=(v,l,w)=>`<div class="tl"><div class="v">${v}</div><div class="l">${l}</div>${w!=null?`<div class="bb" style="width:${w}%"></div>`:""}</div>`;
 const sortVg=(x,y)=>genOf(x.version_group.name)-genOf(y.version_group.name);
 
-
 const ABM={levitate:{ground:0},"earth-eater":{ground:0},"flash-fire":{fire:0},"well-baked-body":{fire:0},"water-absorb":{water:0},"storm-drain":{water:0},"dry-skin":{water:0,fire:1.25},fluffy:{fire:2},filter:"se","solid-rock":"se","prism-armor":"se","volt-absorb":{electric:0},"lightning-rod":{electric:0},"motor-drive":{electric:0},"sap-sipper":{grass:0},"thick-fat":{fire:.5,ice:.5},heatproof:{fire:.5},"water-bubble":{fire:.5},"purifying-salt":{ghost:.5},"wonder-guard":"wg"};
-
 
 const MET={machine:"MT",egg:"Huevo",tutor:"Tutor"};
 const movsCard=p=>`<div class="card"><div id="mvb"><div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Cargando…</p></div></div></div>`;
@@ -771,7 +757,7 @@ async function movsLoad(p,my=navTok){
   const b=$("#mvb"),L=[1,2,3,4,5,6,7,8,9].filter(g=>p.moves.some(m=>m.version_group_details.some(d=>GENS[g-1].includes(d.version_group.name))));
   if(!L.length){b.innerHTML='<div class="cr"><div class="crh"><span class="eyb">Movimientos</span></div><p class="mu">Sin datos de movimientos.</p></div>';return}
   b.innerHTML=`<div class="cr mvc"><div class="crh mvhd"><span class="eyb">Movimientos</span></div><div class="ctl">${slider("mg",L)}<div class="mvf" id="mvf"><button class="btn on" data-m="">Todos</button><button class="btn" data-m="level-up">Nivel</button><button class="btn" data-m="machine">MT</button><button class="btn" data-m="egg">Huevo</button><button class="btn" data-m="tutor">Tutor</button></div><span class="grow"></span><span class="cnt" id="mvcn"></span><input class="pq" id="mvq" placeholder="Buscar…" autocomplete="off"></div><div id="mvt2"></div></div>`;
-  
+
   const flP=flagMap();
   let tok=0,met="",sKey="k",sDir=1,curRows=[];
   const keep=()=>{const e=$("#mvt2");if(e)e.style.minHeight=Math.max(parseFloat(e.style.minHeight)||0,e.offsetHeight)+"px"};
@@ -805,13 +791,11 @@ async function movsLoad(p,my=navTok){
     }catch(e){if(!isCur(my)||mtok!==tok)return;el.innerHTML='<p class="mu">No se pudieron cargar los movimientos. Intenta cambiar de generación o recargar la página.</p>'}};
   hook("mg",g=>draw(g));draw(L.at(-1))}
 
-
 const pchip=x=>`<a class="pk" data-n="${(NAMES.pokemon[x.i]||{}).n||norm(x.n)}" href="#/pokemon/${x.i}">${NAMES.pokemon[x.i]?nameP(x.i):pretty(x.n)}${x.h?"<small>Oculta</small>":""}</a>`;
 const pcard=(t,ps)=>`<div class="card"><div class="ph"><h2>${t} ${ps.length} Pokémon</h2>${ps.length>10?'<input class="pq" id="pq" placeholder="Buscar…" autocomplete="off" hidden>':""}</div><div class="chips" id="pl">${ps.slice(0,8).map(pchip).join("")}${ps.length>8?`<button class="pk more" id="pm">+${ps.length-8} más ▾</button>`:""}</div></div>`;
 const pbind=ps=>{const pm=$("#pm"),pq=$("#pq");
   if(pm)pm.onclick=()=>{$("#pl").innerHTML=ps.map(pchip).join("")+'<span class="mu" id="pn" hidden>Sin resultados</span>';if(pq){pq.hidden=false;pq.focus()}};
   if(pq)pq.oninput=()=>{const q=norm(pq.value);let c=0;$("#pl").querySelectorAll(".pk").forEach(a=>{const h=!!q&&!a.dataset.n.includes(q);a.hidden=h;if(!h)c++});const n=$("#pn");if(n)n.hidden=c>0}};
-
 
 const STE={...STAT,accuracy:"Precisión",evasion:"Evasión"},ART={attack:"el ","special-attack":"el "};
 const AIL={paralysis:"Paraliza",burn:"Quema",freeze:"Congela",poison:"Envenena",sleep:"Duerme",confusion:"Confunde",infatuation:"Enamora",trap:"Atrapa",nightmare:"Provoca pesadillas","leech-seed":"Planta Drenadoras"};
@@ -963,7 +947,6 @@ function detalles(m,g=9){
   return L.map(fxLi).join("");
 }
 
-
 const FRAC={"1/2":50,"1/3":33.3,"1/4":25,"1/6":16.7,"1/8":12.5,"1/10":10,"1/16":6.25};
 const STAT_ES=[[/special attack/i,"el At. Esp."],[/special defense/i,"la Def. Esp."],[/\battack\b/i,"el Ataque"],[/\bdefense\b/i,"la Defensa"],[/\bspeed\b/i,"la Velocidad"],[/accuracy/i,"la Precisión"],[/evasion/i,"la Evasión"],[/critical/i,"la prob. de crítico"]];
 const fmtPct=n=>String(n).replace(".",",")+" %";
@@ -1044,7 +1027,6 @@ const OBJ_DET={
 };
 const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"",new Set(),{allowPower:true,isItem:true});
   return L.map(fxLi).join("")};
-
 
 const batalla=t=>(t||"").split(/(?<=[.!?])\s+/).filter(x=>!/overworld|wild pok|encounter|outside (of )?battle|out of battle|lead pok|first in (the|your) party|while walking|each step|breeding|egg/i.test(x)).join(" ");
 
@@ -1223,7 +1205,6 @@ function detAb(tx,slug,g=9){if(AB_FULL[slug])return AB_FULL[slug](g).map(fxLi).j
   L.push(...(pw.length?pw:detNum(tx,used,{allowAbPower:false})));
   return L.map(fxLi).join("")}
 
-
 async function movimiento(id,my=navTok){
   const m=await api("move/"+id);if(!isCur(my))return;
   const [es,e]=nm(m),fl=await flagMap();if(!isCur(my))return;
@@ -1243,7 +1224,6 @@ async function movimiento(id,my=navTok){
   hook("fg",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
-
 async function habilidad(id,my=navTok){
   const a=await api("ability/"+id);if(!isCur(my))return;
   const [es,e]=nm(a);
@@ -1257,7 +1237,6 @@ async function habilidad(id,my=navTok){
     $("#ad").textContent=(ch?tx:null)||flavor(a.flavor_text_entries,g)||tx;$("#adt").innerHTML=detAb(tx,a.name,g)};
   hook("ag",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
-
 
 async function objeto(id,my=navTok){
   const o=await api("item/"+id);if(!isCur(my))return;

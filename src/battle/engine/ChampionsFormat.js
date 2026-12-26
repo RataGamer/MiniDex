@@ -129,7 +129,7 @@ export function ensureChampionsFormats() {
     const existing = Dex.formats.get(CHAMPIONS_VGC_ID);
     if (existing?.exists) return;
   } catch {
-    // Proceed to register
+
   }
   Dex.formats.extend([
     {
@@ -182,10 +182,6 @@ export function isMegaSpecies(spOrName) {
   return f === 'mega' || f === 'megax' || f === 'megay' || f === 'megaz' || f.endsWith('mega');
 }
 
-/**
- * Resolves the Mega Evolution target species when `itemName` is a compatible Mega Stone
- * for `speciesName` (handles both classic and Legends Z-A / Champions multi-form maps).
- */
 export function getMegaTargetForSet(speciesName, itemName) {
   if (!speciesName || !itemName) return null;
   const sp = Dex.species.get(speciesName);
@@ -216,9 +212,6 @@ export function getMegaTargetForSet(speciesName, itemName) {
   return megaSp.exists ? megaSp : null;
 }
 
-/**
- * Returns all Mega Stones compatible with `speciesName` (both classic and Future/Champions).
- */
 export function getCompatibleMegaStones(speciesName) {
   if (!speciesName) return [];
   const sp = Dex.species.get(speciesName);
@@ -234,7 +227,7 @@ export function getCompatibleMegaStones(speciesName) {
 }
 
 export const CHAMPIONS_REG_MD_POOL = [
-  // ── MEGA TIER S (Core Reg M-D Meta) ──
+
   {
     tier: 'S', mega: true, species: 'Floette-Eternal', item: 'Floettite', ability: 'Flower Veil', nature: 'Timid',
     evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Light of Ruin', 'Moonblast', 'Calm Mind', 'Protect'],
@@ -379,7 +372,6 @@ export const CHAMPIONS_REG_MD_POOL = [
     ],
   },
 
-  // ── MEGA TIER A (Strong & Popular Z-A / Classic Megas) ──
   { tier: 'A', mega: true, species: 'Greninja', item: 'Greninjite', ability: 'Protean', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Hydro Pump', 'Dark Pulse', 'Ice Beam', 'Protect'], flexMoves: ['U-turn', 'Sludge Wave', 'Icy Wind', 'Water Shuriken'] },
   { tier: 'A', mega: true, species: 'Absol', item: 'Absolite Z', ability: 'Justified', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Knock Off', 'Sucker Punch', 'Play Rough', 'Protect'], flexMoves: ['Close Combat', 'Swords Dance', 'Ice Beam'] },
   { tier: 'A', mega: true, species: 'Froslass', item: 'Froslassite', ability: 'Cursed Body', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Ice Beam', 'Shadow Ball', 'Icy Wind', 'Protect'], flexMoves: ['Blizzard', 'Will-O-Wisp', 'Taunt'] },
@@ -402,7 +394,6 @@ export const CHAMPIONS_REG_MD_POOL = [
   { tier: 'A', mega: true, species: 'Scrafty', item: 'Scraftinite', ability: 'Intimidate', nature: 'Careful', evs: { hp: 252, atk: 4, spd: 252 }, moves: ['Fake Out', 'Drain Punch', 'Knock Off', 'Protect'], flexMoves: ['Ice Punch', 'Close Combat', 'Bulk Up'] },
   { tier: 'A', mega: true, species: 'Lopunny', item: 'Lopunnite', ability: 'Limber', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Fake Out', 'Close Combat', 'Return', 'Triple Axel'], flexMoves: ['U-turn', 'Protect', 'Encore'] },
 
-  // ── MEGA TIER B (Fun & Spicy Champions Megas) ──
   { tier: 'B', mega: true, species: 'Hawlucha', item: 'Hawluchanite', ability: 'Unburden', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Brave Bird', 'Close Combat', 'Swords Dance', 'Protect'], flexMoves: ['Encore', 'Taunt', 'Throat Chop'] },
   { tier: 'B', mega: true, species: 'Feraligatr', item: 'Feraligite', ability: 'Sheer Force', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Liquidation', 'Ice Punch', 'Dragon Dance', 'Protect'], flexMoves: ['Crunch', 'Aqua Jet', 'Earthquake'] },
   { tier: 'B', mega: true, species: 'Delphox', item: 'Delphoxite', ability: 'Blaze', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Heat Wave', 'Psychic', 'Calm Mind', 'Protect'], flexMoves: ['Psyshock', 'Flamethrower', 'Dazzling Gleam'] },
@@ -418,7 +409,6 @@ export const CHAMPIONS_REG_MD_POOL = [
   { tier: 'B', mega: true, species: 'Slowbro', item: 'Slowbronite', ability: 'Regenerator', nature: 'Bold', evs: { hp: 252, def: 252, spd: 4 }, moves: ['Scald', 'Psyshock', 'Calm Mind', 'Slack Off'], flexMoves: ['Trick Room', 'Ice Beam', 'Flamethrower'] },
   { tier: 'B', mega: true, species: 'Sceptile', item: 'Sceptilite', ability: 'Overgrow', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Leaf Storm', 'Dragon Pulse', 'Focus Blast', 'Protect'], flexMoves: ['Energy Ball', 'Detect', 'Giga Drain'] },
 
-  // ── NON-MEGA TIER S (Top Reg M-D VGC / Ladder Meta) ──
   {
     tier: 'S', species: 'Rillaboom', items: ['Assault Vest', 'Miracle Seed', 'Choice Band'], ability: 'Grassy Surge', nature: 'Adamant',
     evs: { hp: 252, atk: 196, spd: 60 }, moves: ['Fake Out', 'Grassy Glide', 'Wood Hammer', 'U-turn'],
@@ -596,7 +586,6 @@ export const CHAMPIONS_REG_MD_POOL = [
   { tier: 'S', species: 'Iron Hands', items: ['Assault Vest', 'Booster Energy', 'Sitrus Berry'], ability: 'Quark Drive', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Fake Out', 'Drain Punch', 'Wild Charge', 'Heavy Slam'], flexMoves: ['Low Kick', 'Volt Switch', 'Ice Punch'] },
   { tier: 'S', species: 'Ursaluna-Bloodmoon', items: ['Life Orb', 'Assault Vest', 'Silk Scarf'], ability: "Mind's Eye", nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Blood Moon', 'Earth Power', 'Hyper Voice', 'Protect'], flexMoves: ['Vacuum Wave', 'Moonlight', 'Calm Mind'] },
 
-  // ── NON-MEGA TIER A (Core Competitive & Support Staples) ──
   { tier: 'A', species: 'Pelipper', items: ['Focus Sash', 'Damp Rock', 'Life Orb'], ability: 'Drizzle', nature: 'Modest', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Hurricane', 'Weather Ball', 'Tailwind', 'Protect'], flexMoves: ['Wide Guard', 'U-turn', 'Ice Beam'], singlesMoves: ['Hurricane', 'Weather Ball', 'Ice Beam', 'U-turn'] },
   { tier: 'A', species: 'Torkoal', items: ['Charcoal', 'Eject Pack', 'Heat Rock'], ability: 'Drought', nature: 'Quiet', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Eruption', 'Heat Wave', 'Earth Power', 'Protect'], flexMoves: ['Overheat', 'Solar Beam', 'Yawn'], singlesMoves: ['Lava Plume', 'Earth Power', 'Rapid Spin', 'Stealth Rock'] },
   { tier: 'A', species: 'Armarouge', items: ['Focus Sash', 'Life Orb', 'Twisted Spoon'], ability: 'Flash Fire', nature: 'Modest', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Expanding Force', 'Armor Cannon', 'Wide Guard', 'Protect'], flexMoves: ['Trick Room', 'Heat Wave', 'Aura Sphere'], singlesMoves: ['Armor Cannon', 'Psyshock', 'Aura Sphere', 'Energy Ball'] },
@@ -625,7 +614,6 @@ export const CHAMPIONS_REG_MD_POOL = [
   { tier: 'A', species: 'Milotic', items: ['Maranga Berry', 'Sitrus Berry', 'Leftovers'], ability: 'Competitive', nature: 'Calm', evs: { hp: 252, def: 132, spd: 124 }, moves: ['Muddy Water', 'Icy Wind', 'Recover', 'Protect'], flexMoves: ['Scald', 'Ice Beam', 'Haze'] },
   { tier: 'A', species: 'Rotom-Wash', items: ['Sitrus Berry', 'Leftovers', 'Safety Goggles'], ability: 'Levitate', nature: 'Modest', evs: { hp: 252, spa: 156, spd: 100 }, moves: ['Hydro Pump', 'Thunderbolt', 'Will-O-Wisp', 'Protect'], flexMoves: ['Volt Switch', 'Nasty Plot', 'Dark Pulse'] },
 
-  // ── NON-MEGA TIER B (Cool & Diverse Variety Picks) ──
   { tier: 'B', species: 'Terrakion', items: ['Life Orb', 'Clear Amulet', 'Focus Sash'], ability: 'Justified', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Close Combat', 'Rock Slide', 'Quick Attack', 'Protect'], flexMoves: ['Stone Edge', 'Earthquake', 'Swords Dance'] },
   { tier: 'B', species: 'Cobalion', items: ['Rocky Helmet', 'Leftovers', 'Focus Sash'], ability: 'Justified', nature: 'Jolly', evs: { hp: 252, def: 4, spe: 252 }, moves: ['Body Press', 'Iron Head', 'Volt Switch', 'Stealth Rock'], flexMoves: ['Close Combat', 'Taunt', 'Protect'] },
   { tier: 'B', species: 'Porygon-Z', items: ['Choice Scarf', 'Choice Specs', 'Life Orb'], ability: 'Adaptability', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Tri Attack', 'Shadow Ball', 'Ice Beam', 'Trick'], flexMoves: ['Nasty Plot', 'Thunderbolt', 'Dark Pulse'] },
@@ -876,7 +864,7 @@ function weightedShuffle(arr) {
   return arr
     .map((entry) => {
       const w = TIER_WEIGHTS[entry.tier] || 1.0;
-      // Efraimidis-Spirakis weighted random key (higher weight rises earlier while keeping variety)
+
       const u = Math.max(1e-9, Math.random());
       return { entry, key: Math.pow(u, 1 / w) };
     })
@@ -901,7 +889,7 @@ function pickWeighted(items) {
 
 function buildMovesForEntry(entry, variant, isDoubles) {
   if (!isDoubles && Array.isArray(entry.singlesMoves) && entry.singlesMoves.length === 4) {
-    // Allow 1 flex replacement in singles too while keeping core moves legal & singles-focused
+
     const base = [...entry.singlesMoves];
     if (Array.isArray(entry.flexMoves) && entry.flexMoves.length && Math.random() < 0.45) {
       const legalFlex = entry.flexMoves.filter((m) => !DOUBLES_ONLY_MOVES.has(toID(m)) && !base.some((b) => toID(b) === toID(m)));
@@ -923,7 +911,6 @@ function buildMovesForEntry(entry, variant, isDoubles) {
     !base.some((b) => toID(b) === toID(m))
   ));
 
-  // Fill any filtered-out Doubles-only moves in Singles
   while (base.length < 4 && flexPool.length) {
     const idx = Math.floor(Math.random() * flexPool.length);
     base.push(flexPool.splice(idx, 1)[0]);
@@ -933,7 +920,6 @@ function buildMovesForEntry(entry, variant, isDoubles) {
     if (fallback) base.push(fallback);
   }
 
-  // With 55% chance, swap 1 flexible slot (avoiding slot 0 STAB) for natural competitive variety
   if (flexPool.length && Math.random() < 0.55) {
     const swapIdx = base.length >= 4 ? (Math.random() < 0.7 ? 3 : 2) : base.length - 1;
     const chosenFlex = flexPool[Math.floor(Math.random() * flexPool.length)];
@@ -954,12 +940,6 @@ function findPoolEntry(token) {
   return weightedShuffle(matches)[0];
 }
 
-/**
- * Builds a legal 6-Pokémon Champions Reg M-D team (Level 50, Species Clause, Item Clause = 1).
- * - 75%: real competitive Reg M-D / M-C tournament archetype (`CHAMPIONS_ARCHETYPES`).
- * - 25%: freestyle weighted meta goodstuff (2 Megas + 4 staples) for wide Mega variety.
- * Each Pokémon also rolls competitive variants & variable flex movesets adapted for Doubles vs Singles.
- */
 export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
   ensureChampionsFormats();
   const isDoubles = isDoublesFormat(formatId);
@@ -1004,7 +984,6 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
     return true;
   };
 
-  // 75% tournament archetype, 25% freestyle meta goodstuff
   const useArchetype = Math.random() < 0.75;
   if (useArchetype) {
     const validArchs = CHAMPIONS_ARCHETYPES.filter((a) => isDoubles || !a.doublesOnly);
@@ -1017,7 +996,6 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
     }
   }
 
-  // Fill any remaining slots (or full freestyle team) with 2 Megas + regulars
   const megas = weightedShuffle(CHAMPIONS_REG_MD_POOL.filter((s) => s.mega));
   const regulars = weightedShuffle(CHAMPIONS_REG_MD_POOL.filter((s) => !s.mega));
   const targetMegas = useArchetype ? 1 : 2;
@@ -1039,7 +1017,6 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
     tryAdd(m);
   }
 
-  // Ensure at least 1 Mega sits in the first 3 slots so 3v3 default leads can Mega Evolve
   const firstMegaIdx = chosen.findIndex((c) => {
     const it = Dex.items.get(c.item);
     return Boolean(it.exists && it.megaStone);
@@ -1059,7 +1036,7 @@ function getChaosPools() {
     if (['CAP', 'Custom', 'LGPE', 'Gigantamax'].includes(sp.isNonstandard)) continue;
     if (sp.name.includes('-Totem') || sp.name.includes('-Gmax') || sp.name.includes('-Starter') || sp.name.endsWith('-Tera')) continue;
     if (sp.id === 'xerneasneutral' || sp.id === 'greninjabond' || sp.id === 'rockruffdusk') continue;
-    // Keep only final evolutions across all variations (regional, alt, legendaries, mythicals, primals, Megas).
+
     if (sp.evos && sp.evos.length > 0) continue;
     const base = Dex.species.get(sp.baseSpecies);
     if (base.evos && base.evos.length > 0 && !isMegaSpecies(sp)) continue;
@@ -1087,11 +1064,6 @@ function getChaosPools() {
   return _chaosPools;
 }
 
-/**
- * Generates a Hackmons Cup / Caos Total 6-Pokémon team using ONLY final evolutions
- * across all variations (regional/alt forms, legendaries, mythicals, pseudo-legendaries,
- * primals, and all 97 classic + Z-A/Champions Mega Evolutions).
- */
 export function buildChaosTeam() {
   const { speciesGroups, abilities, items, moves, natures, teraTypes } = getChaosPools();
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];

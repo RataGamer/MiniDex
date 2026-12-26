@@ -171,7 +171,7 @@ function detectTrimmedBounds(buffer) {
   if (!buffer || dur <= 1.0) return { start: 0, end: dur };
   const sr = buffer.sampleRate;
   const ch0 = buffer.getChannelData(0);
-  const threshold = 0.002; // ~ -54 dB
+  const threshold = 0.002;
   const maxScan = Math.min(Math.floor(sr * 0.6), Math.floor(ch0.length * 0.25));
 
   let startIdx = 0;
@@ -203,31 +203,29 @@ export class MusicPlayer {
     this._muted = Boolean(muted);
     this.onStateChange = onStateChange || (() => {});
 
-    // Web Audio API (primary gapless loopStart/loopEnd engine)
     this._ctx = null;
     this._gain = null;
     this._source = null;
-    this._bufferCache = new Map(); // url -> AudioBuffer (LRU)
-    this._rawCache = new Map(); // url -> ArrayBuffer (preloaded before AudioContext)
-    this._preloadPromises = new Map(); // url -> Promise
+    this._bufferCache = new Map();
+    this._rawCache = new Map();
+    this._preloadPromises = new Map();
     this._abortCtrl = null;
-    this._pendingStart = null; // { id, buffer, startOffset, loopStart, loopEnd }
-    this._engine = 'none'; // 'webaudio' | 'html5' | 'none'
-    this.loopInfo = null; // { engine, loopStart, loopEnd, duration }
+    this._pendingStart = null;
+    this._engine = 'none';
+    this.loopInfo = null;
 
-    // HTML5 Audio fallback (when Web Audio or CORS fetch is unavailable)
     this.audio = new Audio();
     this.audio.loop = true;
     this.audio.preload = 'auto';
     this.audio.volume = this._volume;
     this.audio.muted = this._muted;
-    this._htmlLoopBounds = null; // { loopStart, loopEnd } | null
+    this._htmlLoopBounds = null;
 
     this.activeTrackId = null;
     this.awaitingGesture = false;
     this.playing = false;
-    this.customTracks = new Map(); // id -> { name, url }
-    this.localAvailable = new Set(); // ids whose ./audio/*.mp3 exists
+    this.customTracks = new Map();
+    this.localAvailable = new Set();
     this._destroyed = false;
     this._triedOgg = false;
     this._gestureHandler = null;
@@ -305,7 +303,7 @@ export class MusicPlayer {
   _cacheGet(url) {
     if (!this._bufferCache.has(url)) return null;
     const buf = this._bufferCache.get(url);
-    // Refresh LRU order
+
     this._bufferCache.delete(url);
     this._bufferCache.set(url, buf);
     return buf;
@@ -317,12 +315,12 @@ export class MusicPlayer {
         this._source.onended = null;
         this._source.stop();
       } catch {
-        // Ignore already-stopped node
+
       }
       try {
         this._source.disconnect();
       } catch {
-        // Ignore disconnect errors
+
       }
       this._source = null;
     }
@@ -333,7 +331,7 @@ export class MusicPlayer {
       try {
         this._abortCtrl.abort();
       } catch {
-        // Ignore abort errors
+
       }
       this._abortCtrl = null;
     }
@@ -349,7 +347,6 @@ export class MusicPlayer {
       }
     }));
 
-    // Probe optional static files in public/audio/ for Gen 8, Gen 9 & Champions
     await Promise.all(MUSIC_TRACKS.filter((t) => t.localFile).map(async (t) => {
       try {
         const res = await fetch(t.localFile, { method: 'HEAD' });
@@ -358,7 +355,7 @@ export class MusicPlayer {
           this.localAvailable.add(t.id);
         }
       } catch {
-        // Optional file not present
+
       }
     }));
 
@@ -420,12 +417,12 @@ export class MusicPlayer {
         try {
           await cache.put(url, res.clone());
         } catch {
-          // Ignore quota / private mode cache errors
+
         }
         return await res.arrayBuffer();
       } catch (err) {
         if (err?.name === 'AbortError') throw err;
-        // Fall through to plain fetch if Cache API throws
+
       }
     }
     const res = await fetch(url, { signal });
@@ -451,7 +448,7 @@ export class MusicPlayer {
             if (!this._destroyed) this._cacheSet(url, buf);
             return true;
           } catch {
-            // Keep raw bytes to decode later if needed
+
           }
         }
         this._rawCache.set(url, arr);
@@ -525,7 +522,7 @@ export class MusicPlayer {
       meta.loopEnd > meta.loopStart &&
       meta.loopEnd <= dur
     ) {
-      // Play opening intro once from 0:00, then loop seamlessly [loopStart, loopEnd)
+
       return { startOffset: 0, loopStart: meta.loopStart, loopEnd: meta.loopEnd };
     }
     const trimmed = detectTrimmedBounds(buffer);
@@ -586,7 +583,7 @@ export class MusicPlayer {
       try {
         await ctx.resume();
       } catch {
-        // Autoplay blocked until user gesture
+
       }
       if (this._destroyed || token !== this._playToken) return;
     }
@@ -655,7 +652,7 @@ export class MusicPlayer {
         this._cacheSet(url, buffer);
       } catch (err) {
         if (err?.name === 'AbortError' || this._destroyed || token !== this._playToken) return true;
-        return false; // Fall back cleanly to HTML5 <audio>
+        return false;
       } finally {
         if (this._abortCtrl === ctrl) this._abortCtrl = null;
       }
@@ -822,7 +819,7 @@ export class MusicPlayer {
       try {
         void this._ctx.close();
       } catch {
-        // Ignore close errors
+
       }
       this._ctx = null;
       this._gain = null;

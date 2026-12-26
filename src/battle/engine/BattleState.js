@@ -45,8 +45,8 @@ function createSideState(id, name = '') {
     name,
     pokemon: [],
     preview: [],
-    active: [null], // Array prepared for doubles (length 2)
-    conditions: {}, // { stealthrock: { layers: 1 }, spikes: { layers: 2 }, reflect: {}, ... }
+    active: [null],
+    conditions: {},
     totalPokemon: 6,
   };
 }
@@ -74,16 +74,16 @@ function createPokemonState(sideId) {
     status: '',
     statusTurns: 0,
     boosts: createEmptyBoosts(),
-    volatiles: new Map(), // id -> { id, label, extra }
-    ability: null, // Revealed or own ability name
+    volatiles: new Map(),
+    ability: null,
     abilityId: null,
     baseAbility: null,
-    item: null, // Revealed or own item name
+    item: null,
     itemId: null,
     itemConsumed: false,
     lastItemAction: null,
-    moves: [], // For foe: revealed moves only ({ id, name, ppUsed }); for self: full request moves
-    stats: null, // Only populated for self from |request|
+    moves: [],
+    stats: null,
     revealed: false,
     active: false,
     commanding: false,
@@ -144,7 +144,7 @@ export function parseCondition(cond = '') {
   const hp = Number(curStr) || 0;
   const maxhp = Number(maxStr) || 100;
   const hpPercent = maxhp > 0 ? Math.max(0, Math.min(100, (hp / maxhp) * 100)) : 0;
-  const hpExact = maxhp !== 100; // In Showdown, foe is normalized to /100; own side uses actual HP
+  const hpExact = maxhp !== 100;
   return {
     hp,
     maxhp,
@@ -185,9 +185,9 @@ export class BattleState {
     this.tier = '';
     this.terastalDisabled = false;
     this.turn = 0;
-    this.weather = null; // { id, name }
-    this.terrain = null; // { id, name }
-    this.pseudoWeather = new Map(); // id -> { id, name }
+    this.weather = null;
+    this.terrain = null;
+    this.pseudoWeather = new Map();
     this.sides = {
       p1: createSideState('p1', 'Jugador'),
       p2: createSideState('p2', 'Bot MiniDex'),
@@ -198,10 +198,10 @@ export class BattleState {
     this.pickedTeamSize = null;
     this.started = false;
     this.ended = false;
-    this.winner = null; // name or null for tie
+    this.winner = null;
     this.winnerSide = null;
     this.error = null;
-    this.turns = []; // [{ turn: 0, events: [] }, { turn: 1, events: [] }, ...]
+    this.turns = [];
     this.lastEventMeta = null;
     this.lastMoveContext = null;
     this.pendingAnimEvents = [];
@@ -269,13 +269,11 @@ export class BattleState {
     const side = this._getSide(parsed.side);
     const det = detailsStr ? parseDetails(detailsStr) : null;
 
-    // 1. Exact active slot match first
     const activeAtSlot = side.active[parsed.slotIndex];
     if (activeAtSlot && (!det || activeAtSlot.speciesId === det.speciesId || activeAtSlot.name === parsed.name)) {
       return activeAtSlot;
     }
 
-    // 2. Match by speciesId if provided
     if (det) {
       const bySpecies = side.pokemon.find(
         (p) => p.speciesId === det.speciesId && p.name === parsed.name
@@ -285,11 +283,9 @@ export class BattleState {
       if (byBase) return byBase;
     }
 
-    // 3. Match by nickname/name
     const byName = side.pokemon.find((p) => p.name === parsed.name);
     if (byName) return byName;
 
-    // 4. For foe, create a newly revealed Pokémon record
     const p = createPokemonState(parsed.side);
     p.ident = ident;
     p.name = parsed.name;
@@ -317,7 +313,6 @@ export class BattleState {
       const side = this._getSide(sideId);
       if (req.side.name) side.name = req.side.name;
 
-      // Build/update own roster keeping strict order from request.side.pokemon
       const existingByKey = new Map();
       for (const ep of side.pokemon) {
         existingByKey.set(`${ep.name}|${ep.speciesId}`, ep);
@@ -357,7 +352,7 @@ export class BattleState {
         }
         prev.hp = cond.hp;
         if (cond.fainted && prev.maxhp > 100) {
-          // Keep previously known exact maxHP on fainted own Pokémon
+
         } else {
           prev.maxhp = cond.maxhp;
         }
@@ -403,7 +398,6 @@ export class BattleState {
           prev.itemId = null;
         }
 
-        // Preserve request move list order; merge live PP from active request if matching
         if (Array.isArray(rp.moves)) {
           const existingMoves = new Map(prev.moves.map((m) => [m.id, m]));
           prev.moves = rp.moves.map((mStr) => {
@@ -427,15 +421,12 @@ export class BattleState {
       side.pokemon = nextList;
       side.totalPokemon = nextList.length;
 
-      // Detect doubles from request immediately (even before |gametype| or on resume)
       if ((Array.isArray(req.active) && req.active.length > 1) || (Array.isArray(req.forceSwitch) && req.forceSwitch.length > 1)) {
         this.gametype = 'doubles';
         if (this.sides.p1.active.length < 2) this.sides.p1.active.push(null);
         if (this.sides.p2.active.length < 2) this.sides.p2.active.push(null);
       }
 
-      // Keep already-on-field active pointers synced with updated Pokemon objects,
-      // but NEVER place a Pokemon onto an empty field slot before |switch| plays.
       const activeCount = this.gametype === 'doubles' ? 2 : 1;
       for (let i = 0; i < activeCount; i++) {
         if (!side.active[i]) continue;
@@ -447,7 +438,6 @@ export class BattleState {
         }
       }
 
-      // Sync exact active move PP from request.active
       if (Array.isArray(req.active)) {
         req.active.forEach((act, idx) => {
           const poke = side.pokemon[idx];
@@ -511,7 +501,7 @@ export class BattleState {
         id,
         name: mv.name || moveName,
         ppUsed: 0,
-        maxpp: mv.pp ? Math.floor(mv.pp * 1.6) : null, // Standard max PP estimate
+        maxpp: mv.pp ? Math.floor(mv.pp * 1.6) : null,
         basepp: mv.pp || null,
       };
       pokemon.moves.push(existing);
@@ -567,7 +557,7 @@ export class BattleState {
     eff.minLeft -= 1;
     eff.maxLeft -= 1;
     if (eff.minLeft <= 0 && eff.maxLeft > 0) {
-      // Lasted beyond base duration -> extender confirmed!
+
       eff.minLeft = eff.maxLeft;
     }
     if (eff.minLeft < 1) eff.minLeft = 1;
@@ -713,7 +703,6 @@ export class BattleState {
         const parsedIdent = parseIdent(ident);
         const side = this._getSide(parsedIdent.side);
 
-        // Reset previous active Pokémon's boosts/volatiles
         const prev = side.active[parsedIdent.slotIndex];
         if (prev && cmd !== 'replace') {
           this._clearCommanderLink(side, prev);

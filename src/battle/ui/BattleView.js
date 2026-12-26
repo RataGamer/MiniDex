@@ -81,7 +81,7 @@ function saveBotAi(level) {
   try {
     localStorage.setItem(BOT_AI_KEY, normalizeBotAi(level));
   } catch {
-    // Ignore storage errors
+
   }
 }
 
@@ -136,7 +136,7 @@ function saveSettings(s) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   } catch {
-    // Ignore storage errors
+
   }
 }
 
@@ -152,7 +152,7 @@ function saveTrainerName(name) {
   try {
     localStorage.setItem(TRAINER_NAME_KEY, sanitizeTrainerName(name, 'Jugador'));
   } catch {
-    // Ignore storage errors
+
   }
 }
 
@@ -2931,7 +2931,6 @@ export class BattleView {
       : '';
     const usedSlots = isDoubles ? this._usedSwitchSlots(curSlot) : null;
 
-    // 2x2 Move grid OR Doubles Target Picker
     let movesHtml = '';
     if (isDoubles && this._dPendingMove) {
       const pm = this._dPendingMove;
@@ -3203,7 +3202,7 @@ export class BattleView {
     if (this._copyTimer) clearTimeout(this._copyTimer);
     if (this._onEscSettings) document.removeEventListener('keydown', this._onEscSettings);
     this.turnQueue?.clear();
-    // Preserve online session snapshot on page reload / unmount so player can resume by room code.
+
     this.transport?.destroy({ intentional: false });
     this._tbView?.destroy();
     this.music?.destroy();

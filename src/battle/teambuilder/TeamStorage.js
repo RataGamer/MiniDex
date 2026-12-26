@@ -245,7 +245,7 @@ export function loadTeams() {
       try {
         localStorage.setItem(CHAMPIONS_SEEDED_KEY, '1');
         localStorage.setItem(CHAMPIONS_VGC_SEEDED_KEY, '1');
-      } catch { /* ignore */ }
+      } catch {  }
       return starter;
     }
     const parsed = JSON.parse(raw);
@@ -257,20 +257,20 @@ export function loadTeams() {
       sets: Array.isArray(t.sets) ? t.sets.slice(0, 6).map(normalizeSet) : [],
       updatedAt: Number(t.updatedAt) || Date.now(),
     }));
-    // Seed a starter Champions Reg M-D team once for existing users without touching their saved teams.
+
     let seeded = false;
-    try { seeded = Boolean(localStorage.getItem(CHAMPIONS_SEEDED_KEY)); } catch { /* ignore */ }
+    try { seeded = Boolean(localStorage.getItem(CHAMPIONS_SEEDED_KEY)); } catch {  }
     if (!seeded && !teams.some((t) => isChampionsFormat(t.formatId))) {
       teams.unshift(createChampionsSampleTeam());
       saveTeams(teams);
-      try { localStorage.setItem(CHAMPIONS_SEEDED_KEY, '1'); } catch { /* ignore */ }
+      try { localStorage.setItem(CHAMPIONS_SEEDED_KEY, '1'); } catch {  }
     }
     let vgcSeeded = false;
-    try { vgcSeeded = Boolean(localStorage.getItem(CHAMPIONS_VGC_SEEDED_KEY)); } catch { /* ignore */ }
+    try { vgcSeeded = Boolean(localStorage.getItem(CHAMPIONS_VGC_SEEDED_KEY)); } catch {  }
     if (!vgcSeeded && !teams.some((t) => t.formatId === CHAMPIONS_VGC_ID)) {
       teams.unshift(createChampionsVgcSampleTeam());
       saveTeams(teams);
-      try { localStorage.setItem(CHAMPIONS_VGC_SEEDED_KEY, '1'); } catch { /* ignore */ }
+      try { localStorage.setItem(CHAMPIONS_VGC_SEEDED_KEY, '1'); } catch {  }
     }
     return teams;
   } catch {
@@ -282,7 +282,7 @@ export function saveTeams(teams) {
   try {
     localStorage.setItem(TEAMS_STORAGE_KEY, JSON.stringify(teams));
   } catch {
-    // Ignore storage quota errors
+
   }
 }
 
@@ -510,7 +510,7 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
         }
       }
     } catch {
-      // Ignore learnset lookup errors for edge forms
+
     }
 
     if (curSp.changesFrom) queue.push(toID(curSp.changesFrom));
@@ -536,7 +536,6 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
       pp: mv.pp || 0,
     }));
 
-  // Fallback if a form had no direct learnset data
   if (!moves.length) {
     moves = Dex.moves.all()
       .filter((mv) => mv.exists && !mv.isZ && !mv.isMax && !mv.isNonstandard)

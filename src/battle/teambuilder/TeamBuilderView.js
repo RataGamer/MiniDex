@@ -69,7 +69,7 @@ export class TeamBuilderView {
     this._learnsetKey = '';
     this._copyFeedback = '';
     this._copyTimer = null;
-    this._modalMode = null; // null | 'io'
+    this._modalMode = null;
     this._modalError = '';
     this._pendingAddFocus = false;
     this._dragSlot = null;
@@ -780,7 +780,6 @@ export class TeamBuilderView {
       });
     });
 
-    // IO Modal events
     if (this._modalMode === 'io') {
       const modal = this.container.querySelector('#bt-tb-io-modal');
       const closeModal = () => {
@@ -851,7 +850,6 @@ export class TeamBuilderView {
 
     if (!set) return;
 
-    // Species autocomplete
     const spInput = this.container.querySelector('#bt-tb-species');
     const spList = this.container.querySelector('#bt-tb-species-list');
     this._attachAutocomplete(
@@ -892,7 +890,6 @@ export class TeamBuilderView {
       spInput?.select();
     }
 
-    // Identity controls
     this.container.querySelector('#bt-tb-nick')?.addEventListener('change', (e) => {
       set.name = e.target.value.trim().slice(0, 18);
       this._persist();
@@ -922,7 +919,6 @@ export class TeamBuilderView {
       this._render();
     });
 
-    // Item autocomplete (surfaces compatible Mega Stones first when editing Champions M-D teams)
     const itemIn = this.container.querySelector('#bt-tb-item');
     const itemList = this.container.querySelector('#bt-tb-item-list');
     const compatStones = getCompatibleMegaStones(set.species);
@@ -968,7 +964,6 @@ export class TeamBuilderView {
       this._render();
     });
 
-    // Move autocompletes
     [0, 1, 2, 3].forEach((idx) => {
       const mIn = this.container.querySelector(`[data-move-in="${idx}"]`);
       const mList = this.container.querySelector(`[data-move-list="${idx}"]`);
@@ -1005,7 +1000,6 @@ export class TeamBuilderView {
       });
     });
 
-    // Nature + EVs + IVs
     this.container.querySelector('#bt-tb-nature')?.addEventListener('change', (e) => {
       set.nature = e.target.value;
       this._persist();

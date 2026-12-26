@@ -1,9 +1,3 @@
-/**
- * Sequential battle protocol playback queue.
- * Groups metadata lines instantly while pacing visible battle actions so
- * animations, HP bar transitions, and callouts play out smoothly.
- */
-
 const BEAT_DELAYS = {
   switch: 1120,
   drag: 1120,
@@ -70,7 +64,7 @@ export class TurnQueue {
     this.onBeat = onBeat || (() => {});
     this.onIdle = onIdle || (() => {});
     this._speed = speed;
-    this._queue = []; // Array<{ lines: string[], delay: number }>
+    this._queue = [];
     this._timer = null;
     this._playing = false;
   }
@@ -107,7 +101,7 @@ export class TurnQueue {
       }
 
       if (MODIFIER_CMDS.has(cmd)) {
-        // Attach hit/effectiveness modifiers onto the previous visual beat when possible
+
         const lastBeat = this._queue[this._queue.length - 1];
         if (lastBeat && pendingInstant.length === 0) {
           lastBeat.lines.push(line);
@@ -125,7 +119,7 @@ export class TurnQueue {
         }
         this._queue.push({ lines: [line], delay });
       } else {
-        // Metadata lines (player, teamsize, rule, request, upkeep, etc.)
+
         pendingInstant.push(line);
       }
     }
@@ -148,7 +142,6 @@ export class TurnQueue {
     this._playing = true;
     const beat = this._queue.shift();
 
-    // Flush consecutive instant metadata beats together cleanly
     const batchLines = [...beat.lines];
     let delay = beat.delay;
     if (delay === 0) {

@@ -40,10 +40,6 @@ const MULTI_PUNCH_MOVES = new Set([
   'jetpunch', 'meteormash', 'dynamicpunch', 'superpower',
 ]);
 
-/**
- * 2D Arena Stage Renderer using official Pokémon Showdown backgrounds
- * and entry hazard FX sprites with type-specific 2D battle effects.
- */
 export class Stage2D {
   constructor(container, dex, { scenarioId = 'meadow', effects2d = 'full' } = {}) {
     this.container = container;
@@ -736,7 +732,6 @@ export class Stage2D {
     const type = String(ev.moveType || 'normal').toLowerCase();
     const full = this.effects2d === 'full';
 
-    // Simple lightweight mode
     if (!full) {
       spawn(
         `bt-fx-proj ${cat === 'status' ? 'status' : cat === 'special' ? 'special' : 'physical'}`,
@@ -746,7 +741,6 @@ export class Stage2D {
       return;
     }
 
-    // Full Showdown-style 2D move VFX
     if (DRAIN_MOVES.has(id)) {
       for (let i = 0; i < 6; i++) {
         setTimeout(() => {

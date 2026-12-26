@@ -1,14 +1,10 @@
-/**
- * Compact vertical feed of up to 3 battle callout pills at the bottom center
- * of the arena. Older pills fade/scale back slightly as newer ones enter.
- */
 export class CalloutStack {
   constructor(el, { max = 3, ttlMs = 3500, fadeMs = 260 } = {}) {
     this.el = el;
     this.max = max;
     this.ttlMs = ttlMs;
     this.fadeMs = fadeMs;
-    this._items = []; // Array<{ node, timer, fadeTimer, text }>
+    this._items = [];
   }
 
   _dismiss(item) {
@@ -30,7 +26,6 @@ export class CalloutStack {
     const last = this._items[this._items.length - 1];
     if (last && !last.closing && last.text === clean) return;
 
-    // Enforce max visible active pills (drop oldest smoothly)
     const active = this._items.filter((i) => !i.closing);
     while (active.length >= this.max) {
       const oldest = active.shift();

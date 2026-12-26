@@ -185,10 +185,6 @@ function isRain(weatherId) {
   return weatherId === 'raindance' || weatherId === 'primordialsea';
 }
 
-/**
- * Fair fog-of-war Tactical AI built strictly on top of p2's filtered BattleStream.
- * Never accesses p1, omniscient stream, or internal Battle state.
- */
 export class SmartBotAI extends BattleStreams.BattlePlayer {
   constructor(playerStream, options = {}, debug = false) {
     super(playerStream, debug);
@@ -197,8 +193,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     this.state = new BattleState(this.sideId);
     this._lastRequest = null;
     this._retryCount = 0;
-    this._turnsOnField = new Map(); // pokemon key -> turns
-    this._protectStreak = new Map(); // slot idx -> streak
+    this._turnsOnField = new Map();
+    this._protectStreak = new Map();
     this._consecutiveSwitches = 0;
     this._rng = typeof options.random === 'function' ? options.random : Math.random;
     this._pendingChoiceSent = false;
@@ -239,7 +235,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       return;
     }
 
-    // Track field duration & protect streaks purely from our own public stream
     if (cmd === 'turn') {
       for (const p of this.state.getMySide().active) {
         if (p && !p.fainted) {
@@ -298,7 +293,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       this.choose('default');
       return;
     }
-    // Never deadlock on unexpected protocol error strings
+
     if (this.debug) console.error('[SmartBotAI] unhandled error:', msg);
   }
 
@@ -306,7 +301,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     this._lastRequest = req;
     this._retryCount = 0;
 
-    // Sync BattleState with our own exact HP/stats/ability/item/moves from request
     try {
       this.state._syncFromRequest(req);
     } catch (err) {
@@ -419,11 +413,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     return (this._rng() * 2 - 1) * spread;
   }
 
-  /**
-   * Fair ability knowledge:
-   * - Own Pokémon: exact ability.
-   * - Foe Pokémon: revealed ability OR sole possible species ability.
-   */
   getKnownAbility(poke, isSelf, speciesOverride = null) {
     if (!poke) return '';
     if (speciesOverride) {
@@ -480,12 +469,10 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     const defItem = this.getKnownItem(defender, isSelfDefender);
     const ignoreAbil = MOLD_BREAKER_ABILITIES.has(atkAbil) || IGNORE_ABILITY_MOVES.has(mv.id);
 
-    // Psychic Terrain blocks positive priority moves vs grounded targets
     if (mv.priority > 0 && field.terrain === 'psychicterrain' && isGrounded(defender, field, ignoreAbil ? '' : defAbil, defMegaOverride)) {
       return { mult: 0, moveType, immuneReason: 'psychicterrain' };
     }
 
-    // Status immunities
     if (mv.category === 'Status') {
       if (!ignoreAbil && defAbil === 'goodasgold') {
         return { mult: 0, moveType, immuneReason: 'goodasgold' };
@@ -524,7 +511,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       mult = typeChartMult(moveType, defTypes);
     }
 
-    // Scrappy / Mind's Eye bypass Ghost immunity for Normal/Fighting
     if (mult === 0 && (moveType === 'Normal' || moveType === 'Fighting') && (atkAbil === 'scrappy' || atkAbil === 'mindseye')) {
       const nonGhost = defTypes.filter((t) => t !== 'Ghost');
       mult = nonGhost.length ? typeChartMult(moveType, nonGhost) : 1;
@@ -532,7 +518,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
 
     if (mult === 0) return { mult: 0, moveType, immuneReason: 'type' };
 
-    // Ability / item immunities
     if (!ignoreAbil && mv.category !== 'Status') {
       if (moveType === 'Ground' && mv.id !== 'thousandarrows' && !field.gravity) {
         if (defAbil === 'levitate' || defItem === 'airballoon' || defAbil === 'eartheater') {
@@ -630,11 +615,9 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     const side = poke?.side ? this.state._getSide(poke.side) : null;
     const types = getEffectiveTypes(poke, { megaSpeciesOverride: speciesOverride });
 
-    // Status modifiers
     if (poke?.status === 'brn' && abil !== 'guts') atk *= 0.5;
     if (poke?.status === 'par' && abil !== 'quickfeet') spe *= 0.5;
 
-    // Ability modifiers
     if (abil === 'guts' && poke?.status) atk *= 1.5;
     if (abil === 'hugepower' || abil === 'purepower') atk *= 2;
     if (abil === 'quickfeet' && poke?.status) spe *= 1.5;
@@ -644,18 +627,15 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (abil === 'slushrush' && isSnowOrHail(weather)) spe *= 2;
     if (abil === 'unburden' && poke?.itemConsumed) spe *= 2;
 
-    // Weather defense boosts
     if (weather === 'sandstorm' && types.includes('Rock')) spd *= 1.5;
     if (isSnowOrHail(weather) && types.includes('Ice')) def *= 1.5;
 
-    // Item modifiers (only known/own items)
     if (item === 'choiceband') atk *= 1.5;
     if (item === 'choicespecs') spa *= 1.5;
     if (item === 'choicescarf') spe *= 1.5;
     if (item === 'assaultvest') spd *= 1.5;
     if (item === 'eviolite') { def *= 1.5; spd *= 1.5; }
 
-    // Tailwind
     if (side?.conditions?.tailwind) spe *= 2;
 
     return {
@@ -701,7 +681,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     const defStats = this.estimateStats(defender, isSelfDefender, defMegaOverride);
     const defHpPct = defender?.hpPercent ?? 100;
 
-    // Fixed damage moves
     if (mv.id === 'seismictoss' || mv.id === 'nightshade') {
       const pct = ((attacker?.level || 100) / defStats.hp) * 100;
       return { pct, koRatio: pct / Math.max(1, defHpPct), mult: 1, acc };
@@ -768,17 +747,15 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       defVal = defStats.def;
     }
 
-    // Multi-hit average
     const hits = this._estimateMultiHit(mv, atkAbil, atkItem);
-    // -ate boost
+
     if (mv.type === 'Normal' && TYPE_ATE_ABILITIES[atkAbil]) bp = Math.round(bp * 1.2);
-    // Technician
+
     if (atkAbil === 'technician' && bp <= 60) bp = Math.round(bp * 1.5);
 
     const lv = attacker?.level || 100;
     let dmg = (((2 * lv) / 5 + 2) * bp * (atkVal / Math.max(1, defVal))) / 50 + 2;
 
-    // STAB / Tera STAB
     const baseTypes = getPokemonBaseTypes(attacker, megaSpeciesOverride);
     const teraType = teraTypeOverride || (attacker?.terastallized ? attacker.teraType : null);
     let stab = 1;
@@ -794,14 +771,12 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     dmg *= stab;
     dmg *= mult;
 
-    // Spread penalty in doubles
     const isSpread = mv.target === 'allAdjacentFoes' || mv.target === 'allAdjacent';
     if (isDoubles && isSpread) {
       const liveFoes = this.state.getFoeSide().active.filter((p) => p && !p.fainted && !p.commanding).length;
       if (liveFoes >= 2 || mv.target === 'allAdjacent') dmg *= 0.75;
     }
 
-    // Weather modifiers
     const field = this._fieldSnapshot();
     if (isSun(field.weather)) {
       if (moveType === 'Fire') dmg *= 1.5;
@@ -811,7 +786,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       if (moveType === 'Fire') dmg *= 0.5;
     }
 
-    // Terrain modifiers
     const atkGrounded = isGrounded(attacker, field, atkAbil, megaSpeciesOverride);
     const defGrounded = isGrounded(defender, field, this.getKnownAbility(defender, isSelfDefender, defMegaOverride), defMegaOverride);
     if (field?.terrain === 'electricterrain' && atkGrounded && moveType === 'Electric') dmg *= 1.3;
@@ -820,7 +794,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (field?.terrain === 'mistyterrain' && defGrounded && moveType === 'Dragon') dmg *= 0.5;
     if (field?.terrain === 'grassyterrain' && defGrounded && (mv.id === 'earthquake' || mv.id === 'bulldoze' || mv.id === 'magnitude')) dmg *= 0.5;
 
-    // Screens on defender side
     const defSide = defender?.side ? this.state._getSide(defender.side) : null;
     if (defSide && !mv.infiltrates && atkAbil !== 'infiltrator' && mv.id !== 'brickbreak' && mv.id !== 'psychicfangs') {
       const screenMult = isDoubles ? 0.66 : 0.5;
@@ -829,11 +802,9 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       else if (mv.category === 'Special' && defSide.conditions?.lightscreen) dmg *= screenMult;
     }
 
-    // Offensive items
     if (atkItem === 'lifeorb') dmg *= 1.3;
     if (atkItem === 'expertbelt' && mult > 1) dmg *= 1.2;
 
-    // Average roll (0.925) * multi-hit
     dmg *= 0.925 * hits;
 
     const pct = clamp((dmg / Math.max(1, defStats.hp)) * 100, 0, 250);
@@ -874,7 +845,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         foeBest = Math.max(foeBest, est.pct * est.acc);
       }
 
-      // Fair baseline STAB threats if foe hasn't revealed all 4 moves yet
       if (revealed.length < 4) {
         const foeTypes = getEffectiveTypes(foe);
         const foeStats = this.estimateStats(foe, false);
@@ -888,7 +858,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
             defTeraOverride: teraTypeOverride,
             defMegaOverride: megaSpeciesOverride,
           });
-          // Slight discount vs revealed moves
+
           foeBest = Math.max(foeBest, est.pct * 0.92);
         }
       }
@@ -937,7 +907,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (!benchPoke || benchPoke.fainted) return -999;
     const hz = this._estimateHazardDamagePct(benchPoke);
     const curHp = benchPoke.hpPercent ?? 100;
-    if (hz.dmgPct >= curHp - 1) return -999; // Would KO on entry!
+    if (hz.dmgPct >= curHp - 1) return -999;
 
     let score = 0;
     const hpAfterHazards = curHp - hz.dmgPct;
@@ -945,7 +915,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (hz.toxicPoison) score -= 18;
     if (hz.stickyWeb) score -= 10;
 
-    // Defensive matchup vs active foes
     const { maxThreat, fasterThreat } = this.estimateFoeMaxThreatPct(
       { ...benchPoke, hpPercent: hpAfterHazards },
       foes,
@@ -954,7 +923,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     score -= maxThreat * (this.difficulty === 'smart' ? 0.9 : 0.65);
     if (maxThreat >= hpAfterHazards && fasterThreat) score -= 60;
 
-    // Offensive return pressure
     let bestReturn = 0;
     let canKO = false;
     for (const foe of foes) {
@@ -972,13 +940,11 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     score += bestReturn * 0.8;
     if (canKO) score += 28;
 
-    // Speed advantage bonus
     const liveFoes = foes.filter((f) => f && !f.fainted && !f.commanding);
     if (liveFoes.length && liveFoes.every((f) => this._outspeeds(benchPoke, true, f, false))) {
       score += 12;
     }
 
-    // Prefer healthier switch-ins
     score += (hpAfterHazards - 50) * 0.28;
     if (benchPoke.status === 'brn' || benchPoke.status === 'par' || benchPoke.status === 'tox') score -= 10;
     if (benchPoke.status === 'slp') score -= 24;
@@ -1002,19 +968,16 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     });
     const inDanger = maxThreat >= myHpPct * 0.85;
 
-    // Fake Out / First Impression strictly usable on turn 0 on field
     if (FAKE_OUT_MOVES.has(mv.id) && turnsHere > 0) {
       return { score: -999, target: null, isAttack: false };
     }
 
-    // --- STATUS / UTILITY MOVES ---
     if (mv.category === 'Status') {
       const targetSlot = this._pickStatusTarget(mv, reqTarget, mySlot, foes, allies, isDoubles);
       if (this._moveNeedsTarget(reqTarget) && targetSlot === null) {
         return { score: -999, target: null, isAttack: false };
       }
 
-      // Protect family
       if (PROTECT_MOVES.has(mv.id)) {
         const streak = this._protectStreak.get(mySlot) || 0;
         if (streak > 0) return { score: -140, target: null, isAttack: false };
@@ -1029,7 +992,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: -12, target: null, isAttack: false };
       }
 
-      // Recovery
       if (RECOVERY_MOVES.has(mv.id)) {
         if (myHpPct > 82) return { score: -65, target: null, isAttack: false };
         if (mv.id === 'rest' && myPoke.status === 'slp') return { score: -100, target: null, isAttack: false };
@@ -1040,7 +1002,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: s, target: null, isAttack: false };
       }
 
-      // Hazards
       if (HAZARD_MOVES.has(mv.id)) {
         const foeSide = this.state.getFoeSide();
         const foeConds = foeSide.conditions || {};
@@ -1059,7 +1020,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: s, target: null, isAttack: false };
       }
 
-      // Hazard removal (Defog/Tidy Up)
       if (REMOVAL_MOVES.has(mv.id)) {
         const myHaz = this._sideHasHazards(this.state.getMySide());
         if (mv.id === 'tidyup') {
@@ -1070,7 +1030,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: -60, target: targetSlot, isAttack: false };
       }
 
-      // Speed control
       if (mv.id === 'tailwind') {
         if (this.state.getMySide().conditions?.tailwind) return { score: -100, target: null, isAttack: false };
         return { score: isDoubles ? (inDanger ? 55 : 82) : 48, target: null, isAttack: false };
@@ -1085,7 +1044,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: -85, target: null, isAttack: false };
       }
 
-      // Screens
       if (SCREEN_MOVES.has(mv.id)) {
         const myConds = this.state.getMySide().conditions || {};
         if (myConds[mv.id]) return { score: -100, target: null, isAttack: false };
@@ -1096,7 +1054,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: isDoubles ? 64 : 58, target: null, isAttack: false };
       }
 
-      // Weather & Terrain setters
       if (WEATHER_SETTERS[mv.id]) {
         if (this._fieldSnapshot().weather === WEATHER_SETTERS[mv.id]) return { score: -100, target: null, isAttack: false };
         return { score: 42, target: null, isAttack: false };
@@ -1106,7 +1063,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: 44, target: null, isAttack: false };
       }
 
-      // Setup moves
       if (BOOST_MOVES[mv.id]) {
         const bInfo = BOOST_MOVES[mv.id];
         const bCur = myPoke.boosts || {};
@@ -1121,7 +1077,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: s, target: null, isAttack: false };
       }
 
-      // Status infliction
       if (STATUS_MOVES_MAP[mv.id]) {
         const desired = STATUS_MOVES_MAP[mv.id];
         const foe = targetSlot && targetSlot > 0 ? foes[targetSlot - 1] : liveFoes[0];
@@ -1154,13 +1109,11 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         }
       }
 
-      // Redirection in doubles
       if (REDIRECT_MOVES.has(mv.id)) {
         if (!isDoubles || !liveAllies.length) return { score: -90, target: null, isAttack: false };
         return { score: myHpPct > 55 ? 58 : 28, target: null, isAttack: false };
       }
 
-      // Ally support moves
       if (ALLY_SUPPORT_MOVES.has(mv.id)) {
         if (!isDoubles || !liveAllies.length) return { score: -95, target: null, isAttack: false };
         if (mv.id === 'healpulse') {
@@ -1170,14 +1123,12 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return { score: 40, target: targetSlot, isAttack: false };
       }
 
-      // Taunt / Encore
       if (mv.id === 'taunt' || mv.id === 'encore') {
         const foe = targetSlot && targetSlot > 0 ? foes[targetSlot - 1] : liveFoes[0];
         if (!foe || foe.volatiles?.has(mv.id)) return { score: -100, target: targetSlot, isAttack: false };
         return { score: isDoubles ? 42 : 48, target: targetSlot, isAttack: false };
       }
 
-      // Parting Shot / Teleport / Chilly Reception pivot
       if (isPivot && hasBench) {
         return { score: inDanger ? 62 : 34, target: targetSlot, isAttack: false };
       }
@@ -1185,7 +1136,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       return { score: 15, target: targetSlot, isAttack: false };
     }
 
-    // --- DAMAGING MOVES ---
     const isSpreadFoes = mv.target === 'allAdjacentFoes';
     const isSpreadAll = mv.target === 'allAdjacent';
     const isSelfKO = SELF_KO_MOVES.has(mv.id);
@@ -1234,7 +1184,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       for (const foe of liveFoes) {
         total += evalTarget(foe);
       }
-      // Spread bonus only when hitting 2+ targets well
+
       if (isSpreadAll && isDoubles && liveAllies.length) {
         for (const ally of liveAllies) {
           const allyEst = this.estimateDamagePct(myPoke, ally, mv, {
@@ -1250,7 +1200,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       return { score: total, target: null, isAttack: true };
     }
 
-    // Single-target move
     if (!this._moveNeedsTarget(reqTarget)) {
       if (!liveFoes.length) return { score: -100, target: null, isAttack: true };
       return { score: evalTarget(liveFoes[0]), target: null, isAttack: true };
@@ -1287,7 +1236,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       }
       return best ?? (reqTarget === 'adjacentAllyOrSelf' ? -(mySlot + 1) : null);
     }
-    // Foe-targeted status move
+
     let best = null;
     let bestScore = -999;
     for (let j = 0; j < foes.length; j++) {
@@ -1329,11 +1278,9 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       const types = sp?.exists ? sp.types : ['Normal'];
       let score = 0;
 
-      // Base stat total quality
       const bst = sp?.bst || 480;
       score += (bst - 450) * 0.08;
 
-      // Matchup vs rival's 6-Pokémon preview
       for (const fp of foePreview) {
         const fTypes = getPokemonBaseTypes(fp);
         let bestOff = 1;
@@ -1344,7 +1291,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         score -= (worstDef - 1) * 9;
       }
 
-      // Doubles support / lead synergy
       const abil = toID(p.ability || p.baseAbility || '');
       if (abil === 'intimidate') score += isDoubles ? 28 : 12;
       if (abil === 'drizzle' || abil === 'drought' || abil === 'sandstream' || abil === 'snowwarning' || abil === 'grassysurge' || abil === 'electricsurge' || abil === 'psychicsurge' || abil === 'mistysurge') {
@@ -1364,7 +1310,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       return { slot: idx + 1, types, score: score + this._jitter(4) };
     });
 
-    // Pick top maxPick with slight type-stacking diversity penalty
     const picked = [];
     const remaining = [...scored];
     const typeCounts = new Map();
@@ -1471,7 +1416,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       const megaSpecies = canMega ? resolveMegaSpecies(myPoke) : null;
       const teraType = typeof activeReq.canTerastallize === 'string' ? activeReq.canTerastallize : null;
 
-      // Score all moves in current form
       let bestMove = null;
       for (const { idx, mv } of usableMoves) {
         const res = this._scoreSingleMove(myPoke, i, mv, activeReq, foes, allies, isDoubles);
@@ -1481,7 +1425,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         }
       }
 
-      // Check voluntary switch option
       const trapped = Boolean(activeReq.trapped) || this._isTrappedByFoeAbility(myPoke, liveFoes);
       const isChoiceLocked = usableMoves.length === 1 && ['choiceband', 'choicespecs', 'choicescarf'].includes(this.getKnownItem(myPoke, true));
       let bestSwitch = null;
@@ -1499,7 +1442,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
             stayScore -= 30;
           }
         }
-        // Anti-loop penalty so bot never endlessly ping-pongs switches
+
         const loopPenalty = this._consecutiveSwitches === 1 ? 35 : this._consecutiveSwitches >= 2 ? 95 : 0;
 
         for (let j = req.active.length + 1; j <= pokemon.length; j++) {
@@ -1516,9 +1459,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         }
       }
 
-      // Take switch if clearly better
       if (bestSwitch && !isChoiceLocked && bestMove.rawScore > 140) {
-        // Don't switch away from a guaranteed KO unless trapped/in lethal danger
+
         bestSwitch = null;
       }
       if (bestSwitch) {
@@ -1529,7 +1471,6 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         return `switch ${bestSwitch.slot}`;
       }
 
-      // Decide Mega Evolution (prefer activating unless it creates a fatal 4x weakness)
       let suffix = '';
       if (canMega && bestMove.isAttack) {
         let doMega = true;
