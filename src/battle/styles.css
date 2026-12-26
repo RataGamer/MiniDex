@@ -1501,6 +1501,11 @@
   border-color: rgba(255, 166, 77, .42);
 }
 
+.bt-tgt-pill {
+  white-space: nowrap;
+  flex: none;
+}
+
 .bt-mv-cat {
   display: inline-flex;
   align-items: center;
@@ -2642,6 +2647,7 @@
   margin: 0;
   width: auto;
   max-width: none;
+  gap: 10px;
 }
 
 .bt-arena-2d .bt-battler[hidden] {
@@ -2698,6 +2704,20 @@
   --spr-scale: 1.45px;
   --spr-max-w: 224px;
   --spr-max-h: 178px;
+}
+
+.bt-arena-2d .bt-sprite.is-padded-sprite {
+  --spr-scale: 2.1px;
+  --spr-max-w: 320px;
+  --spr-max-h: 275px;
+  margin-bottom: -10px;
+}
+
+.bt-arena-2d .bt-battler.foe .bt-sprite.is-padded-sprite {
+  --spr-scale: 1.8px;
+  --spr-max-w: 285px;
+  --spr-max-h: 240px;
+  margin-bottom: -8px;
 }
 
 .bt-arena-2d .bt-pad {
@@ -4842,6 +4862,20 @@
   --spr-max-h: 160px;
 }
 
+.bt-arena-2d.is-doubles .bt-sprite.is-padded-sprite {
+  --spr-scale: 1.95px;
+  --spr-max-w: 290px;
+  --spr-max-h: 255px;
+  margin-bottom: -10px;
+}
+
+.bt-arena-2d.is-doubles .bt-battler.foe .bt-sprite.is-padded-sprite {
+  --spr-scale: 1.65px;
+  --spr-max-w: 255px;
+  --spr-max-h: 220px;
+  margin-bottom: -8px;
+}
+
 @media (max-height: 820px) {
   .bt-hud-bar {
     top: 8px;
@@ -4921,6 +4955,20 @@
     --spr-scale: 1.0px;
     --spr-max-w: 148px;
     --spr-max-h: 108px;
+  }
+
+  .bt-arena-2d .bt-sprite.is-padded-sprite,
+  .bt-arena-2d.is-doubles .bt-sprite.is-padded-sprite {
+    --spr-max-w: 225px;
+    --spr-max-h: 190px;
+    margin-bottom: -8px;
+  }
+
+  .bt-arena-2d .bt-battler.foe .bt-sprite.is-padded-sprite,
+  .bt-arena-2d.is-doubles .bt-battler.foe .bt-sprite.is-padded-sprite {
+    --spr-max-w: 198px;
+    --spr-max-h: 165px;
+    margin-bottom: -6px;
   }
 
   .bt-arena-2d .bt-plate {

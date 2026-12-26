@@ -645,10 +645,10 @@ export class TooltipCard {
           <div class="bt-tip-types">
             ${typePill(mv.type, this.dex)}
             <span class="tp bt-tp">${this.bridge?.ic?.(moveCat.toLowerCase(), 13) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
-            ${tgtPill}
             ${effHtml}
           </div>
         </div>
+        ${tgtPill}
       </div>
       <div class="bt-mv-grid">
         <div><span>Potencia</span><b>${mv.basePower || '—'}</b></div>

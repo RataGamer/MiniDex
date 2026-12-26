@@ -3050,7 +3050,7 @@ export class BattleView {
           ? (tgtMeta.kind === 'all' && isDoubles ? ' warn' : (tgtMeta.kind === 'spread' || tgtMeta.kind === 'all') ? ' spread' : '')
           : '';
         const tgtBadge = tgtMeta
-          ? `<span class="bt-mv-tgt${tgtCls}" title="${esc(tgtMeta.full)}">${esc(tgtMeta.short)}</span>`
+          ? `<span class="bt-mv-tgt${tgtCls}" title="Blanco · ${esc(tgtMeta.full)}">${esc(tgtMeta.short)}</span>`
           : '';
         return `
           <button type="button"

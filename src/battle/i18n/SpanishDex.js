@@ -124,19 +124,19 @@ export const CONDITION_ES = {
 };
 
 export const MOVE_TARGET_ES = {
-  normal: { short: 'Elegido', full: 'Blanco elegido', kind: 'single' },
-  any: { short: 'Elegido', full: 'Blanco elegido (cualquiera)', kind: 'single' },
-  adjacentFoe: { short: '1 rival', full: 'Blanco elegido (1 rival)', kind: 'single' },
-  allAdjacentFoes: { short: 'Rivales', full: 'Todos los rivales', kind: 'spread' },
-  allAdjacent: { short: 'Todos', full: 'Todos (incluye aliado)', kind: 'all' },
+  normal: { short: 'Elegido', full: 'Elegido', kind: 'single' },
+  any: { short: 'Elegido', full: 'Cualquiera', kind: 'single' },
+  adjacentFoe: { short: '1 rival', full: '1 rival', kind: 'single' },
+  allAdjacentFoes: { short: 'Rivales', full: 'Rivales', kind: 'spread' },
+  allAdjacent: { short: 'Todos', full: 'Todos', kind: 'all' },
   all: { short: 'Campo', full: 'Todo el campo', kind: 'field' },
-  self: { short: 'Propio', full: 'Usuario', kind: 'self' },
+  self: { short: 'Propio', full: 'Propio', kind: 'self' },
   adjacentAlly: { short: 'Aliado', full: 'Aliado', kind: 'ally' },
-  adjacentAllyOrSelf: { short: 'Aliado / Propio', full: 'Usuario o aliado', kind: 'ally' },
-  allies: { short: 'Aliados', full: 'Usuario y aliados', kind: 'ally' },
+  adjacentAllyOrSelf: { short: 'Aliado / Propio', full: 'Aliado o propio', kind: 'ally' },
+  allies: { short: 'Aliados', full: 'Aliados', kind: 'ally' },
   allySide: { short: 'Campo propio', full: 'Campo propio', kind: 'field' },
   foeSide: { short: 'Campo rival', full: 'Campo rival', kind: 'field' },
-  allyTeam: { short: 'Tu equipo', full: 'Todo tu equipo', kind: 'ally' },
+  allyTeam: { short: 'Tu equipo', full: 'Tu equipo', kind: 'ally' },
   randomNormal: { short: 'Al azar', full: 'Rival al azar', kind: 'single' },
   scripted: { short: 'Atacante', full: 'Último atacante', kind: 'single' },
 };
@@ -445,8 +445,8 @@ export class SpanishDex {
       if (!isNewMega && apiId) chain.push(`${pk}other/showdown/${pkShiny}${apiId}.gif`);
 
       chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
-      chain.push(`${sd}dex/${sid}.png`);
       chain.push(`${sd}home${sdShiny}/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
       if (!isNewMega && apiId) {
         chain.push(`${pk}${pkShiny}${apiId}.png`);
         chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
@@ -457,8 +457,8 @@ export class SpanishDex {
         chain.push(`${sd}gen5-back/${sid}.png`);
         chain.push(`${sd}ani/${sid}.gif`);
         chain.push(`${sd}gen5/${sid}.png`);
-        chain.push(`${sd}dex/${sid}.png`);
         chain.push(`${sd}home/${sid}.png`);
+        chain.push(`${sd}dex/${sid}.png`);
       }
 
       if (baseSid && baseSid !== sid) {
@@ -475,8 +475,8 @@ export class SpanishDex {
       chain.push(`${sd}ani${sdShiny}/${sid}.gif`);
 
       chain.push(`${sd}gen5${sdShiny}/${sid}.png`);
-      chain.push(`${sd}dex/${sid}.png`);
       chain.push(`${sd}home${sdShiny}/${sid}.png`);
+      chain.push(`${sd}dex/${sid}.png`);
       if (!isNewMega && apiId) {
         chain.push(`${pk}${pkShiny}${apiId}.png`);
         chain.push(`${pk}other/official-artwork/${pkShiny}${apiId}.png`);
@@ -485,8 +485,8 @@ export class SpanishDex {
       if (shiny) {
         chain.push(`${sd}ani/${sid}.gif`);
         chain.push(`${sd}gen5/${sid}.png`);
-        chain.push(`${sd}dex/${sid}.png`);
         chain.push(`${sd}home/${sid}.png`);
+        chain.push(`${sd}dex/${sid}.png`);
       }
 
       if (baseApiId) {

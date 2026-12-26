@@ -59,20 +59,27 @@ export class Stage2D {
     const nh = img.naturalHeight;
     if (!nw || !nh) return null;
     const src = img.currentSrc || img.src || '';
+    const isMega = /mega/i.test(String(species || ''));
+    const effMin = isMega ? Math.max(minBase, 84) : minBase;
     let w = nw;
     let h = nh;
-    if (/official-artwork/i.test(src) || Math.max(nw, nh) > 260) {
-      const heightm = Dex.species.get(species)?.heightm || 1;
-      const target = Math.max(52, Math.min(132, 50 + Math.sqrt(heightm) * 44));
+    if (/\/(home|dex|official-artwork)\//i.test(src) || Math.max(nw, nh) > 260) {
+      const heightm = Dex.species.get(species)?.heightm || (isMega ? 1.6 : 1);
+      const target = Math.max(isMega ? 116 : 96, Math.min(180, (isMega ? 98 : 86) + Math.sqrt(heightm) * 58));
       const scale = target / Math.max(nw, nh);
       w = nw * scale;
       h = nh * scale;
-    } else if (Math.max(nw, nh) < minBase) {
-      const scale = minBase / Math.max(nw, nh);
-      w = nw * scale;
-      h = nh * scale;
+    } else if (/\/gen5/i.test(src)) {
+      w = nw * 1.35;
+      h = nh * 1.35;
     }
-    return { w: Math.round(w), h: Math.round(h) };
+    if (Math.max(w, h) < effMin) {
+      const scale = effMin / Math.max(w, h);
+      w *= scale;
+      h *= scale;
+    }
+    const isPadded = /\/(home|dex|official-artwork)\//i.test(src) || (isMega && Math.max(nw, nh) >= 155);
+    return { w: Math.round(w), h: Math.round(h), padded: isPadded };
   }
 
   _bindProportionalSprite(img, species, key, minBase = 38) {
@@ -82,6 +89,7 @@ export class Stage2D {
       img.style.setProperty('--nat-w', String(cached.w));
       img.style.setProperty('--nat-h', String(cached.h));
       img.classList.add('is-sized');
+      img.classList.toggle('is-padded-sprite', Boolean(cached.padded));
     }
     const apply = () => {
       const dims = this._computeSpriteDims(img, species, minBase);
@@ -90,6 +98,7 @@ export class Stage2D {
       img.style.setProperty('--nat-w', String(dims.w));
       img.style.setProperty('--nat-h', String(dims.h));
       img.classList.add('is-sized');
+      img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
     };
     img.addEventListener('load', apply);
     if (img.complete && img.naturalWidth > 0) apply();
@@ -196,6 +205,7 @@ export class Stage2D {
         img.style.setProperty('--nat-w', String(dims.w));
         img.style.setProperty('--nat-h', String(dims.h));
         img.classList.add('is-sized');
+        img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
       },
     });
 
@@ -399,7 +409,7 @@ export class Stage2D {
       <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
-          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${frontFallback ? ' is-front-fallback' : ''}"
+          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${cachedDims?.padded ? ' is-padded-sprite' : ''}${frontFallback ? ' is-front-fallback' : ''}"
                src="${esc(src)}"
                alt="${alt}"
                data-species="${esc(poke.species)}"
@@ -626,6 +636,7 @@ export class Stage2D {
         img.style.setProperty('--nat-w', String(dims.w));
         img.style.setProperty('--nat-h', String(dims.h));
         img.classList.add('is-sized');
+        img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
       },
     });
   }
