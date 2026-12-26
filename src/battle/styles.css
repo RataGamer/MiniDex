@@ -4785,12 +4785,12 @@
 
 .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="0"] {
   left: 61%;
-  bottom: 42%;
+  bottom: 36%;
 }
 
 .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="1"] {
   left: 83%;
-  bottom: 43.5%;
+  bottom: 37.5%;
 }
 
 .bt-arena-2d.is-doubles .bt-sprite {
@@ -5282,8 +5282,9 @@
   text-align: right;
 }
 
-.bt-tb-ev-range {
+input[type="range"].bt-tb-ev-range {
   width: 100%;
+  min-width: 0;
   accent-color: var(--tb-tc, var(--p));
   cursor: pointer;
 }

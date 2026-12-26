@@ -66,7 +66,7 @@ input[type=range]{accent-color:var(--p);width:220px}
 #logo b{font-weight:inherit;color:var(--p);transition:color .4s}
 #logo i{font-style:normal;color:#f0f0f0}
 .tp{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:13px;transition:.2s}
-.tp:hover{transform:translateY(-2px);border-color:var(--tc,var(--p));background:color-mix(in srgb,var(--tc,rgb(var(--a))) 16%,transparent);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}
+.tp:hover{transform:translateY(-2px);border-color:var(--tc,var(--p));background:color-mix(in srgb,var(--tc,rgb(var(--a))) 16%,transparent);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}.tp[data-tx]{cursor:help}
 .er{display:flex;gap:16px;align-items:center;padding:12px 4px;border-top:1px solid var(--l2);transition:background .2s}.er:first-child{border:0}.er:hover{background:rgba(var(--a),.06)}
 .em{width:170px;flex:none;display:flex;align-items:baseline;gap:12px}.em b{font-size:24px;width:40px}.em span{font-size:13px;color:var(--mu)}
 .ec{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.er.dim .tp{opacity:.6}.ec>.tag{font-size:12px;padding:4px 12px;line-height:1.2}
@@ -557,7 +557,8 @@ document.addEventListener("mouseover",e=>{const a=e.target.closest("[data-tx]");
 if(matchMedia("(hover: none)").matches){let armed=null;
   document.addEventListener("click",e=>{const a=e.target.closest("a.ab[data-tx]");
     if(a){if(armed!==a){e.preventDefault();armed=a;showTip(a,a.dataset.tn,a.dataset.tx)}return}
-    armed=null;const t=e.target.closest("tr.r[title],.xb[title],.pcat[title],.tcp[title]");
+    armed=null;const tp=e.target.closest(".tp[data-tx]");if(tp&&!e.target.closest("a,button")){showTip(tp,tp.dataset.tn,tp.dataset.tx);return}
+    const t=e.target.closest("tr.r[title],.xb[title],.pcat[title],.tcp[title]");
     if(t&&!e.target.closest("a,button"))showTip(t,"",t.title)});
   addEventListener("scroll",()=>tip.classList.remove("on"),{passive:true,capture:true})}
 window.onhashchange=route;route();
@@ -735,7 +736,7 @@ function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,p
     if(pv.type&&!done.type){d.type=pv.type.name;done.type=1}}
   return d}
 
-let _fm;const flagMap=()=>_fm||(_fm=(async()=>{try{let t=await kget("mvflags");if(!t){const r=await fetch(CSV+"move_flag_map.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("mvflags",t)}return new Set(t.split(/\r?\n/).map(l=>l.split(",")).filter(r=>r[1]==="1").map(r=>+r[0]))}catch(e){_fm=null;return new Set()}})());
+let _fm;const flagMap=()=>_fm||(_fm=(async()=>{try{let [dt,mt]=await Promise.all([kget("mvflagdefs"),kget("mvflags")]);if(!dt){const r=await fetch(CSV+"move_flags.csv");if(!r.ok)throw new Error(r.status);dt=await r.text();kput("mvflagdefs",dt)}if(!mt){const r=await fetch(CSV+"move_flag_map.csv");if(!r.ok)throw new Error(r.status);mt=await r.text();kput("mvflags",mt)}const idToSlug={};for(const l of dt.split(/\r?\n/).slice(1)){if(!l)continue;const [id,sl]=csvLine(l);if(id&&sl)idToSlug[+id]=sl}const byMove=new Map();for(const l of mt.split(/\r?\n/).slice(1)){if(!l)continue;const [mid,fid]=l.split(",");const sl=idToSlug[+fid];if(!sl)continue;let s=byMove.get(+mid);if(!s){s=new Set();byMove.set(+mid,s)}s.add(sl)}return{has:(id,sl="contact")=>!!byMove.get(+id)?.has(sl)}}catch(e){_fm=null;return{has:()=>false}}})());
 
 const ICONS={physical:'<svg viewBox="0 0 24 24" width="@" height="@"><path d="M12 2l2.4 5.6L20 5l-2.6 5.6L23 12l-5.6 2.4L20 19l-5.6-2.6L12 22l-2.4-5.6L4 19l2.6-5.6L1 12l5.6-2.4L4 5l5.6 2.6z" fill="#ffb35e"/></svg>',
  special:'<svg viewBox="0 0 24 24" width="@" height="@"><circle cx="12" cy="12" r="10" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#7fb0ff" stroke-width="2"/><circle cx="12" cy="12" r="2" fill="#7fb0ff"/></svg>',
@@ -786,7 +787,7 @@ async function movsLoad(p,my=navTok){
         [es,eng]=nm(m),fx=detalles(m,g),dash='<span class="dim">—</span>',bar=(v,mx)=>v==null?"":`<span class="mbar"><i style="width:${Math.min(100,v/mx*100)}%"></i></span>`,
         ft=(ftg(m.flavor_text_entries,g)||(en(m.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,m.effect_chance??"")).replace(/\s+/g," ");
         return {k:lv.length?Math.min(...lv):999,nm:es,tp:(TIPOS[d.type]||[d.type])[0],pw:d.power,ac:d.accuracy,pp:d.pp,
-          h:`<tr class="r" data-n="${norm(es)}|${norm(eng)}" data-m="${ms}" title="${esc(ft)}"><td><div class="lvs">${lr}</div><td class="nm">${link("movimiento",m.id,esc(es))}<small>${ic(m.damage_class.name,12)} ${CLASE[m.damage_class.name]}${fl.has(m.id)?" · Contacto":""}</small><td>${tipo(d.type)}<td class="n">${d.power??dash}${bar(d.power,150)}<td class="n">${d.accuracy??dash}${bar(d.accuracy,100)}<td class="n">${d.pp??dash}<td>${fx?`<ul class="dt">${fx}</ul>`:dash}</tr>`}});
+          h:`<tr class="r" data-n="${norm(es)}|${norm(eng)}" data-m="${ms}" title="${esc(ft)}"><td><div class="lvs">${lr}</div><td class="nm">${link("movimiento",m.id,esc(es))}<small>${ic(m.damage_class.name,12)} ${CLASE[m.damage_class.name]}${fl.has(m.id,"contact")?" · Contacto":""}</small><td>${tipo(d.type)}<td class="n">${d.power??dash}${bar(d.power,150)}<td class="n">${d.accuracy??dash}${bar(d.accuracy,100)}<td class="n">${d.pp??dash}<td>${fx?`<ul class="dt">${fx}</ul>`:dash}</tr>`}});
       renderTable();
     }catch(e){if(!isCur(my)||mtok!==tok)return;el.innerHTML='<p class="mu">No se pudieron cargar los movimientos. Intenta cambiar de generación o recargar la página.</p>'}};
   hook("mg",g=>draw(g));draw(L.at(-1))}
@@ -829,7 +830,40 @@ const COND={
   "eruption":"Menor potencia cuantos menos PS le queden al usuario",
   "water-spout":"Menor potencia cuantos menos PS le queden al usuario",
   "flail":"Mayor potencia cuantos menos PS le queden al usuario",
-  "reversal":"Mayor potencia cuantos menos PS le queden al usuario"
+  "reversal":"Mayor potencia cuantos menos PS le queden al usuario",
+  "body-press":"Calcula el daño usando la Defensa del usuario en lugar del Ataque",
+  "foul-play":"Calcula el daño usando el Ataque del objetivo",
+  "psyshock":"Calcula el daño usando la Defensa del objetivo en lugar de la Def. Esp.",
+  "psystrike":"Calcula el daño usando la Defensa del objetivo en lugar de la Def. Esp.",
+  "secret-sword":"Calcula el daño usando la Defensa del objetivo en lugar de la Def. Esp.",
+  "collision-course":"Inflige ×1,33 de daño si el movimiento es supereficaz",
+  "electro-drift":"Inflige ×1,33 de daño si el movimiento es supereficaz",
+  "rage-fist":"+50 de potencia por cada golpe recibido por el usuario en el combate (máx. 350)",
+  "last-respects":"+50 de potencia por cada aliado debilitado (máx. 300)",
+  "hydro-steam":"Potencia ×1,5 con sol en vez de reducirse",
+  "psyblade":"Potencia ×1,5 en Campo Eléctrico",
+  "dragon-energy":"Menor potencia cuantos menos PS le queden al usuario",
+  "low-kick":"Mayor potencia cuanto más pese el objetivo",
+  "grass-knot":"Mayor potencia cuanto más pese el objetivo",
+  "crush-grip":"Mayor potencia cuantos más PS le queden al objetivo",
+  "wring-out":"Mayor potencia cuantos más PS le queden al objetivo",
+  "hard-press":"Mayor potencia cuantos más PS le queden al objetivo",
+  "stomping-tantrum":"Potencia ×2 si falló el último movimiento del usuario",
+  "temper-flare":"Potencia ×2 si falló el último movimiento del usuario",
+  "retaliate":"Potencia ×2 si se debilitó un aliado el turno anterior",
+  "infernal-parade":"Potencia ×2 si el objetivo tiene un estado alterado",
+  "barb-barrage":"Potencia ×2 si el objetivo está envenenado",
+  "freeze-dry":"Es supereficaz contra el tipo Agua",
+  "sacred-sword":"Ignora los cambios de Defensa y Evasión del objetivo",
+  "darkest-lariat":"Ignora los cambios de Defensa y Evasión del objetivo",
+  "chip-away":"Ignora los cambios de Defensa y Evasión del objetivo",
+  "photon-geyser":"Físico si el Ataque del usuario supera al At. Esp.; ignora habilidades",
+  "moongeist-beam":"Ignora las habilidades defensivas del objetivo",
+  "sunsteel-strike":"Ignora las habilidades defensivas del objetivo",
+  "tera-blast":"Cambia al Teratipo al teracristalizar; físico si el Ataque supera al At. Esp.",
+  "tera-starstorm":"Golpea a todos los rivales y es supereficaz contra Teracristal en Forma Astral",
+  "ivy-cudgel":"Cambia de tipo según la máscara de Ogerpon",
+  "blood-moon":"No puede usarse dos turnos seguidos"
 };
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>g&&pv.effect_chance!=null){e=pv.effect_chance;break}return e};
 
@@ -880,7 +914,14 @@ const FIELD_DET={
   "tailwind":()=>[["×2","Duplica la Velocidad de los aliados"]],
   "reflect":()=>[["−50 %","Reduce el daño de ataques físicos (en dobles: −33 %)"]],
   "light-screen":()=>[["−50 %","Reduce el daño de ataques especiales (en dobles: −33 %)"]],
-  "aurora-veil":()=>[["−50 %","Reduce el daño físico y especial (en dobles: −33 %)"]]
+  "aurora-veil":()=>[["−50 %","Reduce el daño físico y especial (en dobles: −33 %)"]],
+  "substitute":()=>[["−25 %","Consume 1/4 de los PS máx. para crear un sustituto"]],
+  "shed-tail":()=>[["−50 %","Consume 1/2 de los PS máx. y pasa un sustituto al aliado"]],
+  "belly-drum":()=>[["−50 %","Consume 1/2 de los PS máx. para subir el Ataque al máximo (+6)"]],
+  "fillet-away":()=>[["−50 %","Consume 1/2 de los PS máx. para subir +2 Ataque, At. Esp. y Velocidad"]],
+  "spiky-shield":()=>[["−12,5 %","Protege del ataque; si hace contacto, el atacante pierde 1/8 de PS máx."]],
+  "leech-seed":()=>[["12,5 %","Drena 1/8 de los PS máx. del objetivo al final de cada turno"]],
+  "wish":()=>[["+50 %","Al final del turno siguiente, recupera 1/2 de los PS máx. del usuario"]]
 };
 const LLUVIA=[["Lluvia","Nunca falla"],["50 %","Precisión con sol"]];
 const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o granizo nunca falla"]],
@@ -888,7 +929,21 @@ const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o gr
   struggle:[],"freezing-glare":[],
   present:[["40 %","Potencia 40"],["30 %","Potencia 80"],["10 %","Potencia 120"],["20 %","Cura 1/4 de los PS máx. al objetivo"]],
   "pollen-puff":[["+50 %","Si apunta a un aliado, le recupera la mitad de sus PS máx."]],
-  "grass-pledge":[["Combo","Combinado con otro Voto activa un efecto especial"]]};
+  "grass-pledge":[["Combo","Combinado con otro Voto activa un efecto especial"]],
+  "wicked-blow":[["Crítico","Siempre asesta golpe crítico"]],
+  "surging-strikes":[["Crítico","Siempre asesta golpe crítico (3 golpes)"]],
+  "flower-trick":[["Crítico","Siempre asesta golpe crítico y nunca falla"]],
+  "frost-breath":[["Crítico","Siempre asesta golpe crítico"]],
+  "storm-throw":[["Crítico","Siempre asesta golpe crítico"]],
+  "super-fang":[["−50 %","Quita la mitad de los PS actuales del objetivo"]],
+  "natures-madness":[["−50 %","Quita la mitad de los PS actuales del objetivo"]],
+  "ruination":[["−50 %","Quita la mitad de los PS actuales del objetivo"]],
+  "salt-cure":[["−12,5 %","Daño por turno (1/4 de PS máx. a tipos Acero y Agua)"]],
+  "high-jump-kick":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
+  "jump-kick":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
+  "supercell-slam":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
+  "shore-up":[["+50 %","Recupera la mitad de PS máx. (2/3 en tormenta de arena)"]],
+  "population-bomb":[["1–10","Golpea hasta 10 veces (comprueba precisión en cada golpe)"]]};
 function detalles(m,g=9){
   const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c;
   const cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
@@ -1023,8 +1078,58 @@ const OBJ_DET={
   "wise-glasses":[["+10 %","Aumenta la potencia de los ataques especiales"]],
   "shell-bell":[["+12,5 %","Recupera 1/8 del daño causado"]],
   "big-root":[["+30 %","Aumenta los PS recuperados por drenaje"]],
-  "flame-orb":[["−6,25 %","Quema al portador (1/16 de PS máx. por turno)"]]
+  "flame-orb":[["−6,25 %","Quema al portador (1/16 de PS máx. por turno)"]],
+  "booster-energy":[["+30 %","Activa Protosíntesis o Carga Cuark (+50 % si mejora la Velocidad)"]],
+  "loaded-dice":[["4–5 golpes","Asegura 4–5 golpes en mov. de 2–5 golpes (4–10 en Proliferación)"]],
+  "punching-glove":[["+10 %","Aumenta la potencia de los puñetazos y evita el contacto"]],
+  "weakness-policy":[["+2","Al recibir un golpe supereficaz, sube mucho Ataque y At. Esp. (un uso)"]],
+  "throat-spray":[["+1","Tras usar un movimiento de sonido, sube el At. Esp. (un uso)"]],
+  "blunder-policy":[["+2","Si falla un movimiento por precisión, sube mucho la Velocidad (un uso)"]],
+  "adrenaline-orb":[["+1","Al verse afectado por Intimidación, sube la Velocidad (un uso)"]],
+  "room-service":[["−1","Bajo Espacio Raro, baja la Velocidad del portador (un uso)"]],
+  "electric-seed":[["+1","En Campo Eléctrico, sube la Defensa del portador (un uso)"]],
+  "grassy-seed":[["+1","En Campo de Hierba, sube la Defensa del portador (un uso)"]],
+  "psychic-seed":[["+1","En Campo Psíquico, sube la Def. Esp. del portador (un uso)"]],
+  "misty-seed":[["+1","En Campo de Niebla, sube la Def. Esp. del portador (un uso)"]],
+  "light-clay":[["8 turnos","Reflejo, Pantalla de Luz y Velo Aurora duran 8 turnos en vez de 5"]],
+  "heat-rock":[["8 turnos","Día Soleado dura 8 turnos en vez de 5"]],
+  "damp-rock":[["8 turnos","Danza Lluvia dura 8 turnos en vez de 5"]],
+  "smooth-rock":[["8 turnos","Tormenta Arena dura 8 turnos en vez de 5"]],
+  "icy-rock":[["8 turnos","Paisaje Nevado dura 8 turnos en vez de 5"]],
+  "terrain-extender":[["8 turnos","Los campos duran 8 turnos en vez de 5"]],
+  "grip-claw":[["7 turnos","Los movimientos de atrapamiento duran siempre 7 turnos"]],
+  "binding-band":[["−16,7 %","Los movimientos de atrapamiento quitan 1/6 de PS máx. por turno en vez de 1/8"]],
+  "metronome":[["Hasta ×2","+20 % por cada turno consecutivo usando el mismo movimiento (máx. ×2)"]],
+  "sticky-barb":[["−12,5 %","El portador pierde 1/8 de PS máx. por turno; puede pasarse por contacto"]],
+  "iron-ball":[["−50 %","Reduce a la mitad la Velocidad y hace vulnerable al tipo Tierra"]],
+  "float-stone":[["−50 %","Reduce a la mitad el peso del portador"]],
+  "light-ball":[["×2","Duplica el Ataque y el At. Esp. de Pikachu"]],
+  "thick-club":[["×2","Duplica el Ataque de Cubone y Marowak"]],
+  "deep-sea-tooth":[["×2","Duplica el At. Esp. de Clamperl"]],
+  "deep-sea-scale":[["×2","Duplica la Def. Esp. de Clamperl"]],
+  "soul-dew":[["+20 %","Aumenta la potencia de mov. Dragón y Psíquico en Latias y Latios"]],
+  "adamant-orb":[["+20 %","Aumenta la potencia de mov. Acero y Dragón en Dialga"]],
+  "adamant-crystal":[["+20 %","Aumenta la potencia de mov. Acero y Dragón en Dialga"]],
+  "lustrous-orb":[["+20 %","Aumenta la potencia de mov. Agua y Dragón en Palkia"]],
+  "lustrous-globe":[["+20 %","Aumenta la potencia de mov. Agua y Dragón en Palkia"]],
+  "griseous-orb":[["+20 %","Aumenta la potencia de mov. Fantasma y Dragón en Giratina"]],
+  "griseous-core":[["+20 %","Aumenta la potencia de mov. Fantasma y Dragón en Giratina"]],
+  "hearthflame-mask":[["+20 %","Aumenta la potencia de los ataques de Ogerpon (Máscara Horno)"]],
+  "wellspring-mask":[["+20 %","Aumenta la potencia de los ataques de Ogerpon (Máscara Fuente)"]],
+  "cornerstone-mask":[["+20 %","Aumenta la potencia de los ataques de Ogerpon (Máscara Cimiento)"]],
+  "kee-berry":[["+1","Al recibir un golpe físico, sube la Defensa (un uso)"]],
+  "maranga-berry":[["+1","Al recibir un golpe especial, sube la Def. Esp. (un uso)"]],
+  "jaboca-berry":[["−12,5 %","Al recibir un ataque físico, el atacante pierde 1/8 de PS máx. (un uso)"]],
+  "rowap-berry":[["−12,5 %","Al recibir un ataque especial, el atacante pierde 1/8 de PS máx. (un uso)"]],
+  "micle-berry":[["+20 %","Con 1/4 de PS o menos, el siguiente ataque gana precisión (un uso)"]],
+  "enigma-berry":[["+25 %","Tras recibir un golpe supereficaz, recupera 1/4 de PS máx. (un uso)"]],
+  "starf-berry":[["+2","Con 1/4 de PS o menos, sube mucho una característica al azar (un uso)"]]
 };
+[["figy-berry","−Atq"],["wiki-berry","−At. Esp."],["mago-berry","−Vel."],["aguav-berry","−Def. Esp."],["iapapa-berry","−Def."]].forEach(([k,nt])=>{OBJ_DET[k]=[["+33,3 %",`Recupera 1/3 de PS máx. al bajar del 25 % (confunde con naturaleza ${nt})`]]});
+[["liechi-berry","Ataque"],["ganlon-berry","Defensa"],["salac-berry","Velocidad"],["petaya-berry","At. Esp."],["apicot-berry","Def. Esp."]].forEach(([k,st])=>{OBJ_DET[k]=[["+1",`Con 1/4 de PS o menos, sube ${st} (un uso)`]]});
+[["occa-berry","Fuego"],["passho-berry","Agua"],["wacan-berry","Eléctrico"],["rindo-berry","Planta"],["yache-berry","Hielo"],["chople-berry","Lucha"],["kebia-berry","Veneno"],["shuca-berry","Tierra"],["coba-berry","Volador"],["payapa-berry","Psíquico"],["tanga-berry","Bicho"],["charti-berry","Roca"],["kasib-berry","Fantasma"],["haban-berry","Dragón"],["colbur-berry","Siniestro"],["babiri-berry","Acero"],["roseli-berry","Hada"]].forEach(([k,tp])=>{OBJ_DET[k]=[["−50 %",`Reduce a la mitad un ataque supereficaz de tipo ${tp} (un uso)`]]});
+OBJ_DET["chilan-berry"]=[["−50 %","Reduce a la mitad un ataque de tipo Normal (un uso)"]];
+[["charcoal","Fuego"],["mystic-water","Agua"],["magnet","Eléctrico"],["miracle-seed","Planta"],["never-melt-ice","Hielo"],["black-belt","Lucha"],["poison-barb","Veneno"],["soft-sand","Tierra"],["sharp-beak","Volador"],["twisted-spoon","Psíquico"],["silver-powder","Bicho"],["hard-stone","Roca"],["spell-tag","Fantasma"],["dragon-fang","Dragón"],["black-glasses","Siniestro"],["metal-coat","Acero"],["silk-scarf","Normal"],["fairy-feather","Hada"],["flame-plate","Fuego"],["splash-plate","Agua"],["zap-plate","Eléctrico"],["meadow-plate","Planta"],["icicle-plate","Hielo"],["fist-plate","Lucha"],["toxic-plate","Veneno"],["earth-plate","Tierra"],["sky-plate","Volador"],["mind-plate","Psíquico"],["insect-plate","Bicho"],["stone-plate","Roca"],["spooky-plate","Fantasma"],["draco-plate","Dragón"],["dread-plate","Siniestro"],["iron-plate","Acero"],["pixie-plate","Hada"],["sea-incense","Agua"],["wave-incense","Agua"],["odd-incense","Psíquico"],["rock-incense","Roca"],["rose-incense","Planta"]].forEach(([k,tp])=>{OBJ_DET[k]=[["+20 %",`Aumenta la potencia de los movimientos de tipo ${tp}`]]});
 const detObj=o=>{const L=OBJ_DET[o.name]||detNum(en(o.effect_entries)||en(o.effect_entries,"short_effect")||"",new Set(),{allowPower:true,isItem:true});
   return L.map(fxLi).join("")};
 
@@ -1092,7 +1197,50 @@ const AB_FULL={
   "water-compaction":()=>[[UP("+2"),"Sube mucho su Defensa al recibir un ataque de Agua"]],
   "steam-engine":()=>[[UP("+6"),"Sube su Velocidad al máximo al recibir un ataque de Fuego o Agua"]],
   gooey:()=>[[DN("−1"),"Baja la Velocidad del atacante que hace contacto"]],
-  "solar-power":()=>[[UP("+50 %"),"Con sol aumenta su At. Esp. un 50 %"],[DN("−12,5 %"),"Con sol pierde 1/8 de los PS máx. al final de cada turno"]]
+  "solar-power":()=>[[UP("+50 %"),"Con sol aumenta su At. Esp. un 50 %"],[DN("−12,5 %"),"Con sol pierde 1/8 de los PS máx. al final de cada turno"]],
+  "anger-shell":()=>[[UP("+1"),"Al bajar al 50 % de PS o menos, sube Ataque, At. Esp. y Velocidad"],[DN("−1"),"Al activarse, baja Defensa y Def. Esp."]],
+  intimidate:()=>[[DN("−1"),"Al entrar, baja el Ataque de los rivales"]],
+  "intrepid-sword":()=>[[UP("+1"),"Al entrar, sube el Ataque (una vez por combate)"]],
+  "dauntless-shield":()=>[[UP("+1"),"Al entrar, sube la Defensa (una vez por combate)"]],
+  "embody-aspect-hearthflame":()=>[[UP("+1"),"Al entrar, sube el Ataque"]],
+  "embody-aspect-wellspring":()=>[[UP("+1"),"Al entrar, sube la Def. Esp."]],
+  "embody-aspect-cornerstone":()=>[[UP("+1"),"Al entrar, sube la Defensa"]],
+  "embody-aspect-teal":()=>[[UP("+1"),"Al entrar, sube la Velocidad"]],
+  "chilling-neigh":()=>[[UP("+1"),"Sube su Ataque al debilitar a un Pokémon"]],
+  "grim-neigh":()=>[[UP("+1"),"Sube su At. Esp. al debilitar a un Pokémon"]],
+  "battle-bond":()=>[[UP("+1"),"Tras debilitar a un rival, sube Ataque, At. Esp. y Velocidad (una vez por combate)"]],
+  download:()=>[[UP("+1"),"Al entrar, sube Ataque o At. Esp. según la defensa rival más débil"]],
+  "supersweet-syrup":()=>[[DN("−1"),"Al entrar, baja la Evasión de los rivales (una vez por combate)"]],
+  "cotton-down":()=>[[DN("−1"),"Al recibir un golpe, baja la Velocidad de todos los demás Pokémon"]],
+  "tangling-hair":()=>[[DN("−1"),"Baja la Velocidad del atacante que hace contacto"]],
+  hospitality:()=>[[UP("+25 %"),"Al entrar, cura 1/4 de los PS máx. al aliado"]],
+  disguise:()=>[[DN("−12,5 %"),"Bloquea el primer golpe directo y pierde 1/8 de PS máx. al romperse el disfraz"]],
+  "cheek-pouch":()=>[[UP("+33,3 %"),"Al comer una baya, recupera además 1/3 de sus PS máx."]],
+  "toxic-chain":()=>[["30 %","Sus ataques pueden envenenar gravemente al objetivo"]],
+  "flame-body":()=>[["30 %","Puede quemar al atacante que hace contacto"]],
+  static:()=>[["30 %","Puede paralizar al atacante que hace contacto"]],
+  "poison-point":()=>[["30 %","Puede envenenar al atacante que hace contacto"]],
+  "poison-touch":()=>[["30 %","Sus movimientos de contacto pueden envenenar al objetivo"]],
+  "cute-charm":()=>[["30 %","Puede enamorar al atacante de género opuesto que hace contacto"]],
+  stench:()=>[["10 %","Sus ataques que no amedrentan ganan probabilidad de amedrentar"]],
+  "shed-skin":()=>[["33 %","Al final de cada turno puede curar su problema de estado"]],
+  prankster:()=>[[UP("+1"),"Da prioridad +1 a los movimientos de estado (los tipo Siniestro son inmunes)"]],
+  "gale-wings":()=>[[UP("+1"),"Con los PS al máximo, da prioridad +1 a los movimientos de tipo Volador"]],
+  triage:()=>[[UP("+3"),"Da prioridad +3 a los movimientos de curación"]],
+  "super-luck":()=>[[UP("+1"),"Aumenta en un nivel la probabilidad de golpe crítico"]],
+  merciless:()=>[["Crítico","Sus ataques son siempre golpe crítico si el objetivo está envenenado"]],
+  "thermal-exchange":()=>[[UP("+1"),"Al recibir un ataque de Fuego sube el Ataque"],["Inmune","No puede sufrir quemaduras"]],
+  "wind-rider":()=>[["×0","Inmune a movimientos de viento"],[UP("+1"),"Al recibir un movimiento de viento o Viento Afín, sube el Ataque"]],
+  "wind-power":()=>[[UP("×2"),"Al recibir un movimiento de viento o Viento Afín, potencia el próximo ataque Eléctrico"]],
+  electromorphosis:()=>[[UP("×2"),"Al recibir daño, potencia el próximo ataque Eléctrico"]],
+  "good-as-gold":()=>[["Inmune","Bloquea los movimientos de estado usados por otros Pokémon"]],
+  "armor-tail":()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
+  dazzling:()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
+  "queenly-majesty":()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
+  unaware:()=>[["Ignora","Ignora los cambios de estadísticas del rival al atacar o defender"]],
+  simple:()=>[[UP("×2"),"Duplica las subidas y bajadas de características que recibe"]],
+  gluttony:()=>[["50 %","Come bayas al 50 % de PS o menos en vez de al 25 %"]],
+  "tera-shell":()=>[[UP("×0,5"),"Con los PS al máximo, todos los golpes recibidos son poco eficaces"]]
 };
 const AB_POW={};
 `iron-fist|+20 %|Los puñetazos tienen un 20 % más de potencia
@@ -1218,7 +1366,24 @@ async function movimiento(id,my=navTok){
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("fg",L)}</div><p id="fx"></p><ul class="dt" id="dtl"></ul></div></div>${pcard("Lo aprenden",ps)}`;
   pbind(ps);
   const draw=g=>{const d=mvAt(m,g);theme(d.type);$("#mt").innerHTML=tipo(d.type);$("#dtl").innerHTML=detalles(m,g);
-    $("#md").innerHTML=`<div class="tg">${tl(d.power??"—","Potencia",d.power?Math.min(100,d.power/1.5):null)}${tl(d.accuracy??"—","Precisión",d.accuracy)}${tl(d.pp??"—","PP")}${tl(m.priority,"Prioridad")}</div><div class="hx" style="margin-top:12px"><span class="tp">Blanco · ${BLANCO[m.target.name]||pretty(m.target.name)}</span><span class="tp">Contacto · ${fl.has(m.id)?"Sí":"No"}</span></div>`;
+    const pr=m.priority>0?"+"+m.priority:m.priority<0?"−"+Math.abs(m.priority):"0";
+    const mkFlag=(lbl,tx)=>`<span class="tp" data-tn="${esc(lbl)}" data-tx="${esc(tx)}">${esc(lbl)}</span>`;
+    const isOff=["selected-pokemon","all-opponents","all-other-pokemon","random-opponent","all-pokemon","selected-pokemon-me-first"].includes(m.target.name);
+    const fgs=[
+      fl.has(m.id,"sound")?mkFlag("Sonido","Atraviesa Sustituto y se ve afectado por Punk Rock e Insonorizar."):"",
+      !fl.has(m.id,"protect")&&m.name!=="struggle"&&isOff?mkFlag("Atraviesa Protección","Ignora Protección, Detección y movimientos similares."):"",
+      fl.has(m.id,"authentic")&&!fl.has(m.id,"sound")?mkFlag("Atraviesa Sustituto","Ignora el Sustituto del objetivo."):"",
+      fl.has(m.id,"punch")?mkFlag("Puño","Potenciado por Puño Férreo (+20 %) y Guante de Boxeo (+10 %, sin contacto)."):"",
+      fl.has(m.id,"bite")?mkFlag("Mordisco","Potenciado por Mandíbula Fuerte (+50 %)."):"",
+      fl.has(m.id,"pulse")?mkFlag("Pulso / Aura","Potenciado por Megadisparador (+50 %)."):"",
+      fl.has(m.id,"slicing")?mkFlag("Cortante","Potenciado por Cortante (+50 %)."):"",
+      fl.has(m.id,"powder")?mkFlag("Polvo","No afecta a Pokémon de tipo Planta, con Funda o con Gafa Protectora."):"",
+      fl.has(m.id,"ballistics")?mkFlag("Bomba / Bola","Bloqueado por la habilidad Antibalas."):"",
+      fl.has(m.id,"dance")?mkFlag("Danza","Copiado automáticamente por la habilidad Pareja de Baile."):"",
+      fl.has(m.id,"wind")?mkFlag("Viento","Activa Surcavientos y Energía Eólica."):""
+    ].filter(Boolean).join("");
+    const ctTx=fl.has(m.id,"contact")?"Hace contacto físico (activa Casco Dentado, Piel Tosca, etc.).":"No hace contacto físico con el objetivo.";
+    $("#md").innerHTML=`<div class="tg">${tl(d.power??"—","Potencia",d.power?Math.min(100,d.power/1.5):null)}${tl(d.accuracy??"—","Precisión",d.accuracy)}${tl(d.pp??"—","PP")}${tl(pr,"Prioridad")}</div><div class="hx" style="margin-top:12px"><span class="tp">Blanco · ${BLANCO[m.target.name]||pretty(m.target.name)}</span><span class="tp" data-tn="Contacto" data-tx="${ctTx}">Contacto · ${fl.has(m.id,"contact")?"Sí":"No"}</span>${fgs}</div>`;
     const ch=(m.effect_changes||[]).filter(c=>genOf(c.version_group.name)>g).sort(sortVg)[0];
     $("#fx").textContent=ch?fix(en(ch.effect_entries)):(t(g)||fix(en(m.effect_entries,"short_effect")))};
   hook("fg",g=>draw(g===L.at(-1)?9:g));draw(9);
@@ -1238,13 +1403,14 @@ async function habilidad(id,my=navTok){
   hook("ag",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
+const CAT_OBJ={"held-items":"Objetos equipables","bad-held-items":"Objetos perjudiciales",choice:"Objetos Elección","type-protection":"Protección de tipo","type-enhancement":"Potenciadores de tipo","species-specific":"Específicos de especie","mega-stones":"Megapiedras","z-crystals":"Cristales Z",plates:"Tablas",memories:"Discos",drives:"ROM",jewels:"Gemas","effort-training":"Entrenamiento de EVs","stat-boosts":"Mejora de combate",medicine:"Medicina",healing:"Curación","status-cures":"Cura de estado",revival:"Revivir","pp-recovery":"Recuperación de PP",vitamins:"Vitaminas","effort-drop":"Bayas reductoras","in-a-pinch":"Bayas en apuros","picky-healing":"Bayas curativas","baking-only":"Bayas",other:"Otros","standard-balls":"Poké Balls","special-balls":"Balls especiales","apricorn-balls":"Balls de Bonguri",evolution:"Evolución",spelunking:"Exploración",flutes:"Flautas",collectibles:"Coleccionables",loot:"Tesoros","dex-completion":"Fósiles","all-machines":"MT / MO","all-mail":"Cartas",gameplay:"Historia","plot-advancement":"Objeto clave","event-items":"Evento",training:"Entrenamiento","tera-shard":"Teralitos","sandwich-ingredients":"Ingredientes",picnic:"Picnic","tm-materials":"Materiales","dynamax-crystals":"Cristales Dinamax","curry-ingredients":"Ingredientes","miracle-shooter":"Lanzamágico",mulch:"Abono","species-candies":"Caramelos","catching-bonus":"Captura","data-cards":"Tarjetas"};
 async function objeto(id,my=navTok){
   const o=await api("item/"+id);if(!isCur(my))return;
   const [es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
   document.title=`${es} · MiniDex`;
   const gens=[...new Set((o.flavor_text_entries||[]).filter(x=>x.language.name==="es").map(x=>genOf(x.version_group.name)))].sort((x,y)=>x-y);
   const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
-  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${pretty(o.category.name)}</span>`)}</div>
+  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${CAT_OBJ[o.category.name]||pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ig",L)}</div><p id="ie"></p><ul class="dt" id="idt"></ul></div></div>`;
   const draw=g=>{$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";$("#idt").innerHTML=detObj(o)};
