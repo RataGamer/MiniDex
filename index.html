@@ -854,16 +854,16 @@ const COND={
   "infernal-parade":"Potencia ×2 si el objetivo tiene un estado alterado",
   "barb-barrage":"Potencia ×2 si el objetivo está envenenado",
   "freeze-dry":"Es supereficaz contra el tipo Agua",
-  "sacred-sword":"Ignora los cambios de Defensa y Evasión del objetivo",
-  "darkest-lariat":"Ignora los cambios de Defensa y Evasión del objetivo",
-  "chip-away":"Ignora los cambios de Defensa y Evasión del objetivo",
   "photon-geyser":"Físico si el Ataque del usuario supera al At. Esp.; ignora habilidades",
-  "moongeist-beam":"Ignora las habilidades defensivas del objetivo",
-  "sunsteel-strike":"Ignora las habilidades defensivas del objetivo",
   "tera-blast":"Cambia al Teratipo al teracristalizar; físico si el Ataque supera al At. Esp.",
   "tera-starstorm":"Golpea a todos los rivales y es supereficaz contra Teracristal en Forma Astral",
-  "ivy-cudgel":"Cambia de tipo según la máscara de Ogerpon",
-  "blood-moon":"No puede usarse dos turnos seguidos"
+  "grassy-glide":"Prioridad +1 si el usuario está en Campo de Hierba",
+  "upper-hand":"Prioridad +3 y amedrenta siempre; falla si el objetivo no usa un movimiento con prioridad",
+  "misty-explosion":"El usuario se debilita; potencia ×1,5 en Campo de Niebla",
+  "steel-beam":"El usuario pierde la mitad de sus PS máximos",
+  "chloroblast":"El usuario pierde la mitad de sus PS máximos",
+  "axe-kick":"30 % de confusión; si falla, el usuario pierde la mitad de sus PS máx.",
+  "pursuit":"Si el rival se retira, golpea antes con potencia ×2"
 };
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>g&&pv.effect_chance!=null){e=pv.effect_chance;break}return e};
 
@@ -921,8 +921,29 @@ const FIELD_DET={
   "fillet-away":()=>[["−50 %","Consume 1/2 de los PS máx. para subir +2 Ataque, At. Esp. y Velocidad"]],
   "spiky-shield":()=>[["−12,5 %","Protege del ataque; si hace contacto, el atacante pierde 1/8 de PS máx."]],
   "leech-seed":()=>[["12,5 %","Drena 1/8 de los PS máx. del objetivo al final de cada turno"]],
-  "wish":()=>[["+50 %","Al final del turno siguiente, recupera 1/2 de los PS máx. del usuario"]]
+  "wish":()=>[["+50 %","Al final del turno siguiente, recupera 1/2 de los PS máx. del usuario"]],
+  "stealth-rock":()=>[["Roca","Daña al entrar según la debilidad al tipo Roca (1/8 base; hasta 1/2 si ×4)"]],
+  "spikes":()=>[["3 capas","Daña al entrar (en el suelo): 1/8, 1/6 o 1/4 de PS máx."]],
+  "toxic-spikes":()=>[["2 capas","Envenena al entrar (en el suelo); con 2 capas envenena gravemente"]],
+  "sticky-web":()=>[["−1 Vel.","Baja la Velocidad de los rivales en el suelo al entrar"]],
+  "kings-shield":()=>[["−1 Atq.","Protege de ataques dañinos; si hacen contacto, baja su Ataque"]],
+  "obstruct":()=>[["−2 Def.","Protege de ataques dañinos; si hacen contacto, baja mucho su Defensa"]],
+  "silk-trap":()=>[["−1 Vel.","Protege de ataques dañinos; si hacen contacto, baja su Velocidad"]],
+  "taunt":()=>[["3 turnos","Impide al objetivo usar movimientos de estado"]],
+  "encore":()=>[["3 turnos","Obliga al objetivo a repetir su último movimiento"]],
+  "disable":()=>[["4 turnos","Anula el último movimiento usado por el objetivo"]],
+  "throat-chop":()=>[["2 turnos","Impide al objetivo usar movimientos de sonido"]],
+  "perish-song":()=>[["3 turnos","Debilita a todos los Pokémon que sigan en campo al llegar a 0"]],
+  "trick-room":()=>[["5 turnos","Invierte el orden de movimiento (los más lentos atacan primero)"]],
+  "gravity":()=>[["5 turnos","Anula inmunidades a Tierra y baja Evasión en campo"]],
+  "roost":()=>[["+50 %","Recupera la mitad de PS máx. y pierde el tipo Volador este turno"]],
+  "revival-blessing":()=>[["Revive","Devuelve un aliado debilitado al 50 % de sus PS máx."]],
+  "clangorous-soul":()=>[["−33 %","Consume 1/3 de PS máx. para subir todas las características (+1)"]],
+  "ingrain":()=>[["+6,25 %","Recupera 1/16 de PS máx. por turno, pero no puede retirarse"]],
+  "aqua-ring":()=>[["+6,25 %","Recupera 1/16 de PS máx. al final de cada turno"]]
 };
+const TRAP_MV_NAMES=["magma-storm","fire-spin","whirlpool","sand-tomb","infestation","bind","wrap","clamp","snap-trap","thunder-cage"];
+TRAP_MV_NAMES.forEach(k=>{FIELD_DET[k]=()=>[["4–5 turnos","Atrapa al objetivo y le quita 1/8 de PS máx. por turno (7 turnos con Garra Garfio)"]]});
 const LLUVIA=[["Lluvia","Nunca falla"],["50 %","Precisión con sol"]];
 const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o granizo nunca falla"]],
   psywave:[["Daño","Entre el 50 % y el 150 % del nivel del usuario"]],
@@ -980,11 +1001,11 @@ function detalles(m,g=9){
   if(mt.healing>0)L.push(["Cura",`Recupera el ${mt.healing} % de los PS máximos`]);
   if(mt.healing<0)L.push(["Coste",`El usuario pierde el ${-mt.healing} % de sus PS máximos`]);
   if(mt.min_hits)L.push(["Golpes",mt.min_hits===mt.max_hits?`Golpea ${mt.min_hits} veces`:`Golpea de ${mt.min_hits} a ${mt.max_hits} veces`]);
-  if(mt.min_turns)L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${mt.min_turns} turnos`:`Dura de ${mt.min_turns} a ${mt.max_turns} turnos`]);
+  if(mt.min_turns&&!TRAP_MV_NAMES.includes(m.name))L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${mt.min_turns} turnos`:`Dura de ${mt.min_turns} a ${mt.max_turns} turnos`]);
 
   const tx=batalla(en(m.effect_entries)||"");
   const tm=turnos(tx);
-  if(!mt.min_turns&&tm)L.push(["Turnos",tm]);
+  if(!mt.min_turns&&tm&&!FIELD_DET[m.name])L.push(["Turnos",tm]);
   if(FIELD_DET[m.name])L.push(...FIELD_DET[m.name](g));
 
   if(!isStatus){
@@ -1123,7 +1144,24 @@ const OBJ_DET={
   "rowap-berry":[["−12,5 %","Al recibir un ataque especial, el atacante pierde 1/8 de PS máx. (un uso)"]],
   "micle-berry":[["+20 %","Con 1/4 de PS o menos, el siguiente ataque gana precisión (un uso)"]],
   "enigma-berry":[["+25 %","Tras recibir un golpe supereficaz, recupera 1/4 de PS máx. (un uso)"]],
-  "starf-berry":[["+2","Con 1/4 de PS o menos, sube mucho una característica al azar (un uso)"]]
+  "starf-berry":[["+2","Con 1/4 de PS o menos, sube mucho una característica al azar (un uso)"]],
+  "mental-herb":[["Cura","Elimina Mofa, Otra Vez, Anulación, Tormento, Anticura y Enamoramiento (un uso)"]],
+  "absorb-bulb":[["+1","Al recibir un ataque de Agua, sube el At. Esp. (un uso)"]],
+  "cell-battery":[["+1","Al recibir un ataque Eléctrico, sube el Ataque (un uso)"]],
+  "luminous-moss":[["+1","Al recibir un ataque de Agua, sube la Def. Esp. (un uso)"]],
+  "snowball":[["+1","Al recibir un ataque de Hielo, sube el Ataque (un uso)"]],
+  "custap-berry":[["Prioridad","Con 1/4 de PS o menos, actúa primero en su prioridad (un uso)"]],
+  "lansat-berry":[["Crítico","Con 1/4 de PS o menos, activa Foco Energía (un uso)"]],
+  "leppa-berry":[["+10 PP","Recupera 10 PP del primer movimiento que llegue a 0 (un uso)"]],
+  "macho-brace":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-weight":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-bracer":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-belt":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-lens":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-band":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "power-anklet":[["−50 %","Reduce a la mitad la Velocidad del portador"]],
+  "metal-powder":[["×2","Si lo lleva Ditto sin transformar, duplica su Defensa"]],
+  "quick-powder":[["×2","Si lo lleva Ditto sin transformar, duplica su Velocidad"]]
 };
 [["figy-berry","−Atq"],["wiki-berry","−At. Esp."],["mago-berry","−Vel."],["aguav-berry","−Def. Esp."],["iapapa-berry","−Def."]].forEach(([k,nt])=>{OBJ_DET[k]=[["+33,3 %",`Recupera 1/3 de PS máx. al bajar del 25 % (confunde con naturaleza ${nt})`]]});
 [["liechi-berry","Ataque"],["ganlon-berry","Defensa"],["salac-berry","Velocidad"],["petaya-berry","At. Esp."],["apicot-berry","Def. Esp."]].forEach(([k,st])=>{OBJ_DET[k]=[["+1",`Con 1/4 de PS o menos, sube ${st} (un uso)`]]});
@@ -1228,19 +1266,39 @@ const AB_FULL={
   "gale-wings":()=>[[UP("+1"),"Con los PS al máximo, da prioridad +1 a los movimientos de tipo Volador"]],
   triage:()=>[[UP("+3"),"Da prioridad +3 a los movimientos de curación"]],
   "super-luck":()=>[[UP("+1"),"Aumenta en un nivel la probabilidad de golpe crítico"]],
-  merciless:()=>[["Crítico","Sus ataques son siempre golpe crítico si el objetivo está envenenado"]],
   "thermal-exchange":()=>[[UP("+1"),"Al recibir un ataque de Fuego sube el Ataque"],["Inmune","No puede sufrir quemaduras"]],
   "wind-rider":()=>[["×0","Inmune a movimientos de viento"],[UP("+1"),"Al recibir un movimiento de viento o Viento Afín, sube el Ataque"]],
   "wind-power":()=>[[UP("×2"),"Al recibir un movimiento de viento o Viento Afín, potencia el próximo ataque Eléctrico"]],
   electromorphosis:()=>[[UP("×2"),"Al recibir daño, potencia el próximo ataque Eléctrico"]],
-  "good-as-gold":()=>[["Inmune","Bloquea los movimientos de estado usados por otros Pokémon"]],
-  "armor-tail":()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
-  dazzling:()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
-  "queenly-majesty":()=>[["Bloqueo","Protege a sí mismo y a sus aliados de movimientos rivales con prioridad"]],
-  unaware:()=>[["Ignora","Ignora los cambios de estadísticas del rival al atacar o defender"]],
   simple:()=>[[UP("×2"),"Duplica las subidas y bajadas de características que recibe"]],
   gluttony:()=>[["50 %","Come bayas al 50 % de PS o menos en vez de al 25 %"]],
-  "tera-shell":()=>[[UP("×0,5"),"Con los PS al máximo, todos los golpes recibidos son poco eficaces"]]
+  "tera-shell":()=>[[UP("×0,5"),"Con los PS al máximo, todos los golpes recibidos son poco eficaces"]],
+  comatose:()=>[["Inmune","No puede sufrir ningún problema de estado"],["Dormido","Cuenta siempre como dormido (puede usar Sonámbulo/Ronquido; le afectan Mal Sueño, Come Sueños, Pesadilla e Infortunio)"]],
+  commander:()=>[[UP("+2"),"Si su aliado es Dondozo, se mete dentro y sube todas sus características (+2)"],["Intocable","No puede actuar ni recibir ataques mientras esté dentro"]],
+  "inner-focus":()=>[["Inmune","No puede retroceder ni ser afectado por Intimidación"]],
+  scrappy:()=>[["Golpea Fantasma","Sus ataques Normal y Lucha golpean al tipo Fantasma"],["Inmune","No le afecta Intimidación"]],
+  oblivious:()=>[["Inmune","Evita Enamoramiento, Mofa e Intimidación"]],
+  "own-tempo":()=>[["Inmune","Evita Confusión e Intimidación"]],
+  "guard-dog":()=>[[UP("+1"),"Al recibir Intimidación sube el Ataque en vez de bajarlo"],["Inmune","No puede ser expulsado del combate"]],
+  sturdy:()=>[["1 PS","Con los PS al máximo, aguanta un golpe mortal con 1 PS"],["Inmune","Inmune a movimientos de KO directo"]],
+  infiltrator:()=>[["Ignora","Atraviesa Sustituto, Reflejo, Pantalla de Luz, Velo Aurora y Velo Sagrado"]],
+  "beast-boost":()=>[[UP("+1"),"Al debilitar a un Pokémon, sube su mejor característica"]],
+  "as-one-glastrier":()=>[[UP("+1"),"Combina Nerviosismo (impide bayas) y Relincho Blanco (+1 Ataque al debilitar)"]],
+  "as-one-spectrier":()=>[[UP("+1"),"Combina Nerviosismo (impide bayas) y Relincho Negro (+1 At. Esp. al debilitar)"]],
+  pressure:()=>[["+1 PP","Los movimientos enemigos que le apunten gastan 1 PP extra"]],
+  "aroma-veil":()=>[["Inmune","Protege a ti y aliados de Mofa, Otra Vez, Anulación, Tormento, Anticura y Enamoramiento"]],
+  ripen:()=>[[UP("×2"),"Duplica el efecto de las bayas que consume"]],
+  "gulp-missile":()=>[[DN("−25 %"),"Al ser golpeado tras Surf/Buceo, daña 1/4 de PS máx. y baja Defensa o paraliza"]],
+  "early-bird":()=>[["×2","El contador de sueño baja el doble de rápido"]],
+  "perish-body":()=>[["3 turnos","Al recibir contacto, activa Canto Mortal en ambos Pokémon"]],
+  "heavy-metal":()=>[["×2","Duplica su peso"]],
+  "light-metal":()=>[["÷2","Reduce a la mitad su peso"]],
+  "tangled-feet":()=>[[UP("×2"),"Duplica su Evasión mientras esté confuso"]],
+  "aura-break":()=>[["×0,75","Invierte y reduce Aura Oscura y Aura Feérica"]],
+  "aura-guard":()=>[[UP("−50 %"),"Recibe la mitad de daño de los movimientos de contacto"]],
+  "piercing-drill":()=>[["Ignora","Sus movimientos de contacto atraviesan Protección haciendo 1/4 de daño"]],
+  "shields-down":()=>[["Inmune","En Forma Meteorito (> 50 % PS) es inmune a problemas de estado"]],
+  schooling:()=>[["25 %","Mantiene Forma Banco mientras tenga más del 25 % de PS (Nv. 20+)"]]
 };
 const AB_POW={};
 `iron-fist|+20 %|Los puñetazos tienen un 20 % más de potencia
