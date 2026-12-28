@@ -2542,18 +2542,110 @@
   border-radius: 12px;
   border: 1px solid var(--l1);
   background: rgba(255, 255, 255, .03);
-  transition: border-color .18s, background .18s;
+  transition: border-color .18s, background .18s, box-shadow .18s;
+}
+
+.bt-tr-item.bt-tr-split,
+.bt-tr-item.bt-tr-single {
+  padding: 0;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  overflow: hidden;
 }
 
 .bt-tr-item:hover:not(.unavailable) {
   border-color: var(--p);
-  background: rgba(var(--a), .08);
+  background: rgba(var(--a), .05);
 }
 
 .bt-tr-item.on {
   border-color: var(--p);
-  background: rgba(var(--a), .16);
-  box-shadow: 0 0 18px rgba(var(--a), .2);
+  background: rgba(var(--a), .08);
+  box-shadow: 0 0 18px rgba(var(--a), .18);
+}
+
+.bt-tr-half {
+  border: 0;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  cursor: pointer;
+  transition: background .16s, color .16s;
+}
+
+.bt-tr-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  text-align: left;
+}
+
+.bt-tr-main .bt-sc-tx {
+  min-width: 0;
+}
+
+.bt-tr-main .bt-sc-tx b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bt-tr-gym {
+  width: 78px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border-left: 1px solid var(--l1);
+  color: var(--mu);
+}
+
+.bt-tr-gym-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  opacity: .9;
+}
+
+.bt-tr-gym-svg {
+  display: block;
+}
+
+.bt-tr-gym-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.bt-tr-half:hover:not(:disabled) {
+  background: rgba(var(--a), .1);
+  color: var(--tx);
+}
+
+.bt-tr-half.is-active {
+  background: rgba(var(--a), .22);
+  color: var(--p);
+}
+
+.bt-tr-half.is-active .bt-tr-gym-lbl {
+  color: var(--p);
+}
+
+.bt-tr-half:disabled {
+  opacity: .34;
+  cursor: not-allowed;
 }
 
 .bt-tr-btn {
@@ -3121,6 +3213,11 @@
   font-size: 12px;
   line-height: 1.45;
   flex: 1 1 auto;
+}
+
+.bt-online-card > .btn,
+.bt-online-card > .bt-join-form {
+  margin-top: auto;
 }
 
 .bt-join-form {

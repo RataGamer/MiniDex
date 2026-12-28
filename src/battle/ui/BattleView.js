@@ -34,7 +34,7 @@ import { SpanishDex, CAT_ES, STATUS_ES, MOVE_TARGET_ES } from '../i18n/SpanishDe
 import { formatEvent } from './LogFormatter.js';
 import { Stage2D } from './Stage2D.js';
 import { SCENARIOS_2D, getScenario2DMeta, normalizeScenarioId, pickRandomScenario } from './backdrops2d.js';
-import { MusicPlayer, MUSIC_TRACKS, getTrackMeta } from '../audio/MusicPlayer.js';
+import { MusicPlayer, MUSIC_TRACKS, MUSIC_GROUPS, getTrackMeta } from '../audio/MusicPlayer.js';
 import { SfxPlayer } from '../audio/SfxPlayer.js';
 import { TooltipCard } from './TooltipCard.js';
 
@@ -174,6 +174,8 @@ const GEAR_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" st
 const GLOBE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
 const VOL_ON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
 const VOL_OFF_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+const GYM_BADGE_SVG = '<svg class="bt-tr-gym-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 19.5 6.2v5.8c0 4.8-3.2 8.2-7.5 9.6-4.3-1.4-7.5-4.8-7.5-9.6V6.2L12 2.5z"/><path d="m12 7.8 1.35 2.75 3.05.45-2.2 2.15.52 3.05L12 14.75 9.28 16.2l.52-3.05-2.2-2.15 3.05-.45L12 7.8z"/></svg>';
+const SKULL_BADGE_SVG = '<svg class="bt-tr-gym-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a7.5 7.5 0 0 0-7.5 7.5c0 2.5 1.2 4.7 3.1 6v2.2c0 .7.6 1.3 1.3 1.3h6.2c.7 0 1.3-.6 1.3-1.3v-2.2c1.9-1.3 3.1-3.5 3.1-6A7.5 7.5 0 0 0 12 3z"/><circle cx="9.3" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><circle cx="14.7" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><path d="M10.5 16.5v3M13.5 16.5v3"/></svg>';
 
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
@@ -274,6 +276,9 @@ export class BattleView {
         this.state.applyLines(lines);
         if (!this._musicStartedForBattle && this.state.started && !this.state.ended) {
           this._startBattleMusic();
+        }
+        if (this.state.started && !this.state.ended) {
+          this._syncDynamicMusicMood(lines);
         }
         if (!wasEnded && this.state.ended) {
           this.music?.stop();
@@ -649,26 +654,36 @@ export class BattleView {
     const playingMeta = this.music?.activeTrackId ? getTrackMeta(this.music.activeTrackId) : null;
     const randomOn = this.settings.music === 'random';
     const randomCur = randomOn && playingMeta ? `Actual: ${playingMeta.label}` : '';
-    const musicCards = MUSIC_TRACKS.filter((tr) => tr.id !== 'random').map((tr) => {
-      const on = this.settings.music === tr.id;
-      const available = this.music.hasSource(tr.id);
-      const custom = this.music.hasCustom(tr.id);
-      const upTitle = custom ? `Archivo local: ${this.music.customName(tr.id)}` : 'Adjuntar MP3/OGG/WAV local';
-      const uploadHtml = !tr.builtIn && (!this.music.localAvailable.has(tr.id) || custom)
-        ? `<div class="bt-tr-actions">
-             <label class="bt-tr-up" title="${esc(upTitle)}">${custom ? 'Cambiar' : 'Subir audio'}<input type="file" accept="audio/*" data-up-track="${tr.id}" hidden></label>
-             ${custom ? `<button type="button" class="bt-tr-del" data-del-track="${tr.id}">Quitar</button>` : ''}
-           </div>`
-        : '';
+    const musicCards = MUSIC_GROUPS.map((grp) => {
+      const trainerOn = this.settings.music === grp.trainerId;
+      const trainerAvail = this.music.hasSource(grp.trainerId);
+      if (!grp.gymId) {
+        return `
+          <div class="bt-tr-item bt-tr-single${trainerOn ? ' on' : ''}${trainerAvail ? '' : ' unavailable'}">
+            <button type="button" class="bt-tr-half bt-tr-main${trainerOn ? ' is-active' : ''}" data-track="${grp.trainerId}" title="Vs. Entrenador · ${esc(grp.label)}" ${trainerAvail ? '' : 'disabled'}>
+              <span class="bt-sc-ic">${grp.icon}</span>
+              <span class="bt-sc-tx"><b>${esc(grp.label)}</b></span>
+            </button>
+          </div>
+        `;
+      }
+      const gymOn = this.settings.music === grp.gymId;
+      const gymAvail = this.music.hasSource(grp.gymId);
+      const gymMeta = getTrackMeta(grp.gymId);
+      const missingFile = gymMeta?.localFile ? gymMeta.localFile.replace('./audio/', '').split('?')[0] : '';
+      const gymTip = gymAvail
+        ? grp.gymTitle
+        : (missingFile ? `Falta ${missingFile}` : 'Sin archivo');
       return `
-        <div class="bt-tr-item${on ? ' on' : ''}${available ? '' : ' unavailable'}">
-          <button type="button" class="bt-tr-btn" data-track="${tr.id}" ${available ? '' : 'disabled'}>
-            <span class="bt-sc-ic">${tr.icon}</span>
-            <span class="bt-sc-tx">
-              <b>${esc(tr.label)}${!available ? ' <em class="bt-tr-miss">Sin archivo</em>' : ''}</b>
-            </span>
+        <div class="bt-tr-item bt-tr-split${trainerOn || gymOn ? ' on' : ''}">
+          <button type="button" class="bt-tr-half bt-tr-main${trainerOn ? ' is-active' : ''}" data-track="${grp.trainerId}" title="Vs. Entrenador · ${esc(grp.label)}" ${trainerAvail ? '' : 'disabled'}>
+            <span class="bt-sc-ic">${grp.icon}</span>
+            <span class="bt-sc-tx"><b>${esc(grp.label)}</b></span>
           </button>
-          ${uploadHtml}
+          <button type="button" class="bt-tr-half bt-tr-gym${gymOn ? ' is-active' : ''}" data-track="${grp.gymId}" title="${esc(gymTip)}" ${gymAvail ? '' : 'disabled'}>
+            <span class="bt-tr-gym-ic">${grp.gymIcon === 'skull' ? SKULL_BADGE_SVG : GYM_BADGE_SVG}</span>
+            <span class="bt-tr-gym-lbl">${esc(grp.gymLabel || 'Líder')}</span>
+          </button>
         </div>
       `;
     }).join('');
@@ -1589,19 +1604,16 @@ export class BattleView {
       <div class="bt-online-grid">
         <div class="bt-online-card">
           <b>Crear sala privada</b>
-          <p class="mu">Genera un código único de 6 caracteres. Tú ejecutas el simulador y compartes el código con tu amigo.</p>
           <button type="button" class="btn on" id="bt-create-room">Crear sala</button>
         </div>
         <div class="bt-online-card">
           <b>Unirse con código</b>
-          <p class="mu">Escribe el código de la sala o pega el enlace de invitación completo.</p>
           <form id="bt-join-form" class="bt-join-form">
             <input type="text" class="bt-online-input bt-code-input" id="bt-join-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false">
             <button type="submit" class="btn" id="bt-join-room">Unirse a sala</button>
           </form>
         </div>
       </div>
-      <p class="bt-music-note mu">Conexión directa entre navegadores mediante PeerJS (WebRTC). Si alguno usa una red muy restrictiva, puede que la conexión directa no logre establecerse.</p>
     `;
 
     const nameInput = this.onlineBody.querySelector('#bt-trainer-name');
@@ -1665,8 +1677,61 @@ export class BattleView {
     this.stage?.pushCallout?.(`¡Sesión reanudada! (Sala ${roomCode})`, 'ev-tera');
   }
 
+  _syncDynamicMusicMood(lines = []) {
+    if (!this.music || !this.state?.started || this.state.ended) return;
+    const s = this.state;
+    const mySide = s.mySide || 'p1';
+    const foeSide = mySide === 'p1' ? 'p2' : 'p1';
+    const activeSlots = s.isDoubles() ? 2 : 1;
+    const aliveCount = (sideId) => {
+      const side = s.sides?.[sideId];
+      if (!side) return 0;
+      const total = side.totalPokemon || side.pokemon?.length || 0;
+      const fainted = (side.pokemon || []).filter((p) => p?.fainted).length;
+      return Math.max(0, total - fainted);
+    };
+    const myAlive = aliveCount(mySide);
+    const foeAlive = aliveCount(foeSide);
+    const anyFainted = (s.sides?.p1?.pokemon || []).some((p) => p?.fainted) || (s.sides?.p2?.pokemon || []).some((p) => p?.fainted);
+    if (anyFainted && (myAlive <= activeSlots || foeAlive <= activeSlots)) {
+      this._musicMood = 'chant';
+      this.music.setBattleMood('chant');
+      return;
+    }
+    const faintLine = lines.find((l) => l.startsWith('|faint|'));
+    if (faintLine) {
+      const isSelfFaint = faintLine.slice(7).startsWith(mySide);
+      if (isSelfFaint) {
+        this._musicMood = 'quiet';
+        this.music.setBattleMood('quiet');
+        return;
+      }
+      this._musicMood = 'chant';
+      this.music.setBattleMood('chant');
+      return;
+    }
+    const switchLines = lines.filter((l) => l.startsWith('|switch|') || l.startsWith('|drag|'));
+    if (switchLines.length) {
+      if (this._musicMood === 'quiet') {
+        const selfSwitched = switchLines.some((l) => (l.split('|')[2] || '').startsWith(mySide));
+        if (selfSwitched) {
+          this._musicMood = 'normal';
+          this.music.setBattleMood('normal');
+        }
+      } else if (this._musicMood === 'chant') {
+        const foeSwitched = switchLines.some((l) => (l.split('|')[2] || '').startsWith(foeSide));
+        if (foeSwitched) {
+          this._musicMood = 'normal';
+          this.music.setBattleMood('normal');
+        }
+      }
+    }
+  }
+
   _prepareBattleMusic() {
     this._musicStartedForBattle = false;
+    this._musicMood = 'normal';
+    this.music?.setBattleMood('normal');
     this.music?.stop();
     const desired = this.settings.music || 'random';
     if (this.music.getAvailableTrackIds().length) {

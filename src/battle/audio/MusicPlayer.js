@@ -2,7 +2,7 @@ const SHOWDOWN_AUDIO_BASE = 'https://play.pokemonshowdown.com/audio/';
 const AUDIO_DB_NAME = 'minidex_battle_audio';
 const AUDIO_STORE = 'tracks';
 const AUDIO_CACHE_NAME = 'minidex-audio-v2';
-const MAX_CACHED_BUFFERS = 6;
+const MAX_CACHED_BUFFERS = 12;
 
 export const MUSIC_TRACKS = [
   {
@@ -98,6 +98,118 @@ export const MUSIC_TRACKS = [
     loopEnd: 99.378685,
     builtIn: false,
   },
+  {
+    id: 'gen1gym',
+    label: 'Gen I · Líder Kanto',
+    icon: '🏟️',
+    file: 'bw2-kanto-gym-leader',
+    builtIn: true,
+  },
+  {
+    id: 'gen2gym',
+    label: 'Gen II · Líder Johto',
+    icon: '🏟️',
+    localFile: './audio/johto-gym.mp3?v=2',
+    loopStart: 23.0,
+    loopEnd: 82.722,
+    builtIn: false,
+  },
+  {
+    id: 'gen3gym',
+    label: 'Gen III · Líder Hoenn',
+    icon: '🏟️',
+    localFile: './audio/hoenn-gym.mp3?v=1',
+    loopStart: 15.5,
+    loopEnd: 79.478,
+    builtIn: false,
+  },
+  {
+    id: 'gen4gym',
+    label: 'Gen IV · Líder Sinnoh',
+    icon: '🏟️',
+    localFile: './audio/sinnoh-gym.mp3?v=2',
+    loopStart: 13.0,
+    loopEnd: 91.72,
+    builtIn: false,
+  },
+  {
+    id: 'gen5gym',
+    label: 'Gen V · Líder Teselia',
+    icon: '🏟️',
+    localFile: './audio/unova-gym.mp3?v=1',
+    loopStart: 18.25,
+    loopEnd: 91.902,
+    builtIn: false,
+  },
+  {
+    id: 'gen6gym',
+    label: 'Gen VI · Líder Kalos',
+    icon: '🏟️',
+    localFile: './audio/kalos-gym.mp3?v=1',
+    loopStart: 45.25,
+    loopEnd: 147.651,
+    builtIn: false,
+  },
+  {
+    id: 'gen7gym',
+    label: 'Gen VII · Team Skull',
+    icon: '💀',
+    localFile: './audio/alola-skull.mp3?v=2',
+    loopStart: 20.75,
+    loopEnd: 92.023,
+    builtIn: false,
+  },
+  {
+    id: 'gen8gym',
+    label: 'Gen VIII · Líder Galar',
+    sub: 'Espada / Escudo (Dinámico)',
+    icon: '🏟️',
+    localFile: './audio/swsh-gym-base.mp3?v=1',
+    phraseSec: 6.0,
+    phaseOffset: 1.39,
+    entryOffset: 16.39,
+    loopStart: 40.39,
+    loopEnd: 88.39,
+    stems: {
+      quiet: {
+        localFile: './audio/swsh-gym-quiet.mp3?v=1',
+        phaseOffset: 1.44,
+        entryOffset: 43.44,
+        loopStart: 43.44,
+        loopEnd: 55.44,
+      },
+      chant: {
+        localFile: './audio/swsh-gym-chant.mp3?v=1',
+        phaseOffset: 1.47,
+        entryOffset: 0.0,
+        loopStart: 44.97,
+        loopEnd: 92.97,
+      },
+    },
+    builtIn: false,
+  },
+  {
+    id: 'gen9gym',
+    label: 'Gen IX · Líder Paldea',
+    icon: '🏟️',
+    localFile: './audio/paldea-gym.mp3?v=2',
+    loopStart: 128.0,
+    loopEnd: 164.0,
+    builtIn: false,
+  },
+];
+
+export const MUSIC_GROUPS = [
+  { id: 'gen1', icon: '🔴', label: 'Gen I · Kanto', trainerId: 'gen1', gymId: 'gen1gym', gymTitle: 'Vs. Líder · Kanto (BW2)' },
+  { id: 'gen2', icon: '🟡', label: 'Gen II · Johto', trainerId: 'gen2', gymId: 'gen2gym', gymTitle: 'Vs. Líder · Johto' },
+  { id: 'gen3', icon: '🟢', label: 'Gen III · Hoenn', trainerId: 'gen3', gymId: 'gen3gym', gymTitle: 'Vs. Líder · Hoenn' },
+  { id: 'gen4', icon: '💎', label: 'Gen IV · Sinnoh', trainerId: 'gen4', gymId: 'gen4gym', gymTitle: 'Vs. Líder · Sinnoh' },
+  { id: 'gen5', icon: '⚫', label: 'Gen V · Teselia', trainerId: 'gen5', gymId: 'gen5gym', gymTitle: 'Vs. Líder · Teselia' },
+  { id: 'gen6', icon: '🔵', label: 'Gen VI · Kalos', trainerId: 'gen6', gymId: 'gen6gym', gymTitle: 'Vs. Líder · Kalos' },
+  { id: 'gen7', icon: '🟠', label: 'Gen VII · Alola', trainerId: 'gen7', gymId: 'gen7gym', gymTitle: 'Vs. Team Skull · Alola', gymLabel: 'Skull', gymIcon: 'skull' },
+  { id: 'gen8', icon: '⚔️', label: 'Gen VIII · Galar', trainerId: 'gen8', gymId: 'gen8gym', gymTitle: 'Vs. Líder · Galar (Dinámico)' },
+  { id: 'gen9', icon: '🍇', label: 'Gen IX · Paldea', trainerId: 'gen9', gymId: 'gen9gym', gymTitle: 'Vs. Líder · Paldea' },
+  { id: 'champions', icon: '🏆', label: 'Pokémon Champions', trainerId: 'champions', gymId: null, gymTitle: '' },
 ];
 
 export function getTrackMeta(id) {
@@ -206,6 +318,11 @@ export class MusicPlayer {
     this._ctx = null;
     this._gain = null;
     this._source = null;
+    this._activeStem = null;
+    this._pendingStem = null;
+    this._fadingStems = new Set();
+    this._stemBuffers = null;
+    this._mood = 'normal';
     this._bufferCache = new Map();
     this._rawCache = new Map();
     this._preloadPromises = new Map();
@@ -309,7 +426,79 @@ export class MusicPlayer {
     return buf;
   }
 
+  _cancelPendingStem() {
+    if (!this._pendingStem) return;
+    const p = this._pendingStem;
+    this._pendingStem = null;
+    if (p.timer) clearTimeout(p.timer);
+    if (this._activeStem?.gain && this._ctx) {
+      try {
+        this._activeStem.gain.gain.cancelScheduledValues(this._ctx.currentTime);
+        this._activeStem.gain.gain.setValueAtTime(1, this._ctx.currentTime);
+      } catch {
+
+      }
+    }
+    try {
+      p.source.onended = null;
+      p.source.stop();
+    } catch {
+
+    }
+    try {
+      p.source.disconnect();
+    } catch {
+
+    }
+    try {
+      p.gain.disconnect();
+    } catch {
+
+    }
+  }
+
   _stopSourceNode() {
+    this._cancelPendingStem();
+    for (const entry of this._fadingStems) {
+      if (entry.cleanupTimer) clearTimeout(entry.cleanupTimer);
+      try {
+        entry.stem.source.onended = null;
+        entry.stem.source.stop();
+      } catch {
+
+      }
+      try {
+        entry.stem.source.disconnect();
+      } catch {
+
+      }
+      try {
+        entry.stem.gain.disconnect();
+      } catch {
+
+      }
+    }
+    this._fadingStems.clear();
+    if (this._activeStem) {
+      try {
+        this._activeStem.source.onended = null;
+        this._activeStem.source.stop();
+      } catch {
+
+      }
+      try {
+        this._activeStem.source.disconnect();
+      } catch {
+
+      }
+      try {
+        this._activeStem.gain.disconnect();
+      } catch {
+
+      }
+      this._activeStem = null;
+    }
+    this._stemBuffers = null;
     if (this._source) {
       try {
         this._source.onended = null;
@@ -446,12 +635,36 @@ export class MusicPlayer {
           try {
             const buf = await this._ctx.decodeAudioData(arr.slice(0));
             if (!this._destroyed) this._cacheSet(url, buf);
-            return true;
           } catch {
-
+            this._rawCache.set(url, arr);
           }
+        } else {
+          this._rawCache.set(url, arr);
         }
-        this._rawCache.set(url, arr);
+        const meta = getTrackMeta(trackId);
+        if (meta?.stems && !this._destroyed) {
+          await Promise.all(
+            Object.values(meta.stems).map(async (st) => {
+              if (!st?.localFile || this._bufferCache.has(st.localFile) || this._rawCache.has(st.localFile)) return;
+              try {
+                const sArr = await this._fetchCachedArrayBuffer(st.localFile);
+                if (this._destroyed) return;
+                if (this._ctx) {
+                  try {
+                    const sBuf = await this._ctx.decodeAudioData(sArr.slice(0));
+                    if (!this._destroyed) this._cacheSet(st.localFile, sBuf);
+                    return;
+                  } catch {
+
+                  }
+                }
+                this._rawCache.set(st.localFile, sArr);
+              } catch {
+
+              }
+            })
+          );
+        }
         return true;
       } catch {
         return false;
@@ -609,15 +822,51 @@ export class MusicPlayer {
     this._pendingStart = null;
 
     const src = ctx.createBufferSource();
-    src.buffer = params.buffer;
-    src.loop = true;
-    src.loopStart = params.loopStart;
-    src.loopEnd = params.loopEnd;
-    src.connect(this._gain);
-    this._applyGain();
-    src.start(0, params.startOffset);
+    let activeSrc = src;
 
-    this._source = src;
+    if (params.stems) {
+      this._stemBuffers = params.stems;
+      const desiredKey = this._mood === 'quiet' && params.stems.quiet
+        ? 'quiet'
+        : this._mood === 'chant' && params.stems.chant
+          ? 'chant'
+          : 'base';
+      const chosen = desiredKey === 'base' ? params.stems.base : params.stems[desiredKey];
+      const stemSrc = desiredKey === 'base' ? src : ctx.createBufferSource();
+      stemSrc.buffer = chosen.buffer;
+      stemSrc.loop = true;
+      stemSrc.loopStart = chosen.loopStart;
+      stemSrc.loopEnd = chosen.loopEnd;
+      const stemGain = ctx.createGain();
+      stemGain.gain.value = 1;
+      stemSrc.connect(stemGain);
+      stemGain.connect(this._gain);
+      const startAt = ctx.currentTime + 0.02;
+      const startOffset = desiredKey === 'base' ? params.startOffset : chosen.entryOffset;
+      stemSrc.start(startAt, startOffset);
+      this._activeStem = {
+        key: desiredKey,
+        source: stemSrc,
+        gain: stemGain,
+        startedAt: startAt,
+        startOffset,
+        loopStart: chosen.loopStart,
+        loopEnd: chosen.loopEnd,
+        phaseOffset: chosen.phaseOffset || 0,
+        phraseSec: chosen.phraseSec || 6.0,
+      };
+      activeSrc = stemSrc;
+    } else {
+      src.buffer = params.buffer;
+      src.loop = true;
+      src.loopStart = params.loopStart;
+      src.loopEnd = params.loopEnd;
+      src.connect(this._gain);
+      src.start(0, params.startOffset);
+    }
+
+    this._applyGain();
+    this._source = activeSrc;
     this._engine = 'webaudio';
     this.awaitingGesture = false;
     this.playing = !this._muted;
@@ -628,6 +877,145 @@ export class MusicPlayer {
       duration: params.buffer.duration,
     };
     this.onStateChange();
+  }
+
+  _nextPhraseSwitchTime(active, minLead = 0.25, stepSec = null) {
+    const ctx = this._ctx;
+    const now = ctx.currentTime;
+    const phrase = stepSec || active.phraseSec || 6.0;
+    const phase = active.phaseOffset || 0;
+    const elapsed = Math.max(0, now - active.startedAt);
+    const rawPos = active.startOffset + elapsed;
+    const loopLen = Math.max(0.1, active.loopEnd - active.loopStart);
+    const curPos = rawPos < active.loopEnd
+      ? rawPos
+      : active.loopStart + ((rawPos - active.loopStart) % loopLen);
+    const k = Math.floor((curPos - phase) / phrase) + 1;
+    let nextPos = phase + k * phrase;
+    let wait = nextPos - curPos;
+    while (wait < minLead) {
+      nextPos += phrase;
+      wait = nextPos - curPos;
+    }
+    return now + wait;
+  }
+
+  setBattleMood(mood) {
+    const next = mood === 'quiet' || mood === 'chant' ? mood : 'normal';
+    this._mood = next;
+    if (!this._ctx || !this._activeStem || !this._stemBuffers || this._engine !== 'webaudio') return;
+    const targetKey = next === 'quiet' && this._stemBuffers.quiet
+      ? 'quiet'
+      : next === 'chant' && this._stemBuffers.chant
+        ? 'chant'
+        : 'base';
+    if (this._pendingStem?.key === targetKey) return;
+    if (this._pendingStem) this._cancelPendingStem();
+    if (this._activeStem.key === targetKey) return;
+
+    const target = this._stemBuffers[targetKey];
+    if (!target?.buffer) return;
+
+    const ctx = this._ctx;
+    const oldStem = this._activeStem;
+    const switchAt = targetKey === 'quiet'
+      ? this._nextPhraseSwitchTime(oldStem, 0.2, 1.5)
+      : targetKey === 'chant'
+        ? this._nextPhraseSwitchTime(oldStem, 0.12, 1.5)
+        : this._nextPhraseSwitchTime(oldStem, 0.25, 3.0);
+
+    const newSrc = ctx.createBufferSource();
+    newSrc.buffer = target.buffer;
+    newSrc.loop = true;
+    newSrc.loopStart = target.loopStart;
+    newSrc.loopEnd = target.loopEnd;
+
+    const newGain = ctx.createGain();
+    const fadeSec = 1.5;
+    newGain.gain.setValueAtTime(0, ctx.currentTime);
+    newGain.gain.setValueAtTime(0, switchAt);
+    newGain.gain.linearRampToValueAtTime(1, switchAt + fadeSec);
+    newSrc.connect(newGain);
+    newGain.connect(this._gain);
+    newSrc.start(switchAt, target.entryOffset);
+
+    try {
+      const now = ctx.currentTime;
+      const curVal = Number.isFinite(oldStem.gain.gain.value) ? Math.max(0, Math.min(1, oldStem.gain.gain.value)) : 1;
+      oldStem.gain.gain.cancelScheduledValues(now);
+      oldStem.gain.gain.setValueAtTime(curVal, now);
+      if (curVal < 0.99 && switchAt > now + 0.05) {
+        oldStem.gain.gain.linearRampToValueAtTime(1, Math.min(switchAt, now + 0.4));
+      }
+      oldStem.gain.gain.setValueAtTime(curVal < 0.99 && switchAt <= now + 0.05 ? curVal : 1, switchAt);
+      oldStem.gain.gain.linearRampToValueAtTime(0, switchAt + fadeSec);
+    } catch {
+
+    }
+
+    const waitMs = Math.max(0, (switchAt - ctx.currentTime) * 1000);
+    const token = this._playToken;
+    const timer = setTimeout(() => {
+      if (this._destroyed || token !== this._playToken || this._pendingStem?.source !== newSrc) return;
+      this._pendingStem = null;
+      this._activeStem = {
+        key: targetKey,
+        source: newSrc,
+        gain: newGain,
+        startedAt: switchAt,
+        startOffset: target.entryOffset,
+        loopStart: target.loopStart,
+        loopEnd: target.loopEnd,
+        phaseOffset: target.phaseOffset || 0,
+        phraseSec: target.phraseSec || 6.0,
+      };
+      this._source = newSrc;
+      const fadingEntry = { stem: oldStem, cleanupTimer: null };
+      fadingEntry.cleanupTimer = setTimeout(() => {
+        this._fadingStems.delete(fadingEntry);
+        try {
+          oldStem.source.stop();
+        } catch {
+
+        }
+        try {
+          oldStem.source.disconnect();
+        } catch {
+
+        }
+        try {
+          oldStem.gain.disconnect();
+        } catch {
+
+        }
+      }, Math.round(fadeSec * 1000) + 150);
+      this._fadingStems.add(fadingEntry);
+    }, waitMs + 20);
+
+    this._pendingStem = { key: targetKey, source: newSrc, gain: newGain, switchAt, timer };
+  }
+
+  async _loadStemBuffer(url, signal) {
+    let buffer = this._cacheGet(url);
+    if (buffer) return buffer;
+    let arr = this._rawCache.get(url) || null;
+    if (arr) {
+      this._rawCache.delete(url);
+      arr = arr.slice(0);
+    } else {
+      arr = await this._fetchCachedArrayBuffer(url, signal);
+    }
+    if (this._destroyed || !this._ctx) return null;
+    try {
+      buffer = await this._ctx.decodeAudioData(arr);
+    } catch {
+      const res = await fetch(url, { signal });
+      if (!res.ok || this._destroyed || !this._ctx) return null;
+      buffer = await this._ctx.decodeAudioData(await res.arrayBuffer());
+    }
+    if (this._destroyed) return null;
+    this._cacheSet(url, buffer);
+    return buffer;
   }
 
   async _playWebAudio(id, url, token, useExplicitLoop) {
@@ -660,7 +1048,44 @@ export class MusicPlayer {
 
     if (this._destroyed || token !== this._playToken) return true;
     const { startOffset, loopStart, loopEnd } = this._computeLoopParams(id, buffer, useExplicitLoop);
-    await this._startBufferNode({ id, buffer, startOffset, loopStart, loopEnd }, token);
+    let stems = null;
+    const meta = getTrackMeta(id);
+    if (useExplicitLoop && meta?.stems) {
+      const phraseSec = meta.phraseSec || 6.0;
+      stems = {
+        base: {
+          buffer,
+          loopStart,
+          loopEnd,
+          entryOffset: Number.isFinite(meta.entryOffset) ? meta.entryOffset : loopStart,
+          phaseOffset: meta.phaseOffset || 0,
+          phraseSec,
+        },
+      };
+      await Promise.all(
+        Object.entries(meta.stems).map(async ([key, cfg]) => {
+          if (!cfg?.localFile) return;
+          try {
+            const sBuf = await this._loadStemBuffer(cfg.localFile);
+            if (sBuf && !this._destroyed && token === this._playToken) {
+              stems[key] = {
+                buffer: sBuf,
+                loopStart: cfg.loopStart,
+                loopEnd: cfg.loopEnd,
+                entryOffset: Number.isFinite(cfg.entryOffset) ? cfg.entryOffset : cfg.loopStart,
+                phaseOffset: cfg.phaseOffset || 0,
+                phraseSec: cfg.phraseSec || phraseSec,
+              };
+            }
+          } catch {
+
+          }
+        })
+      );
+      if (this._destroyed || token !== this._playToken) return true;
+      if (Object.keys(stems).length <= 1) stems = null;
+    }
+    await this._startBufferNode({ id, buffer, startOffset, loopStart, loopEnd, stems }, token);
     return true;
   }
 
@@ -805,6 +1230,7 @@ export class MusicPlayer {
     this.playing = false;
     this.awaitingGesture = false;
     this.activeTrackId = null;
+    this._mood = 'normal';
     if (!this._destroyed) this.onStateChange();
   }
 

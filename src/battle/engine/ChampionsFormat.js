@@ -887,43 +887,216 @@ function pickWeighted(items) {
   return items[items.length - 1];
 }
 
-function buildMovesForEntry(entry, variant, isDoubles) {
-  if (!isDoubles && Array.isArray(entry.singlesMoves) && entry.singlesMoves.length === 4) {
+const CHOICE_BAD_STATUS = new Set([
+  'protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct',
+  'silktrap', 'burningbulwark', 'endure', 'wideguard', 'quickguard', 'matblock',
+  'craftyshield', 'swordsdance', 'nastyplot', 'calmmind', 'dragondance',
+  'quiverdance', 'shellsmash', 'bellydrum', 'bulkup', 'coil', 'irondefense',
+  'agility', 'rockpolish', 'substitute', 'trickroom', 'recover', 'roost',
+  'slackoff', 'softboiled', 'synthesis', 'moonlight', 'morningsun', 'wish',
+  'rest', 'shoreup', 'milkdrink', 'strengthsap', 'tailwind', 'stealthrock',
+  'spikes', 'toxicspikes', 'stickyweb', 'reflect', 'lightscreen', 'auroraveil',
+  'willowisp', 'thunderwave', 'spore', 'sleeppowder', 'hypnosis', 'toxic',
+  'taunt', 'encore', 'disable', 'followme', 'ragepowder', 'helpinghand',
+  'partingshot', 'fakeout', 'leechseed', 'defog', 'haze', 'whirlwind', 'roar',
+  'perishsong', 'destinybond', 'painsplit', 'healbell', 'aromatherapy',
+  'safeguard', 'mist',
+]);
 
-    const base = [...entry.singlesMoves];
-    if (Array.isArray(entry.flexMoves) && entry.flexMoves.length && Math.random() < 0.45) {
-      const legalFlex = entry.flexMoves.filter((m) => !DOUBLES_ONLY_MOVES.has(toID(m)) && !base.some((b) => toID(b) === toID(m)));
-      if (legalFlex.length) {
-        const pickedFlex = legalFlex[Math.floor(Math.random() * legalFlex.length)];
-        base[3] = pickedFlex;
-      }
-    }
-    return base;
+const MULTI_HIT_MOVES = new Set([
+  'scaleshot', 'iciclespear', 'bulletseed', 'rockblast', 'pinmissile',
+  'bonerush', 'watershuriken', 'populationbomb', 'tailslap', 'armthrust',
+]);
+
+const SCREEN_MOVES = new Set(['reflect', 'lightscreen', 'auroraveil']);
+
+const TYPE_BOOST_ITEMS = {
+  silkscarf: 'Normal',
+  charcoal: 'Fire',
+  mysticwater: 'Water',
+  magnet: 'Electric',
+  miracleseed: 'Grass',
+  nevermeltice: 'Ice',
+  blackbelt: 'Fighting',
+  poisonbarb: 'Poison',
+  softsand: 'Ground',
+  sharpbeak: 'Flying',
+  twistedspoon: 'Psychic',
+  silverpowder: 'Bug',
+  hardstone: 'Rock',
+  spelltag: 'Ghost',
+  dragonfang: 'Dragon',
+  blackglasses: 'Dark',
+  metalcoat: 'Steel',
+  fairyfeather: 'Fairy',
+};
+
+const SKIN_ABILITY_TYPES = {
+  pixilate: 'Fairy',
+  aerilate: 'Flying',
+  refrigerate: 'Ice',
+  galvanize: 'Electric',
+  dragonize: 'Dragon',
+};
+
+const SAFE_FALLBACK_ITEMS = [
+  'Sitrus Berry', 'Leftovers', 'Life Orb', 'Focus Sash',
+  'Covert Cloak', 'Clear Amulet', 'Safety Goggles',
+];
+
+function getEffectiveMoveType(moveData, abilityId) {
+  if (abilityId === 'liquidvoice' && moveData.flags?.sound) return 'Water';
+  const skinType = SKIN_ABILITY_TYPES[abilityId];
+  if (skinType && moveData.type === 'Normal') return skinType;
+  return moveData.type;
+}
+
+function moveIsAllowedForItem(moveName, itemId) {
+  const m = Dex.moves.get(moveName);
+  if (!m.exists) return true;
+  if (itemId === 'assaultvest') return m.category !== 'Status';
+  if (itemId === 'choiceband') return m.category === 'Physical' || m.id === 'trick' || m.id === 'switcheroo';
+  if (itemId === 'choicespecs') return m.category === 'Special' || m.id === 'trick' || m.id === 'switcheroo';
+  if (itemId === 'choicescarf') return !CHOICE_BAD_STATUS.has(m.id);
+  return true;
+}
+
+function moveIsRequiredByItem(moveName, itemId, ability) {
+  const m = Dex.moves.get(moveName);
+  if (!m.exists) return false;
+  if (itemId === 'loadeddice') return MULTI_HIT_MOVES.has(m.id);
+  if (itemId === 'throatspray') return Boolean(m.flags?.sound);
+  if (itemId === 'punchingglove') return Boolean(m.flags?.punch);
+  if (itemId === 'lightclay') return SCREEN_MOVES.has(m.id);
+  if (itemId === 'powerherb') return Boolean(m.flags?.charge);
+  if (itemId === 'whiteherb') {
+    return m.id === 'shellsmash' || Boolean(m.self?.boosts && Object.values(m.self.boosts).some((v) => v < 0));
   }
-
-  let base = [...(variant?.moves || entry.moves)];
-  if (!isDoubles) {
-    base = base.filter((m) => !DOUBLES_ONLY_MOVES.has(toID(m)));
+  const boostType = TYPE_BOOST_ITEMS[itemId];
+  if (boostType) {
+    return m.category !== 'Status' && getEffectiveMoveType(m, toID(ability)) === boostType;
   }
+  return false;
+}
 
-  const flexPool = (entry.flexMoves || []).filter((m) => (
+function isItemSynergistic(itemName, species, ability, moves) {
+  const itemId = toID(itemName);
+  const abilityId = toID(ability);
+  const sp = Dex.species.get(species);
+  const moveDatas = moves.map((name) => Dex.moves.get(name)).filter((m) => m.exists);
+  if (!moves.every((name) => moveIsAllowedForItem(name, itemId))) return false;
+  if (itemId === 'choiceband') {
+    return moveDatas.filter((m) => m.category === 'Physical').length >= 2;
+  }
+  if (itemId === 'choicespecs') {
+    return moveDatas.filter((m) => m.category === 'Special').length >= 2;
+  }
+  if (itemId === 'choicescarf') {
+    return moveDatas.filter((m) => m.category !== 'Status').length >= 2;
+  }
+  if (
+    itemId === 'loadeddice' ||
+    itemId === 'throatspray' ||
+    itemId === 'punchingglove' ||
+    itemId === 'lightclay' ||
+    itemId === 'powerherb' ||
+    itemId === 'whiteherb' ||
+    TYPE_BOOST_ITEMS[itemId]
+  ) {
+    return moves.some((name) => moveIsRequiredByItem(name, itemId, ability));
+  }
+  if (itemId === 'boosterenergy') {
+    return abilityId === 'protosynthesis' || abilityId === 'quarkdrive';
+  }
+  if (itemId === 'flameorb') {
+    return (
+      abilityId === 'guts' ||
+      abilityId === 'flareboost' ||
+      abilityId === 'marvelscale' ||
+      moveDatas.some((m) => m.id === 'trick' || m.id === 'switcheroo' || m.id === 'fling')
+    );
+  }
+  if (itemId === 'toxicorb') {
+    return (
+      abilityId === 'poisonheal' ||
+      abilityId === 'toxicboost' ||
+      abilityId === 'guts' ||
+      abilityId === 'marvelscale' ||
+      moveDatas.some((m) => m.id === 'trick' || m.id === 'switcheroo' || m.id === 'fling')
+    );
+  }
+  if (itemId === 'airballoon') {
+    return !(sp.types || []).includes('Flying') && abilityId !== 'levitate';
+  }
+  if (itemId === 'eviolite') {
+    return Boolean(sp.evos && sp.evos.length > 0);
+  }
+  if (itemId === 'blacksludge') {
+    return (sp.types || []).includes('Poison');
+  }
+  if (itemId === 'lifeorb') {
+    return moveDatas.filter((m) => m.category !== 'Status').length >= 2;
+  }
+  return true;
+}
+
+function buildMovesForEntry(entry, variant, isDoubles, pickedItem = '', ability = '') {
+  const itemId = toID(pickedItem);
+  const resolvedAbility = ability || variant?.ability || entry.ability || '';
+  const isLegal = (m) => (
     (isDoubles || !DOUBLES_ONLY_MOVES.has(toID(m))) &&
-    !base.some((b) => toID(b) === toID(m))
-  ));
+    moveIsAllowedForItem(m, itemId)
+  );
+  const dedupe = (list) => {
+    const seen = new Set();
+    const out = [];
+    for (const m of list) {
+      const id = toID(m);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(m);
+    }
+    return out;
+  };
 
-  while (base.length < 4 && flexPool.length) {
-    const idx = Math.floor(Math.random() * flexPool.length);
-    base.push(flexPool.splice(idx, 1)[0]);
-  }
-  if (base.length < 4) {
-    const fallback = (variant?.moves || entry.moves).find((m) => !base.some((b) => toID(b) === toID(m)));
-    if (fallback) base.push(fallback);
+  const useSinglesSet = !isDoubles && Array.isArray(entry.singlesMoves) && entry.singlesMoves.length === 4;
+  const primary = useSinglesSet ? entry.singlesMoves : (variant?.moves || entry.moves);
+  const base = dedupe(primary.filter(isLegal));
+
+  const extraSources = [];
+  if (Array.isArray(entry.flexMoves)) extraSources.push(...entry.flexMoves);
+  if (Array.isArray(entry.moves)) extraSources.push(...entry.moves);
+  if (!isDoubles && Array.isArray(entry.singlesMoves)) extraSources.push(...entry.singlesMoves);
+  if (Array.isArray(entry.variants)) {
+    for (const v of entry.variants) {
+      if (Array.isArray(v?.moves)) extraSources.push(...v.moves);
+    }
   }
 
-  if (flexPool.length && Math.random() < 0.55) {
-    const swapIdx = base.length >= 4 ? (Math.random() < 0.7 ? 3 : 2) : base.length - 1;
-    const chosenFlex = flexPool[Math.floor(Math.random() * flexPool.length)];
-    base[swapIdx] = chosenFlex;
+  const allowedExtras = dedupe(extraSources.filter(isLegal)).filter(
+    (m) => !base.some((b) => toID(b) === toID(m))
+  );
+  const allowedFlex = dedupe((entry.flexMoves || []).filter(isLegal)).filter(
+    (m) => !base.some((b) => toID(b) === toID(m))
+  );
+
+  while (base.length < 4 && allowedExtras.length) {
+    const idx = Math.floor(Math.random() * allowedExtras.length);
+    const picked = allowedExtras.splice(idx, 1)[0];
+    base.push(picked);
+  }
+
+  const swapChance = useSinglesSet ? 0.45 : 0.55;
+  const remainingFlex = allowedFlex.filter((m) => !base.some((b) => toID(b) === toID(m)));
+  if (base.length >= 4 && remainingFlex.length && Math.random() < swapChance) {
+    const preferredOrder = useSinglesSet ? [3, 2, 1, 0] : (Math.random() < 0.7 ? [3, 2, 1, 0] : [2, 3, 1, 0]);
+    const requiredCount = base.filter((m) => moveIsRequiredByItem(m, itemId, resolvedAbility)).length;
+    const swapIdx = preferredOrder.find((idx) => (
+      !moveIsRequiredByItem(base[idx], itemId, resolvedAbility) || requiredCount > 1
+    ));
+    if (swapIdx !== undefined) {
+      base[swapIdx] = remainingFlex[Math.floor(Math.random() * remainingFlex.length)];
+    }
   }
 
   return base.slice(0, 4);
@@ -957,16 +1130,36 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
       ? entry.variants[Math.floor(Math.random() * entry.variants.length)]
       : null;
 
+    const ability = variant?.ability || entry.ability;
     const itemCandidates = Array.isArray(variant?.items) && variant.items.length
       ? variant.items
       : Array.isArray(entry.items) && entry.items.length
         ? entry.items
         : [variant?.item || entry.item];
-    const pickedItem = shuffle(itemCandidates).find((it) => it && !usedItems.has(toID(it)));
-    if (!pickedItem) return false;
 
-    const moves = buildMovesForEntry(entry, variant, isDoubles);
-    if (moves.length < 4) return false;
+    let pickedItem = null;
+    let moves = null;
+    for (const cand of shuffle(itemCandidates)) {
+      if (!cand || usedItems.has(toID(cand))) continue;
+      const candidateMoves = buildMovesForEntry(entry, variant, isDoubles, cand, ability);
+      if (candidateMoves.length === 4 && isItemSynergistic(cand, entry.species, ability, candidateMoves)) {
+        pickedItem = cand;
+        moves = candidateMoves;
+        break;
+      }
+    }
+    if (!pickedItem) {
+      for (const cand of SAFE_FALLBACK_ITEMS) {
+        if (usedItems.has(toID(cand))) continue;
+        const candidateMoves = buildMovesForEntry(entry, variant, isDoubles, cand, ability);
+        if (candidateMoves.length === 4 && isItemSynergistic(cand, entry.species, ability, candidateMoves)) {
+          pickedItem = cand;
+          moves = candidateMoves;
+          break;
+        }
+      }
+    }
+    if (!pickedItem || !moves || moves.length < 4) return false;
 
     usedBaseSpecies.add(baseId);
     usedItems.add(toID(pickedItem));
@@ -974,7 +1167,7 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
       name: '',
       species: entry.species,
       item: pickedItem,
-      ability: variant?.ability || entry.ability,
+      ability,
       nature: variant?.nature || entry.nature,
       evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0, ...(variant?.evs || entry.evs) },
       ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
