@@ -10,6 +10,7 @@ import {
   statRangeAtLevel,
 } from '../i18n/SpanishDex.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
+import { CHAMPIONS_MOVE_OVERRIDES, CHAMPIONS_ABILITY_OVERRIDES } from '../engine/ChampionsFormat.js';
 
 function esc(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => (
@@ -227,7 +228,7 @@ export class TooltipCard {
     let html = '';
     if (kind === 'pokemon') html = this._renderPokemon(anchor, state);
     else if (kind === 'move') html = this._renderMove(anchor, state, tok);
-    else if (kind === 'ability') html = this._renderAbility(anchor, tok);
+    else if (kind === 'ability') html = this._renderAbility(anchor, state, tok);
     else if (kind === 'item') html = this._renderItem(anchor, tok);
     if (!html) {
       this.hide();
@@ -341,7 +342,7 @@ export class TooltipCard {
       let html = '';
       if (kind === 'pokemon') html = this._renderPokemon(anchor, state);
       else if (kind === 'move') html = this._renderMove(anchor, state, tok);
-      else if (kind === 'ability') html = this._renderAbility(anchor, tok);
+      else if (kind === 'ability') html = this._renderAbility(anchor, state, tok);
       else if (kind === 'item') html = this._renderItem(anchor, tok);
       if (!html) {
         this.hide();
@@ -615,8 +616,11 @@ export class TooltipCard {
     }
     if (owned && owned.pp != null) ppText = `${owned.pp}/${owned.maxpp}`;
 
-    const acc = mv.accuracy === true ? '—' : `${mv.accuracy}%`;
-    const fallbackDesc = mv.shortDesc || mv.desc || 'Sin descripción.';
+    const isChampions = /champions/i.test(state?.tier || '');
+    const champOv = isChampions ? CHAMPIONS_MOVE_OVERRIDES[mv.id] : null;
+    const effectiveAcc = champOv?.accuracy ?? mv.accuracy;
+    const acc = effectiveAcc === true ? '—' : `${effectiveAcc}%`;
+    const fallbackDesc = champOv?.desc || mv.shortDesc || mv.desc || 'Sin descripción.';
     const moveTarget = anchor.dataset.tipTarget || mv.target || '';
     const tgtMeta = MOVE_TARGET_ES[moveTarget];
     const tgtCls = tgtMeta
@@ -628,6 +632,7 @@ export class TooltipCard {
 
     this.dex.fetchRichInfo('move', mv.id).then((rich) => {
       if (!rich || tok !== this._reqToken || this.el.hidden) return;
+      if (champOv) return;
       const dEl = this.el.querySelector('.bt-tip-desc');
       const pEl = this.el.querySelector('.bt-tip-pills');
       if (dEl) {
@@ -661,16 +666,19 @@ export class TooltipCard {
     `;
   }
 
-  _renderAbility(anchor, tok) {
+  _renderAbility(anchor, state, tok) {
     const abId = anchor.dataset.tipId;
     const ab = Dex.abilities.get(abId);
     if (!ab?.exists) return '';
 
     const name = this.dex.abilityName(ab.id);
-    const fallbackDesc = ab.shortDesc || ab.desc || 'Sin descripción.';
+    const isChampions = /champions/i.test(state?.tier || '');
+    const champAb = isChampions ? CHAMPIONS_ABILITY_OVERRIDES[ab.id] : null;
+    const fallbackDesc = champAb?.desc || ab.shortDesc || ab.desc || 'Sin descripción.';
 
     this.dex.fetchRichInfo('ability', ab.id).then((rich) => {
       if (!rich || tok !== this._reqToken || this.el.hidden) return;
+      if (champAb) return;
       const dEl = this.el.querySelector('.bt-tip-desc');
       const pEl = this.el.querySelector('.bt-tip-pills');
       if (dEl) {

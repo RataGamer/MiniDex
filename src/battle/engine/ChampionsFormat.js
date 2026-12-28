@@ -122,6 +122,63 @@ const CHAMPIONS_BANS = [
   'Z-Move',
 ];
 
+export const CHAMPIONS_MOVE_OVERRIDES = {
+  direclaw: {
+    secondaryChance: 30,
+    slicing: true,
+    desc: 'Ataca al objetivo con garras venenosas. Tiene un 30 % de probabilidad de envenenar, paralizar o dormir al objetivo. Movimiento cortante.',
+  },
+  rockslide: {
+    accuracy: 95,
+    secondaryChance: 20,
+    desc: 'Lanza grandes rocas a los rivales. Tiene un 20 % de probabilidad de hacer retroceder.',
+  },
+  screech: {
+    accuracy: 100,
+    desc: 'Emite un chillido insoportable que baja mucho la Defensa del objetivo.',
+  },
+  metalsound: {
+    accuracy: 100,
+    desc: 'Emite un sonido metálico horrible que baja mucho la Defensa Especial del objetivo.',
+  },
+  steelwing: {
+    accuracy: 100,
+    desc: 'Golpea al objetivo con alas de acero. Puede subir la Defensa del usuario (10 %).',
+  },
+  frostbreath: {
+    accuracy: 100,
+    desc: 'Lanza un aliento gélido que siempre asesta un golpe crítico.',
+  },
+};
+
+export const CHAMPIONS_ABILITY_OVERRIDES = {
+  stalwart: {
+    desc: 'Ignora los movimientos y habilidades que desvían ataques y también atraviesa Sustituto.',
+  },
+  flashfire: {
+    desc: 'Inmune a ataques de tipo Fuego; al recibir uno, potencia un 50 % sus ataques de Fuego (persiste tras Megaevolucionar).',
+  },
+};
+
+const CHAMPIONS_FORMAT_EVENTS = {
+  onModifyMove(move, pokemon) {
+    const ov = CHAMPIONS_MOVE_OVERRIDES[move.id];
+    if (ov) {
+      if (ov.accuracy != null) move.accuracy = ov.accuracy;
+      if (ov.secondaryChance != null) {
+        if (move.secondary) move.secondary.chance = ov.secondaryChance;
+        if (Array.isArray(move.secondaries)) {
+          for (const sec of move.secondaries) sec.chance = ov.secondaryChance;
+        }
+      }
+      if (ov.slicing) move.flags.slicing = 1;
+    }
+    if (pokemon?.hasAbility?.('stalwart')) {
+      move.flags.bypasssub = 1;
+    }
+  },
+};
+
 export function ensureChampionsFormats() {
   if (_registered) return;
   _registered = true;
@@ -138,18 +195,21 @@ export function ensureChampionsFormats() {
       gameType: 'doubles',
       ruleset: [...CHAMPIONS_RULES, 'Picked Team Size = 4', 'Min Team Size = 4', 'Max Team Size = 6'],
       banlist: CHAMPIONS_BANS,
+      ...CHAMPIONS_FORMAT_EVENTS,
     },
     {
       name: '[Gen 9 Champions] Reg M-D',
       mod: 'gen9',
       ruleset: [...CHAMPIONS_RULES, 'Picked Team Size = 3', 'Min Team Size = 3', 'Max Team Size = 6'],
       banlist: CHAMPIONS_BANS,
+      ...CHAMPIONS_FORMAT_EVENTS,
     },
     {
       name: '[Gen 9 Champions] Reg M-D 6v6',
       mod: 'gen9',
       ruleset: [...CHAMPIONS_RULES, 'Min Team Size = 1', 'Max Team Size = 6'],
       banlist: CHAMPIONS_BANS,
+      ...CHAMPIONS_FORMAT_EVENTS,
     },
   ]);
 }

@@ -382,7 +382,7 @@ export class Stage2D {
           ${cmdHostBadge}
         </div>
         <div class="bt-hp-row">
-          <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${hpColor(poke.hpPercent)}"></i></div>
+          <div class="bt-hpb"><span class="bt-hp-trail" style="width:${poke.hpPercent}%"></span><i style="width:${poke.hpPercent}%;background:${hpColor(poke.hpPercent)}"></i></div>
           <span class="bt-hptx">${esc(hpText)}</span>
         </div>
         ${isCmd ? '<div class="bt-cmd-note">Intocable · No se puede atacar</div>' : ''}
@@ -568,11 +568,15 @@ export class Stage2D {
     const nextSpecies = poke && !poke.fainted ? poke.speciesId : '';
     if (prevSpecies && prevSpecies === nextSpecies && slotEl.querySelector('.bt-hpb i') && poke && !poke.fainted) {
       const bar = slotEl.querySelector('.bt-hpb i');
+      const trail = slotEl.querySelector('.bt-hp-trail');
       const hpText = slotEl.querySelector('.bt-hptx');
       const isSelf = slotEl.classList.contains('bt-slot-self-hud');
       if (bar) {
         bar.style.width = `${poke.hpPercent}%`;
         bar.style.background = hpColor(poke.hpPercent);
+      }
+      if (trail) {
+        trail.style.width = `${poke.hpPercent}%`;
       }
       if (hpText) {
         hpText.textContent = isSelf && poke.hpExact ? `${poke.hp}/${poke.maxhp}` : `${Math.round(poke.hpPercent)}%`;
@@ -728,9 +732,14 @@ export class Stage2D {
     const targetSide = ev.targetSide || (ev.side === mySide ? (mySide === 'p1' ? 'p2' : 'p1') : mySide);
     const targetSlot = ev.targetSlot || 0;
     const color = ev.moveType ? this.dex.typeInfo(ev.moveType)[1] : '#4fd17a';
+    const cat = String(ev.category || 'Physical').toLowerCase();
+    const isSelfOrField = ['self', 'allySide', 'allyTeam', 'all'].includes(ev.moveTarget) || (targetSide === ev.side && targetSlot === (ev.slot || 0));
 
-    if (targetSide === ev.side && targetSlot === (ev.slot || 0)) {
-      spawn('bt-fx-aura', `--x:${from.x}px;--y:${from.y}px;--fc:${color};`, 720);
+    if (isSelfOrField && (cat === 'status' || (targetSide === ev.side && targetSlot === (ev.slot || 0)))) {
+      if (ev.isHeal) spawn('bt-fx-aura heal', `--x:${from.x}px;--y:${from.y}px;--fc:#4fd17a;`, 760);
+      else if (ev.isProtect) spawn('bt-fx-aura shield', `--x:${from.x}px;--y:${from.y}px;--fc:#7ce8ff;`, 680);
+      else if (ev.moveTarget === 'all') spawn('bt-fx-aura field', `--x:${from.x}px;--y:${from.y}px;--fc:${color};`, 820);
+      else spawn('bt-fx-aura up', `--x:${from.x}px;--y:${from.y}px;--fc:${color};`, 700);
       return;
     }
 
@@ -741,7 +750,6 @@ export class Stage2D {
     const dy = to.y - from.y;
     const len = Math.hypot(dx, dy);
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const cat = String(ev.category || 'Physical').toLowerCase();
     const id = String(ev.moveId || '').toLowerCase();
     const type = String(ev.moveType || 'normal').toLowerCase();
     const full = this.effects2d === 'full';
@@ -873,7 +881,8 @@ export class Stage2D {
         : `.bt-slot-foe-sprite[data-slot="${slot}"] .bt-unit`;
       const el = this.container.querySelector(cls);
       if (el) {
-        const animCls = ev.kind === 'attack' ? 'anim-atk'
+        const isStatusAttack = ev.kind === 'attack' && String(ev.category || '').toLowerCase() === 'status';
+        const animCls = ev.kind === 'attack' ? (isStatusAttack ? '' : 'anim-atk')
           : ev.kind === 'damage' ? 'anim-hit'
             : ev.kind === 'switch' ? 'anim-in'
               : ev.kind === 'faint' ? 'anim-fnt'

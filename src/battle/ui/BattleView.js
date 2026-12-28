@@ -394,8 +394,7 @@ export class BattleView {
               </button>
               <span class="bt-tb-div" aria-hidden="true"></span>
               <div class="bt-title-grp">
-                <h1 id="bt-title">Aleatorio 6v6</h1>
-                <span class="bt-badge" id="bt-mode-badge">Individuales · Gen 9 · vs Bot</span>
+                <h1 id="bt-title">Gen 9 Individual 6v6</h1>
               </div>
             </div>
             <div class="bt-actions">
@@ -427,8 +426,8 @@ export class BattleView {
 
             <aside class="bt-log-col cr" aria-label="Registro de combate">
               <div class="bt-log-hd">
-                <span class="eyb">Registro de turnos</span>
-                <span class="bt-log-hint">Pasa el ratón (o mantén pulsado) para ver fichas</span>
+                <span class="eyb">Registro</span>
+                <span class="bt-log-hint">Hover · fichas</span>
               </div>
               <div class="bt-log-body" id="bt-log-body"></div>
             </aside>
@@ -469,7 +468,6 @@ export class BattleView {
     this.logBody = this.container.querySelector('#bt-log-body');
     this.layoutEl = this.container.querySelector('.bt-layout');
     this.titleEl = this.container.querySelector('#bt-title');
-    this.modeBadgeEl = this.container.querySelector('#bt-mode-badge');
     this.onlineBtn = this.container.querySelector('#bt-online-btn');
     this.onlineModal = this.container.querySelector('#bt-online-modal');
     this.onlineBody = this.container.querySelector('#bt-online-body');
@@ -873,62 +871,47 @@ export class BattleView {
   }
 
   _syncToolbarUi() {
-    if (!this.titleEl || !this.modeBadgeEl || !this.onlineBtn || !this.newBtn) return;
+    if (!this.titleEl || !this.onlineBtn || !this.newBtn) return;
+    const shortLabels = {
+      gen9championsregmdvgc: 'Champions VGC 4v4',
+      gen9championsregmd: 'Champions 3v3',
+      gen9championsregmd6v6: 'Champions 6v6',
+      gen9doubleshackmonscup: 'Caos Dobles 6v6',
+      gen9hackmonscup: 'Caos 6v6',
+      gen9randomdoublesbattle: 'Gen 9 Dobles 6v6',
+      gen9randombattle: 'Gen 9 Individual 6v6',
+    };
+    const shortFormatTitle = (fmtId, teamMode) => {
+      if (teamMode === 'custom') return `${getFormatMeta(fmtId).name} · Equipo propio`;
+      return shortLabels[fmtId] || getRegulationMeta(fmtId)?.name || 'Gen 9';
+    };
     const o = this.online;
     if (this.mode === 'online' || o.status === 'creating' || o.status === 'waiting' || o.status === 'connecting' || o.status === 'reconnecting' || o.status === 'need-team') {
-      const regMeta = getRegulationMeta(o.formatId);
-      const baseTitle = regMeta
-        ? `Online · ${regMeta.name}`
-        : o.bestOf === 3 ? 'Online · BO3' : 'Online';
-      this.titleEl.textContent = baseTitle;
-      this.newBtn.textContent = 'Salir de sala';
-      this.modeBadgeEl.className = 'bt-badge';
+      const shortTitle = shortFormatTitle(o.formatId, o.teamMode);
       const sTxt = this._seriesScoreText(o.series);
       const sSuffix = sTxt ? ` · ${sTxt}` : '';
-      const fmtSuffix = o.teamMode === 'custom'
-        ? ` · ${getFormatMeta(o.formatId).name}`
-        : regMeta ? ` · ${regMeta.badge}` : '';
+      this.newBtn.textContent = 'Salir de sala';
       if (o.status === 'connected') {
-        this.modeBadgeEl.classList.add('online');
-        this.modeBadgeEl.textContent = `En línea · Sala ${o.roomCode}${fmtSuffix}${sSuffix}`;
+        this.titleEl.innerHTML = `Online · ${esc(shortTitle)}<span class="bt-title-sub">· Sala ${esc(o.roomCode)}${esc(sSuffix)}</span>`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot on"></span><span>Sala ${esc(o.roomCode)}</span>`;
       } else if (o.status === 'reconnecting') {
-        this.modeBadgeEl.classList.add('waiting');
-        this.modeBadgeEl.textContent = `Reconectando · Sala ${o.roomCode}${sSuffix}`;
+        this.titleEl.innerHTML = `Online · ${esc(shortTitle)}<span class="bt-title-sub">· Reconectando (${esc(o.roomCode)})${esc(sSuffix)}</span>`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot wait"></span><span>Reconectando</span>`;
       } else if (o.status === 'waiting' || o.status === 'creating' || o.status === 'connecting' || o.status === 'need-team') {
-        this.modeBadgeEl.classList.add('waiting');
-        this.modeBadgeEl.textContent = o.roomCode ? `Esperando rival · Sala ${o.roomCode}${sSuffix}` : 'Conectando…';
+        const waitTxt = o.roomCode ? `Esperando rival (${o.roomCode})` : 'Conectando…';
+        this.titleEl.innerHTML = `Online · ${esc(shortTitle)}<span class="bt-title-sub">· ${esc(waitTxt)}${esc(sSuffix)}</span>`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot wait"></span><span>${o.roomCode ? `Sala ${esc(o.roomCode)}` : 'Conectando'}</span>`;
       } else if (o.status === 'disconnected') {
-        this.modeBadgeEl.classList.add('offline');
-        this.modeBadgeEl.textContent = `Desconectado · Sala ${o.roomCode}`;
+        this.titleEl.innerHTML = `Online · ${esc(shortTitle)}<span class="bt-title-sub">· Desconectado (${esc(o.roomCode)})</span>`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot off"></span><span>Desconectado</span>`;
       } else {
-        this.modeBadgeEl.textContent = 'Salas online · Champions / Caos / Gen 9';
+        this.titleEl.innerHTML = `Online<span class="bt-title-sub">· Salas privadas</span>`;
         this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
       }
     } else {
       const botFmtId = this._botConfig?.formatId || 'gen9randombattle';
-      const botAi = normalizeBotAi(this._botConfig?.aiLevel || this._lobbyOpts?.botAi);
-      const vsBotText = `vs ${botAiLabel(botAi)}`;
-      const regMeta = getRegulationMeta(botFmtId);
-      const isChampBot = isChampionsFormat(botFmtId);
-      const isChaosBot = isChaosFormat(botFmtId);
-      const fmtName = this._botConfig?.teamMode === 'custom'
-        ? getFormatMeta(botFmtId).name
-        : regMeta
-          ? `${regMeta.name} (${regMeta.badge})`
-          : 'Gen 9';
-      this.titleEl.textContent = fmtName;
-      this.modeBadgeEl.className = 'bt-badge';
-      this.modeBadgeEl.textContent = this._botConfig?.teamMode === 'custom'
-        ? `Equipo propio · ${fmtName} · ${vsBotText}`
-        : isChaosBot
-          ? `Sin reglas · Cualquier habilidad y ataque · ${vsBotText}`
-          : isChampBot
-            ? `${regMeta?.desc || 'Megas · Nv. 50'} · ${vsBotText}`
-            : `${regMeta?.badge || '6v6'} · Gen 9 · ${vsBotText}`;
+      const shortTitle = shortFormatTitle(botFmtId, this._botConfig?.teamMode);
+      this.titleEl.textContent = shortTitle;
       this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
       this.newBtn.textContent = 'Nuevo combate';
     }
@@ -1118,19 +1101,21 @@ export class BattleView {
       ? `<div class="bt-online-err" role="alert">${esc(this._lobbyError)}</div>`
       : '';
 
+    const shortRegName = (it) => String(it?.name || '')
+      .replace(/^Champions\s+/i, '')
+      .replace(/^Caos Total\s+/i, '')
+      .replace(/^Aleatorio\s+/i, '')
+      .trim() || String(it?.name || '');
+
     const renderRegSelector = (selectedId, dataAttr) => `
-      <div class="bt-reg-groups">
+      <div class="bt-zen-groups">
         ${REGULATION_GROUPS.map((g) => `
-          <div class="bt-reg-grp ${g.accent}">
-            <div class="bt-reg-grp-hd"><i></i><span>${esc(g.title)}</span></div>
-            <div class="bt-reg-grid">
+          <div class="bt-zen-grp ${g.accent}">
+            <div class="bt-zen-grp-hd"><i></i><span>${esc(g.title)}</span></div>
+            <div class="bt-zen-pills">
               ${g.items.map((it) => `
-                <button type="button" class="bt-reg-card${selectedId === it.id ? ' on' : ''}" ${dataAttr}="${it.id}">
-                  <div class="bt-reg-card-top">
-                    <span class="bt-reg-ic">${it.icon}</span>
-                    <span class="bt-reg-pill">${esc(it.badge)}</span>
-                  </div>
-                  <b>${esc(it.name)}</b>
+                <button type="button" class="bt-zen-pill${selectedId === it.id ? ' on' : ''}" ${dataAttr}="${it.id}">
+                  <span>${esc(shortRegName(it))}</span><em>${esc(it.badge)}</em>
                 </button>
               `).join('')}
             </div>
@@ -1140,101 +1125,89 @@ export class BattleView {
     `;
 
     const isBotSection = this.setupSection === 'bot';
-    const cardHtml = isBotSection
+    const botMeta = getRegulationMeta(o.botRegulation);
+    const curBotTeam = botValidTeams.find((t) => t.id === o.botTeamId) || botValidTeams[0];
+    const botCtaLabel = o.botTeamMode === 'custom'
+      ? (curBotTeam ? `Jugar · ${curBotTeam.name}` : 'Jugar contra Bot')
+      : `Jugar · ${shortRegName(botMeta)} ${botMeta?.badge || ''}`.trim();
+
+    const onlMeta = getRegulationMeta(o.onlineRegulation);
+    const onlineCtaLabel = o.onlineTeamMode === 'custom'
+      ? `Crear sala · ${getFormatMeta(o.onlineFormatId).name}`
+      : `Crear sala · ${shortRegName(onlMeta)} ${onlMeta?.badge || ''}`.trim();
+
+    const contentHtml = isBotSection
       ? `
-        <article class="bt-lobby-card cr">
-          <span class="bt-badge">${esc(getRegulationMeta(o.botRegulation)?.name || 'Combate')} · ${esc(getRegulationMeta(o.botRegulation)?.badge || '6v6')}</span>
-          <h2>Combate contra Bot</h2>
-          <div class="bt-room-opts">
-            <div class="bt-bot-top-opts">
-              <div class="bt-opt-col">
-                <span class="eyb">Equipos</span>
-                <div class="sw2">
-                  <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-                  <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
-                </div>
+        <div class="bt-zen-body">
+          ${o.botTeamMode === 'random'
+            ? renderRegSelector(o.botRegulation, 'data-bot-reg')
+            : `
+              <div class="bt-zen-custom">
+                ${botValidTeams.length
+                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-bot-team">${botTeamSelectOpts}</select>`
+                  : `<div class="bt-opt-empty">No tienes equipos válidos todavía. <button type="button" class="bt-inline-link" id="bt-lobby-bot-mk">Crear equipo</button></div>`
+                }
               </div>
-              <div class="bt-opt-col">
-                <span class="eyb">IA del rival</span>
-                <div class="sw2 bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
-                  ${BOT_AI_OPTIONS.map((ai) => `
-                    <button type="button" data-bot-ai="${ai.id}" data-ai-tip="${esc(ai.desc)}" class="${o.botAi === ai.id ? 'on' : ''}" role="radio" aria-checked="${o.botAi === ai.id ? 'true' : 'false'}">${esc(ai.name)}</button>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
-            ${o.botTeamMode === 'random'
-              ? renderRegSelector(o.botRegulation, 'data-bot-reg')
-              : `
-                <div class="bt-opt-sel">
-                  ${botValidTeams.length
-                    ? `<select class="bt-online-input" id="bt-lobby-bot-team">${botTeamSelectOpts}</select>`
-                    : `<div class="bt-opt-empty">No tienes equipos válidos todavía. <button type="button" class="bt-inline-link" id="bt-lobby-bot-mk">Crear equipo</button></div>`
-                  }
-                </div>
-              `
-            }
+            `
+          }
+        </div>
+        <div class="bt-zen-dock">
+          <div class="bt-zen-seg">
+            <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
+            <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
           </div>
-          <div class="bt-lobby-card-foot">
-            <button type="button" class="btn on bt-lobby-cta" id="bt-lobby-bot" ${o.botTeamMode === 'custom' && !botValidTeams.length ? 'disabled' : ''}>Jugar contra Bot</button>
+          <div class="bt-zen-seg bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
+            ${BOT_AI_OPTIONS.map((ai) => `
+              <button type="button" data-bot-ai="${ai.id}" data-ai-tip="${esc(ai.desc)}" class="${o.botAi === ai.id ? 'on' : ''}" role="radio" aria-checked="${o.botAi === ai.id ? 'true' : 'false'}">${esc(ai.name)}</button>
+            `).join('')}
           </div>
-        </article>
+          <button type="button" class="bt-zen-cta" id="bt-lobby-bot" ${o.botTeamMode === 'custom' && !botValidTeams.length ? 'disabled' : ''}>${esc(botCtaLabel)}</button>
+        </div>
       `
       : `
         ${resumeHtml}
-        <article class="bt-lobby-card cr online">
-          <span class="bt-badge online">PeerJS WebRTC · Sala privada</span>
-          <h2>Combate Online</h2>
-          ${inviteHtml}
-          ${errHtml}
-          <div class="bt-set-sec">
-            <label class="eyb" for="bt-lobby-name">Tu nombre de entrenador</label>
-            <input type="text" class="bt-online-input" id="bt-lobby-name" maxlength="20" value="${safeName}" placeholder="Jugador" autocomplete="nickname">
-          </div>
-          <div class="bt-room-opts">
-            <div class="bt-opt-row">
-              <span class="eyb">Serie</span>
-              <div class="sw2">
-                <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}">BO1</button>
-                <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}">BO3</button>
+        ${inviteHtml}
+        ${errHtml}
+        <div class="bt-zen-body">
+          ${o.onlineTeamMode === 'random'
+            ? renderRegSelector(o.onlineRegulation, 'data-onl-reg')
+            : `
+              <div class="bt-zen-custom">
+                <select class="bt-online-input bt-zen-select" id="bt-lobby-onl-fmt">${fmtOpts}</select>
+                ${onlineValidTeams.length
+                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-onl-team">${onlineTeamSelectOpts}</select>`
+                  : `<div class="bt-opt-empty">Sin equipos válidos para ${esc(getFormatMeta(o.onlineFormatId).name)}. <button type="button" class="bt-inline-link" id="bt-lobby-onl-mk">Abrir creador</button></div>`
+                }
               </div>
-            </div>
-            <div class="bt-opt-row">
-              <span class="eyb">Equipos</span>
-              <div class="sw2">
-                <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-                <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
-              </div>
-            </div>
-            ${o.onlineTeamMode === 'random'
-              ? renderRegSelector(o.onlineRegulation, 'data-onl-reg')
-              : `
-                <div class="bt-opt-custom">
-                  <select class="bt-online-input" id="bt-lobby-onl-fmt">${fmtOpts}</select>
-                  ${onlineValidTeams.length
-                    ? `<select class="bt-online-input" id="bt-lobby-onl-team">${onlineTeamSelectOpts}</select>`
-                    : `<div class="bt-opt-empty">Sin equipos válidos para ${esc(getFormatMeta(o.onlineFormatId).name)}. <button type="button" class="bt-inline-link" id="bt-lobby-onl-mk">Abrir creador</button></div>`
-                  }
-                </div>
-              `
-            }
+            `
+          }
+        </div>
+        <div class="bt-zen-dock">
+          <div class="bt-zen-seg">
+            <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
+            <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
           </div>
-          <button type="button" class="btn on bt-lobby-cta" id="bt-lobby-create" ${o.onlineTeamMode === 'custom' && !onlineValidTeams.length ? 'disabled' : ''}>Crear sala privada</button>
-          <div class="bt-lobby-or"><span>o únete con código</span></div>
-          <form id="bt-lobby-join-form" class="bt-lobby-join">
-            <input type="text" class="bt-online-input bt-code-input" id="bt-lobby-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false">
-            <button type="submit" class="btn" id="bt-lobby-join">Unirse</button>
-          </form>
-        </article>
+          <div class="bt-zen-seg">
+            <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}">BO1</button>
+            <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}">BO3</button>
+          </div>
+          <input type="text" class="bt-zen-name" id="bt-lobby-name" maxlength="20" value="${safeName}" placeholder="Nombre" autocomplete="nickname" aria-label="Tu nombre de entrenador">
+          <button type="button" class="bt-zen-cta" id="bt-lobby-create" ${o.onlineTeamMode === 'custom' && !onlineValidTeams.length ? 'disabled' : ''}>${esc(onlineCtaLabel)}</button>
+        </div>
+        <form id="bt-lobby-join-form" class="bt-zen-join">
+          <input type="text" class="bt-zen-code" id="bt-lobby-code" value="${prefill}" placeholder="Código sala (ej. K7M9P2)" autocomplete="off" spellcheck="false" aria-label="Código de sala">
+          <button type="submit" class="bt-zen-join-btn" id="bt-lobby-join">Unirse</button>
+        </form>
       `;
 
     this.lobbyEl.innerHTML = `
-      <div class="bt-lobby-inner single">
-        <div class="bt-setup-top">
+      <div class="bt-lobby-inner single bt-zen-wrap">
+        <div class="bt-setup-top bt-zen-head">
           <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-setup-home">← Inicio</button>
+          <h2 class="bt-zen-title">${isBotSection ? 'Combate contra Bot' : 'Sala Online'}</h2>
           <button type="button" class="btn bt-btn-ghost bt-gear-btn" id="bt-lobby-settings" aria-haspopup="dialog">${GEAR_SVG}<span>Ajustes</span></button>
         </div>
-        ${cardHtml}
+        ${contentHtml}
       </div>
     `;
 
@@ -1597,22 +1570,17 @@ export class BattleView {
     const prefill = esc(this._pendingJoinCode || '');
     this.onlineBody.innerHTML = `
       ${errBox}
-      <div class="bt-set-sec">
-        <label class="eyb" for="bt-trainer-name">Tu nombre de entrenador</label>
-        <input type="text" class="bt-online-input" id="bt-trainer-name" maxlength="20" value="${safeName}" placeholder="Jugador" autocomplete="nickname">
-      </div>
-      <div class="bt-online-grid">
-        <div class="bt-online-card">
-          <b>Crear sala privada</b>
-          <button type="button" class="btn on" id="bt-create-room">Crear sala</button>
+      <div class="bt-zen-online">
+        <div class="bt-zen-onl-field">
+          <label class="eyb" for="bt-trainer-name">Tu nombre</label>
+          <input type="text" class="bt-online-input bt-zen-onl-name" id="bt-trainer-name" maxlength="20" value="${safeName}" placeholder="Jugador" autocomplete="nickname">
         </div>
-        <div class="bt-online-card">
-          <b>Unirse con código</b>
-          <form id="bt-join-form" class="bt-join-form">
-            <input type="text" class="bt-online-input bt-code-input" id="bt-join-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false">
-            <button type="submit" class="btn" id="bt-join-room">Unirse a sala</button>
-          </form>
-        </div>
+        <button type="button" class="btn on bt-zen-onl-cta" id="bt-create-room">Crear sala privada</button>
+        <div class="bt-zen-onl-or"><span>o únete con código</span></div>
+        <form id="bt-join-form" class="bt-zen-onl-join">
+          <input type="text" class="bt-online-input bt-code-input" id="bt-join-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false">
+          <button type="submit" class="btn bt-zen-onl-join-btn" id="bt-join-room">Unirse</button>
+        </form>
       </div>
     `;
 
@@ -2546,17 +2514,18 @@ export class BattleView {
   _renderActiveInfoStrip(slot = 0) {
     const selfAct = this.state.getMyActive(slot) || this.state.getMyActive(0);
     const foeAct = this.state.getFoeActive(0);
-    const chips = [];
+    const selfChips = [];
+    const foeChips = [];
 
     if (selfAct) {
       if (selfAct.ability) {
-        chips.push(
+        selfChips.push(
           `<span class="bt-info-chip self" data-tip-kind="ability" data-tip-id="${esc(selfAct.abilityId)}">` +
           `<small>Tu habilidad</small><b>${esc(this.dex.abilityName(selfAct.ability))}</b></span>`
         );
       }
       if (selfAct.item) {
-        chips.push(
+        selfChips.push(
           `<span class="bt-info-chip self" data-tip-kind="item" data-tip-id="${esc(selfAct.itemId)}">` +
           `<small>Tu objeto</small><b>${esc(this.dex.itemName(selfAct.item))}</b></span>`
         );
@@ -2564,14 +2533,14 @@ export class BattleView {
     }
 
     if (foeAct) {
-      chips.push(
+      foeChips.push(
         foeAct.ability
           ? `<span class="bt-info-chip foe" data-tip-kind="ability" data-tip-id="${esc(foeAct.abilityId)}">` +
             `<small>Hab. rival</small><b>${esc(this.dex.abilityName(foeAct.ability))}</b></span>`
           : `<span class="bt-info-chip foe dim" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
             `<small>Hab. rival</small><b>Sin revelar</b></span>`
       );
-      chips.push(
+      foeChips.push(
         foeAct.item
           ? `<span class="bt-info-chip foe" data-tip-kind="item" data-tip-id="${esc(foeAct.itemId)}">` +
             `<small>Obj. rival</small><b>${esc(this.dex.itemName(foeAct.item))}</b></span>`
@@ -2583,7 +2552,11 @@ export class BattleView {
       );
     }
 
-    return chips.length ? `<div class="bt-info-strip">${chips.join('')}</div>` : '';
+    if (!selfChips.length && !foeChips.length) return '';
+    return `<div class="bt-info-strip">` +
+      (selfChips.length ? `<div class="bt-info-grp">${selfChips.join('')}</div>` : '') +
+      (foeChips.length ? `<div class="bt-info-grp">${foeChips.join('')}</div>` : '') +
+      `</div>`;
   }
 
   _uiSpriteImgHtml(speciesName, shiny = false, alt = '') {

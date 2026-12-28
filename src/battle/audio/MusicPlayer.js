@@ -76,6 +76,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/swsh-trainer.mp3?v=2',
     loopStart: 12.566304,
     loopEnd: 96.287234,
+    gainDb: -0.8,
     builtIn: false,
   },
   {
@@ -86,6 +87,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/sv-trainer.mp3?v=2',
     loopStart: 6.254014,
     loopEnd: 89.619342,
+    gainDb: 0.7,
     builtIn: false,
   },
   {
@@ -96,6 +98,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/champions-trainer.mp3?v=2',
     loopStart: 12.91907,
     loopEnd: 99.378685,
+    gainDb: -0.4,
     builtIn: false,
   },
   {
@@ -109,9 +112,10 @@ export const MUSIC_TRACKS = [
     id: 'gen2gym',
     label: 'Gen II · Líder Johto',
     icon: '🏟️',
-    localFile: './audio/johto-gym.mp3?v=2',
-    loopStart: 23.0,
-    loopEnd: 82.722,
+    localFile: './audio/johto-gym.mp3?v=3',
+    loopStart: 20.5,
+    loopEnd: 80.231,
+    gainDb: 2.9,
     builtIn: false,
   },
   {
@@ -121,15 +125,17 @@ export const MUSIC_TRACKS = [
     localFile: './audio/hoenn-gym.mp3?v=1',
     loopStart: 15.5,
     loopEnd: 79.478,
+    gainDb: -0.6,
     builtIn: false,
   },
   {
     id: 'gen4gym',
     label: 'Gen IV · Líder Sinnoh',
     icon: '🏟️',
-    localFile: './audio/sinnoh-gym.mp3?v=2',
+    localFile: './audio/sinnoh-gym.mp3?v=3',
     loopStart: 13.0,
     loopEnd: 91.72,
+    gainDb: 5.0,
     builtIn: false,
   },
   {
@@ -139,6 +145,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/unova-gym.mp3?v=1',
     loopStart: 18.25,
     loopEnd: 91.902,
+    gainDb: -0.9,
     builtIn: false,
   },
   {
@@ -148,6 +155,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/kalos-gym.mp3?v=1',
     loopStart: 45.25,
     loopEnd: 147.651,
+    gainDb: 0.8,
     builtIn: false,
   },
   {
@@ -157,6 +165,7 @@ export const MUSIC_TRACKS = [
     localFile: './audio/alola-skull.mp3?v=2',
     loopStart: 20.75,
     loopEnd: 92.023,
+    gainDb: -0.5,
     builtIn: false,
   },
   {
@@ -165,6 +174,7 @@ export const MUSIC_TRACKS = [
     sub: 'Espada / Escudo (Dinámico)',
     icon: '🏟️',
     localFile: './audio/swsh-gym-base.mp3?v=1',
+    gainDb: 0.7,
     phraseSec: 6.0,
     phaseOffset: 1.39,
     entryOffset: 16.39,
@@ -192,9 +202,10 @@ export const MUSIC_TRACKS = [
     id: 'gen9gym',
     label: 'Gen IX · Líder Paldea',
     icon: '🏟️',
-    localFile: './audio/paldea-gym.mp3?v=2',
+    localFile: './audio/paldea-gym.mp3?v=3',
     loopStart: 128.0,
     loopEnd: 164.0,
+    gainDb: 5.0,
     builtIn: false,
   },
 ];
@@ -313,6 +324,7 @@ export class MusicPlayer {
   constructor({ volume = 0.1, muted = false, onStateChange } = {}) {
     this._volume = Math.max(0, Math.min(1, Number.isFinite(Number(volume)) ? Number(volume) : 0.1));
     this._muted = Boolean(muted);
+    this._trackGain = 1;
     this.onStateChange = onStateChange || (() => {});
 
     this._ctx = null;
@@ -395,7 +407,7 @@ export class MusicPlayer {
   }
 
   _applyGain() {
-    const target = this._muted ? 0 : this._volume;
+    const target = this._muted ? 0 : this._volume * this._trackGain;
     if (this._gain && this._ctx) {
       try {
         this._gain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.02);
@@ -865,6 +877,8 @@ export class MusicPlayer {
       src.start(0, params.startOffset);
     }
 
+    const trackMeta = getTrackMeta(params.id);
+    this._trackGain = Number.isFinite(trackMeta?.gainDb) ? Math.pow(10, trackMeta.gainDb / 20) : 1;
     this._applyGain();
     this._source = activeSrc;
     this._engine = 'webaudio';
@@ -1230,6 +1244,7 @@ export class MusicPlayer {
     this.playing = false;
     this.awaitingGesture = false;
     this.activeTrackId = null;
+    this._trackGain = 1;
     this._mood = 'normal';
     if (!this._destroyed) this.onStateChange();
   }

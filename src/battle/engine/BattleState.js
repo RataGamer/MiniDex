@@ -929,17 +929,25 @@ export class BattleState {
         if (p.side === this.foeSide && !tags.from) {
           this._revealFoeMove(p, moveName);
         }
-        this.lastMoveContext = { attacker: p, target, move: moveName, moveId: mv.id || toID(moveName) };
+        const moveId = mv.id || toID(moveName);
+        const moveTarget = mv.target || 'normal';
+        const isSelfOrField = moveTarget === 'self' || moveTarget === 'allySide' || moveTarget === 'allyTeam' || moveTarget === 'all';
+        const isHeal = Boolean(mv.flags?.heal || mv.heal || ['rest', 'wish', 'roost', 'recover', 'slackoff', 'softboiled', 'milkdrink', 'moonlight', 'morningsun', 'synthesis', 'shoreup', 'healorder', 'lifedew', 'junglehealing', 'lunarblessing', 'revivalblessing', 'swallow'].includes(moveId));
+        const isProtect = Boolean(mv.stallingMove || ['protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct', 'silktrap', 'burningbulwark', 'wideguard', 'quickguard', 'craftyshield', 'matblock', 'endure', 'reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist', 'substitute', 'magiccoat'].includes(moveId));
+        this.lastMoveContext = { attacker: p, target, move: moveName, moveId };
         this.pendingAnimEvents.push({
           kind: 'attack',
           side: p.side,
           slot: parsedAtt.slotIndex || 0,
-          targetSide: target?.side || (p.side === this.mySide ? this.foeSide : this.mySide),
-          targetSlot: parsedTgt ? (parsedTgt.slotIndex || 0) : 0,
+          targetSide: target?.side || (isSelfOrField ? p.side : (p.side === this.mySide ? this.foeSide : this.mySide)),
+          targetSlot: parsedTgt ? (parsedTgt.slotIndex || 0) : (isSelfOrField ? (parsedAtt.slotIndex || 0) : 0),
+          moveTarget,
+          isHeal,
+          isProtect,
           isSpread: mv.target === 'allAdjacentFoes' || mv.target === 'allAdjacent' || mv.target === 'all',
           moveType: (mv.type || 'Normal').toLowerCase(),
           category: mv.category || 'Physical',
-          moveId: mv.id || toID(moveName),
+          moveId,
           flags: mv.flags || {},
         });
         if (!tags.silent) {
