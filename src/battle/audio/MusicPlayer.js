@@ -333,6 +333,8 @@ export class MusicPlayer {
     this._activeStem = null;
     this._pendingStem = null;
     this._fadingStems = new Set();
+    this._fadeTimer = null;
+    this._fadeInterval = null;
     this._stemBuffers = null;
     this._mood = 'normal';
     this._bufferCache = new Map();
@@ -406,10 +408,22 @@ export class MusicPlayer {
     }
   }
 
+  _clearFadeOut() {
+    if (this._fadeTimer) {
+      clearTimeout(this._fadeTimer);
+      this._fadeTimer = null;
+    }
+    if (this._fadeInterval) {
+      clearInterval(this._fadeInterval);
+      this._fadeInterval = null;
+    }
+  }
+
   _applyGain() {
     const target = this._muted ? 0 : this._volume * this._trackGain;
     if (this._gain && this._ctx) {
       try {
+        this._gain.gain.cancelScheduledValues(this._ctx.currentTime);
         this._gain.gain.setTargetAtTime(target, this._ctx.currentTime, 0.02);
       } catch {
         this._gain.gain.value = target;
@@ -1162,6 +1176,7 @@ export class MusicPlayer {
     const resolved = this._resolveUrl(id, false);
     if (!resolved?.url) return;
 
+    this._clearFadeOut();
     this._abortFetch();
     this._stopSourceNode();
     this._removeGestureUnlock();
@@ -1190,6 +1205,7 @@ export class MusicPlayer {
   }
 
   setVolume(vol) {
+    this._clearFadeOut();
     const v = Math.max(0, Math.min(1, Number(vol)));
     this._volume = Number.isFinite(v) ? v : 0.1;
     if (this._volume > 0 && this._muted) {
@@ -1201,6 +1217,7 @@ export class MusicPlayer {
   }
 
   setMuted(muted) {
+    this._clearFadeOut();
     this._muted = Boolean(muted);
     this._applyGain();
     if (this._muted) {
@@ -1230,7 +1247,51 @@ export class MusicPlayer {
     this.onStateChange();
   }
 
+  fadeOutAndStop(durationSec = 2.2) {
+    this._clearFadeOut();
+    if (this._destroyed || !this.activeTrackId || this._muted || this._engine === 'none' || !this.playing) {
+      this.stop();
+      return;
+    }
+    const dur = Math.max(0.2, Number(durationSec) || 2.2);
+    const token = this._playToken;
+    if (this._engine === 'webaudio' && this._gain && this._ctx) {
+      this._cancelPendingStem();
+      try {
+        const now = this._ctx.currentTime;
+        const cur = Math.max(0, this._gain.gain.value);
+        this._gain.gain.cancelScheduledValues(now);
+        this._gain.gain.setValueAtTime(cur, now);
+        this._gain.gain.linearRampToValueAtTime(0, now + dur);
+      } catch {
+        this.stop();
+        return;
+      }
+      this._fadeTimer = setTimeout(() => {
+        this._fadeTimer = null;
+        if (!this._destroyed && token === this._playToken) this.stop();
+      }, Math.round(dur * 1000) + 80);
+      return;
+    }
+    if (this._engine === 'html5') {
+      const startVol = this.audio.volume;
+      const startTime = performance.now();
+      const durMs = dur * 1000;
+      this._fadeInterval = setInterval(() => {
+        const t = Math.min(1, (performance.now() - startTime) / durMs);
+        this.audio.volume = Math.max(0, startVol * (1 - t));
+        if (t >= 1) {
+          this._clearFadeOut();
+          if (!this._destroyed && token === this._playToken) this.stop();
+        }
+      }, 40);
+      return;
+    }
+    this.stop();
+  }
+
   stop() {
+    this._clearFadeOut();
     this._playToken += 1;
     this._abortFetch();
     this._removeGestureUnlock();
@@ -1246,6 +1307,7 @@ export class MusicPlayer {
     this.activeTrackId = null;
     this._trackGain = 1;
     this._mood = 'normal';
+    this._applyGain();
     if (!this._destroyed) this.onStateChange();
   }
 

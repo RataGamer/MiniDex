@@ -281,7 +281,7 @@ export class BattleView {
           this._syncDynamicMusicMood(lines);
         }
         if (!wasEnded && this.state.ended) {
-          this.music?.stop();
+          this.music?.fadeOutAndStop(2.2);
           this._syncAudioUi();
         }
         if (hasChoiceErr) {
