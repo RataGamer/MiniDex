@@ -422,9 +422,94 @@ const nameP=id=>(NAMES.pokemon[id]||{}).es;
 let timer,sugs=[],sel=-1;
 const q=$("#q"),sug=$("#sug");
 if(matchMedia("(hover: hover) and (pointer: fine)").matches)q.focus();
+function dlev(a,b,max){
+  const la=a.length,lb=b.length;
+  if(Math.abs(la-lb)>max)return max+1;
+  if(!la)return lb;
+  if(!lb)return la;
+  let pp=null,p=new Uint16Array(lb+1),c=new Uint16Array(lb+1);
+  for(let j=0;j<=lb;j++)p[j]=j;
+  for(let i=1;i<=la;i++){
+    c[0]=i;
+    let best=c[0];
+    const ca=a.charCodeAt(i-1);
+    for(let j=1;j<=lb;j++){
+      const cb=b.charCodeAt(j-1);
+      const cost=ca===cb?0:1;
+      let v=p[j]+1;
+      const ins=c[j-1]+1;if(ins<v)v=ins;
+      const sub=p[j-1]+cost;if(sub<v)v=sub;
+      if(i>1&&j>1&&ca===b.charCodeAt(j-2)&&a.charCodeAt(i-2)===cb){
+        const tr=pp[j-2]+1;if(tr<v)v=tr;
+      }
+      c[j]=v;
+      if(v<best)best=v;
+    }
+    if(best>max)return max+1;
+    pp=p;p=c;c=new Uint16Array(lb+1);
+  }
+  return p[lb];
+}
 function suggest(t){const n=norm(t);if(!n){sug.hidden=true;sugs=[];return}
-  const ws=t.split(/[\s-]+/).map(norm).filter(Boolean),st=e=>e.n.startsWith(n)||e.n.includes("|"+n);
-  sugs=IDX.filter(e=>ws.every(w=>e.n.includes(w))).sort((a,b)=>st(b)-st(a)||(a.f||0)-(b.f||0)).slice(0,40);sel=-1;
+  const ws=t.split(/[\s-]+/).map(norm).filter(Boolean);
+  const maxD=n.length<=4?1:n.length<=8?2:3;
+  const fuzzy=n.length>=3;
+  const scored=[];
+  for(let i=0;i<IDX.length;i++){
+    const e=IDX[i];
+    if(!e._p){
+      e._p=[...new Set(e.n.split("|").filter(Boolean))];
+      e._w=[...new Set((e.es+" "+e.en).split(/[\s-]+/).map(norm).filter(Boolean))];
+    }
+    const ps=e._p;
+    let sc=-1;
+    for(let j=0;j<ps.length;j++){
+      const p=ps[j];
+      if(p===n){sc=1000;break}
+      if(p.startsWith(n)){const s=850-Math.min(80,p.length-n.length);if(s>sc)sc=s}
+    }
+    if(sc<0&&ws.every(w=>e.n.includes(w))){
+      const fw=ws[0]||n;
+      sc=650+(ps.some(p=>p.startsWith(fw))?60:0);
+    }
+    if(sc<0&&fuzzy){
+      let bd=maxD+1,bl=n.length,fc=false;
+      for(let j=0;j<ps.length;j++){
+        const p=ps[j];
+        let d=dlev(n,p,maxD);
+        if(d<bd){bd=d;bl=p.length;fc=p[0]===n[0]}
+        if(p.length>n.length){
+          const dp=Math.min(dlev(n,p.slice(0,n.length),maxD),dlev(n,p.slice(0,Math.min(p.length,n.length+1)),maxD));
+          if(dp<=maxD&&dp+0.35<bd){bd=dp+0.35;bl=p.length;fc=p[0]===n[0]}
+        }
+      }
+      if(ws.length>1){
+        let sum=0,ok=true;
+        for(let k=0;k<ws.length;k++){
+          const w=ws[k],wmax=w.length<=2?0:w.length<=4?1:2;
+          let wd=wmax+1;
+          for(let j=0;j<e._w.length;j++){
+            const tw=e._w[j];
+            const d=dlev(w,tw,wmax);
+            if(d<wd)wd=d;
+            if(tw.length>w.length){
+              const dp=dlev(w,tw.slice(0,w.length),wmax);
+              if(dp<=wmax&&dp+0.3<wd)wd=dp+0.3;
+            }
+          }
+          if(wd>wmax){ok=false;break}
+          sum+=wd;
+        }
+        if(ok&&sum<bd){bd=sum;bl=n.length;fc=e._w.some(tw=>tw[0]===ws[0][0])}
+      }
+      if(bd<=maxD&&bd/n.length<=0.38){
+        sc=450-bd*100-Math.min(40,Math.abs(bl-n.length)*1.5)+(fc?25:0);
+      }
+    }
+    if(sc>=0)scored.push([sc,e]);
+  }
+  scored.sort((a,b)=>b[0]-a[0]||(a[1].f||0)-(b[1].f||0));
+  sugs=scored.slice(0,40).map(x=>x[1]);sel=-1;
   const th=e=>e.k==="pokemon"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${esc(e.en.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-"))}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
   sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a href="#/${e.k}/${e.id}" data-i="${i}" style="--i:${Math.min(i,8)}"><span class="ic">${th(e)}</span><span class="nm"><b>${esc((e.lbl||e.es))}</b>${e.es!==e.en?`<small>${esc(e.en)}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
 q.oninput=()=>{sel=-1;clearTimeout(timer);timer=setTimeout(async()=>{await idxP;suggest(q.value)},300)};
@@ -1652,17 +1737,53 @@ async function habilidad(id,my=navTok){
   hook("ag",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 
-const CAT_OBJ={"held-items":"Objetos equipables","bad-held-items":"Objetos perjudiciales",choice:"Objetos Elección","type-protection":"Protección de tipo","type-enhancement":"Potenciadores de tipo","species-specific":"Específicos de especie","mega-stones":"Megapiedras","z-crystals":"Cristales Z",plates:"Tablas",memories:"Discos",drives:"ROM",jewels:"Gemas","effort-training":"Entrenamiento de EVs","stat-boosts":"Mejora de combate",medicine:"Medicina",healing:"Curación","status-cures":"Cura de estado",revival:"Revivir","pp-recovery":"Recuperación de PP",vitamins:"Vitaminas","effort-drop":"Bayas reductoras","in-a-pinch":"Bayas en apuros","picky-healing":"Bayas curativas","baking-only":"Bayas",other:"Otros","standard-balls":"Poké Balls","special-balls":"Balls especiales","apricorn-balls":"Balls de Bonguri",evolution:"Evolución",spelunking:"Exploración",flutes:"Flautas",collectibles:"Coleccionables",loot:"Tesoros","dex-completion":"Fósiles","all-machines":"MT / MO","all-mail":"Cartas",gameplay:"Historia","plot-advancement":"Objeto clave","event-items":"Evento",training:"Entrenamiento","tera-shard":"Teralitos","sandwich-ingredients":"Ingredientes",picnic:"Picnic","tm-materials":"Materiales","dynamax-crystals":"Cristales Dinamax","curry-ingredients":"Ingredientes","miracle-shooter":"Lanzamágico",mulch:"Abono","species-candies":"Caramelos","catching-bonus":"Captura","data-cards":"Tarjetas"};
+const CAT_OBJ={"held-items":"Objetos equipables","bad-held-items":"Objetos perjudiciales",choice:"Objetos Elección","type-protection":"Protección de tipo","type-enhancement":"Potenciadores de tipo","species-specific":"Específicos de especie","mega-stones":"Megapiedras","z-crystals":"Cristales Z",plates:"Tablas",memories:"Discos",drives:"ROM",jewels:"Gemas","effort-training":"Entrenamiento de EVs","stat-boosts":"Mejora de combate",medicine:"Medicina",healing:"Curación","status-cures":"Cura de estado",revival:"Revivir","pp-recovery":"Recuperación de PP",vitamins:"Vitaminas","effort-drop":"Bayas reductoras","in-a-pinch":"Bayas en apuros","picky-healing":"Bayas curativas","baking-only":"Bayas",other:"Otros","standard-balls":"Poké Balls","special-balls":"Balls especiales","apricorn-balls":"Balls de Bonguri",evolution:"Evolución",spelunking:"Exploración",flutes:"Flautas",collectibles:"Coleccionables",loot:"Tesoros","dex-completion":"Fósiles","all-machines":"MT / MO / DT","all-mail":"Cartas",gameplay:"Historia","plot-advancement":"Objeto clave","event-items":"Evento",training:"Entrenamiento","tera-shard":"Teralitos","sandwich-ingredients":"Ingredientes",picnic:"Picnic","tm-materials":"Materiales","dynamax-crystals":"Cristales Dinamax","curry-ingredients":"Ingredientes","miracle-shooter":"Lanzamágico",mulch:"Abono","species-candies":"Caramelos","catching-bonus":"Captura","data-cards":"Tarjetas"};
 async function objeto(id,my=navTok){
   const o=await api("item/"+id);if(!isCur(my))return;
-  const [es,e]=nm(o),g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
+  const [es,e]=nm(o);
+  let g0=o.game_indices[0]?roman(o.game_indices[0].generation.name):"—";
+  const isMach=(o.machines&&o.machines.length>0)||o.category?.name==="all-machines";
+  const moveByGen=new Map();
+  if(o.machines&&o.machines.length){
+    const machByGen=new Map();
+    for(const x of o.machines){const g=genOf(x.version_group.name);machByGen.set(g,x.machine.url)}
+    const fetched=await Promise.all([...machByGen.entries()].map(async([g,url])=>[g,await api(url)]));
+    if(!isCur(my))return;
+    for(const [g,mac] of fetched){if(mac?.move?.url)moveByGen.set(g,{id:idOf(mac.move.url),url:mac.move.url,name:mac.move.name})}
+    if(g0==="—"&&machByGen.size)g0=rom(Math.min(...machByGen.keys()));
+  }
   document.title=`${es} · MiniDex`;
-  const gens=[...new Set((o.flavor_text_entries||[]).filter(x=>x.language.name==="es").map(x=>genOf(x.version_group.name)))].sort((x,y)=>x-y);
-  const L=[];let prev=null;for(const g of gens){const t=flavor(o.flavor_text_entries,g);if(t!==prev){L.push(g);prev=t}}
+  const flavorGens=(o.flavor_text_entries||[]).filter(x=>x.language.name==="es").map(x=>genOf(x.version_group.name));
+  const gens=[...new Set([...flavorGens,...moveByGen.keys()])].sort((x,y)=>x-y);
+  const L=[];let prevKey=null;
+  const pickMove=g=>{if(!moveByGen.size)return null;const ks=[...moveByGen.keys()].sort((a,b)=>a-b);let b=null;for(const k of ks)if(k<=g)b=moveByGen.get(k);return b||moveByGen.get(ks[0])};
+  for(const g of gens){const mv=pickMove(g),t=flavor(o.flavor_text_entries,g)||"",key=(mv?mv.id:"")+"|"+t;if(key!==prevKey){L.push(g);prevKey=key}}
   V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${CAT_OBJ[o.category.name]||pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ig",L)}</div><p id="ie"></p><ul class="dt" id="idt"></ul></div></div>`;
-  const draw=g=>{$("#ie").textContent=flavor(o.flavor_text_entries,g)||en(o.effect_entries,"short_effect")||"Sin descripción.";$("#idt").innerHTML=detObj(o)};
+  let drawTok=0;
+  const draw=async g=>{
+    const myDraw=++drawTok;
+    const ie=$("#ie"),idt=$("#idt");
+    if(!ie||!idt)return;
+    const entry=pickMove(g);
+    if(entry){
+      const mv=await api(entry.url);
+      if(!isCur(my)||drawTok!==myDraw)return;
+      const mvName=(NAMES.movimiento[mv.id]&&NAMES.movimiento[mv.id].es)||nm(mv)[0];
+      const mvDesc=(ftg(mv.flavor_text_entries,g)||(en(mv.effect_entries,"short_effect")||"").replace(/\$effect_chance/g,mv.effect_chance??"")).replace(/\s+/g," ").trim();
+      ie.innerHTML=`Enseña <a href="#/movimiento/${mv.id}" style="color:var(--p);font-weight:700">${esc(mvName)}</a> a un Pokémon compatible.${mvDesc?" "+esc(mvDesc):""}`;
+      const pills=[["Tipo",tipo(mv.type.name)],["Clase",CLASE[mv.damage_class.name]||pretty(mv.damage_class.name)]];
+      if(mv.power)pills.push(["Potencia",String(mv.power)]);
+      if(mv.accuracy)pills.push(["Precisión",mv.accuracy+" %"]);
+      if(mv.pp)pills.push(["PP",String(mv.pp)]);
+      idt.innerHTML=pills.map(fxLi).join("");
+      return;
+    }
+    const enFl=(o.flavor_text_entries||[]).find(x=>x.language.name==="en")?.text?.replace(/[\n\f]/g," ");
+    ie.textContent=flavor(o.flavor_text_entries,g)||enFl||en(o.effect_entries,"short_effect")||(isMach?"Disco técnico que enseña un movimiento a un Pokémon compatible.":"Sin descripción.");
+    idt.innerHTML=detObj(o);
+  };
   hook("ig",g=>draw(g===L.at(-1)?9:g));draw(9);
 }
 window.__MINIDEX__={NAMES,idxP,api,theme,TIPOS,STAT,CLASE,detalles,detAb,detObj,flavor,ftg,en,norm,esc,ICONS,ic,tipo,V,isCur,placeAura};
