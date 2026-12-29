@@ -1105,8 +1105,34 @@ const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o gr
   "supercell-slam":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
   "shore-up":[["+50 %","Recupera la mitad de PS máx. (2/3 en tormenta de arena)"]],
   "population-bomb":[["1–10","Golpea hasta 10 veces (comprueba precisión en cada golpe)"]]};
+const SELF_STAT_MV=new Set(["make-it-rain","armor-cannon","headlong-rush","spin-out","close-combat","superpower","draco-meteor","overheat","leaf-storm","psycho-boost","fleur-cannon","v-create","dragon-ascent","hammer-arm","ice-hammer","clanging-scales","hyperspace-fury","scale-shot"]);
+const TARGET_STAT_MV=new Set(["swagger","flatter","decorate","spicy-extract","aromatic-mist","coaching"]);
+const ALLY_STAT_MV=new Set(["decorate","aromatic-mist","coaching"]);
+const G9_META={
+  "bitter-blade":{drain:50},
+  "matcha-gotcha":{drain:50,ailment:{name:"burn"},ailment_chance:20},
+  "wave-crash":{drain:-33},
+  "malignant-chain":{ailment:{name:"poison"},ailment_chance:50},
+  "barb-barrage":{ailment:{name:"poison"},ailment_chance:50},
+  "infernal-parade":{ailment:{name:"burn"},ailment_chance:30},
+  "sandsear-storm":{ailment:{name:"burn"},ailment_chance:20},
+  "wildbolt-storm":{ailment:{name:"paralysis"},ailment_chance:20},
+  "mortal-spin":{ailment:{name:"poison"},ailment_chance:100},
+  "mountain-gale":{flinch_chance:30},
+  "upper-hand":{flinch_chance:100},
+  "axe-kick":{ailment:{name:"confusion"},ailment_chance:30},
+  "bleakwind-storm":{stat_chance:30},
+  "springtide-storm":{stat_chance:30},
+  "aqua-cutter":{crit_rate:1},
+  "ivy-cudgel":{crit_rate:1},
+  "esper-wing":{crit_rate:1},
+  "triple-arrows":{crit_rate:1,stat_chance:50,flinch_chance:30},
+  "tachyon-cutter":{min_hits:2,max_hits:2},
+  "twin-beam":{min_hits:2,max_hits:2},
+  "triple-dive":{min_hits:3,max_hits:3}
+};
 function detalles(m,g=9){
-  const mt=m.meta||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c;
+  const mt=m.meta||G9_META[m.name]||{},L=[],ec=ecAt(m,g),fx=c=>(c&&c===m.effect_chance&&ec!=null)?ec:c;
   const cat=(mt.category||{}).name||"",self=["user","user-or-ally","users-field"].includes(m.target.name);
   const isStatus=m.damage_class?.name==="status";
 
@@ -1131,8 +1157,10 @@ function detalles(m,g=9){
 
   for(const c of m.stat_changes||[]){
     const n=c.change,a=Math.abs(n);
-    const who=cat==="swagger"||m.name==="decorate"?"objetivo":cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
-    L.push([mt.stat_chance?fx(mt.stat_chance)+" %":"Siempre",`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`]);
+    const who=SELF_STAT_MV.has(m.name)?"usuario":ALLY_STAT_MV.has(m.name)?"aliado":TARGET_STAT_MV.has(m.name)?"objetivo":(m.name==="howl"&&g>=8)?"usuario y aliados":cat==="swagger"?"objetivo":cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
+    const sch=mt.stat_chance?fx(mt.stat_chance):0;
+    const lbl=sch&&sch<100?sch+" %":"Siempre";
+    L.push([lbl,`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`]);
   }
 
   if(!isStatus&&mt.crit_rate>0)L.push(["Crítico","Alta probabilidad de golpe crítico"]);
@@ -1438,7 +1466,29 @@ const AB_FULL={
   "aura-guard":()=>[[UP("−50 %"),"Recibe la mitad de daño de los movimientos de contacto"]],
   "piercing-drill":()=>[["Ignora","Sus movimientos de contacto atraviesan Protección haciendo 1/4 de daño"]],
   "shields-down":()=>[["Inmune","En Forma Meteorito (> 50 % PS) es inmune a problemas de estado"]],
-  schooling:()=>[["25 %","Mantiene Forma Banco mientras tenga más del 25 % de PS (Nv. 20+)"]]
+  schooling:()=>[["25 %","Mantiene Forma Banco mientras tenga más del 25 % de PS (Nv. 20+)"]],
+  "good-as-gold":()=>[["Inmune","Inmune a movimientos de estado lanzados por otros Pokémon"]],
+  "minds-eye":()=>[["Golpea Fantasma","Sus ataques Normal y Lucha golpean al tipo Fantasma"],["Ignora","Ignora la Evasión rival y evita bajadas de Precisión"]],
+  "armor-tail":()=>[["Inmune","Impide que los rivales usen movimientos con prioridad contra ti o tu aliado"]],
+  dazzling:()=>[["Inmune","Impide que los rivales usen movimientos con prioridad contra ti o tu aliado"]],
+  "queenly-majesty":()=>[["Inmune","Impide que los rivales usen movimientos con prioridad contra ti o tu aliado"]],
+  "toxic-debris":()=>[["Púas Tóx.","Al recibir daño de un ataque físico, coloca Púas Tóxicas en el campo rival"]],
+  unaware:()=>[["Ignora","Ignora los cambios de características del rival al atacar y recibir golpes"]],
+  "clear-body":()=>[["Inmune","Evita que otros Pokémon bajen sus características"]],
+  "white-smoke":()=>[["Inmune","Evita que otros Pokémon bajen sus características"]],
+  "full-metal-body":()=>[["Inmune","Evita que otros Pokémon bajen sus características (incluso ignorando Rompemoldes)"]],
+  "mirror-armor":()=>[["Refleja","Devuelve al rival cualquier bajada de características que intente aplicarle"]],
+  "unseen-fist":()=>[["Ignora","Sus movimientos de contacto atraviesan Protección y movimientos similares"]],
+  "neutralizing-gas":()=>[["Anula","Mientras esté en combate, anula la mayoría de habilidades de todos los demás Pokémon"]],
+  contrary:()=>[["Invierte","Las subidas y bajadas de características funcionan al revés"]],
+  "magic-bounce":()=>[["Refleja","Devuelve al rival los movimientos de estado como Mofa, Onda Trueno o Trampa Rocas"]],
+  "magic-guard":()=>[["Inmune","Solo recibe daño de ataques directos (inmune a veneno, quemadura, clima, rocas y retroceso de Vidasfera)"]],
+  protean:g=>[[g>=9?"1 vez":"Siempre",`Cambia su tipo al del movimiento que va a usar${g>=9?" (una vez por cada entrada al combate)":""}`]],
+  libero:g=>[[g>=9?"1 vez":"Siempre",`Cambia su tipo al del movimiento que va a usar${g>=9?" (una vez por cada entrada al combate)":""}`]],
+  "no-guard":()=>[["100 %","Todos los movimientos lanzados por o contra él aciertan siempre"]],
+  "mold-breaker":()=>[["Ignora","Sus movimientos ignoran las habilidades defensivas del objetivo"]],
+  teravolt:()=>[["Ignora","Sus movimientos ignoran las habilidades defensivas del objetivo"]],
+  turboblaze:()=>[["Ignora","Sus movimientos ignoran las habilidades defensivas del objetivo"]]
 };
 const AB_POW={};
 `iron-fist|+20 %|Los puñetazos tienen un 20 % más de potencia
