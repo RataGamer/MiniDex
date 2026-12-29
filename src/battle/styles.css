@@ -1017,15 +1017,10 @@
 .bt-plate {
   padding: 10px 14px;
   border-radius: 6px 18px 6px 18px;
-  transform: skewX(-6deg);
   background: rgba(10, 13, 22, .84);
   border: 1px solid rgba(255, 255, 255, .14);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .08);
   cursor: default;
-}
-
-.bt-plate > * {
-  transform: skewX(6deg);
 }
 
 .bt-battler.self .bt-plate {
@@ -1473,7 +1468,6 @@
   gap: 5px;
   padding: 9px 12px;
   border-radius: 6px 18px 6px 18px;
-  transform: skewX(-6deg);
   border: 1px solid color-mix(in srgb, var(--tc) 38%, rgba(255, 255, 255, .1));
   border-left: 4px solid var(--tc);
   background: linear-gradient(135deg, color-mix(in srgb, var(--tc) 16%, rgba(16, 20, 30, .75)), rgba(255, 255, 255, .03));
@@ -1484,18 +1478,14 @@
   transition: transform .18s cubic-bezier(.22, 1, .36, 1), border-color .18s, box-shadow .18s, background .18s;
 }
 
-.bt-mv-btn > * {
-  transform: skewX(6deg);
-}
-
 .bt-mv-btn:hover:not(:disabled) {
-  transform: skewX(-6deg) translateY(-3px);
+  transform: translateY(-3px);
   border-color: var(--tc);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--tc) 26%, transparent);
 }
 
 .bt-mv-btn:active:not(:disabled) {
-  transform: skewX(-6deg) scale(.98);
+  transform: scale(.98);
 }
 
 .bt-mv-btn:disabled {
@@ -2951,17 +2941,15 @@
 }
 
 .bt-arena-2d .bt-sprite.is-padded-sprite {
-  --spr-scale: 2.1px;
-  --spr-max-w: 320px;
-  --spr-max-h: 275px;
-  margin-bottom: -10px;
+  --spr-max-w: 260px;
+  --spr-max-h: 215px;
+  margin-bottom: -8px;
 }
 
 .bt-arena-2d .bt-battler.foe .bt-sprite.is-padded-sprite {
-  --spr-scale: 1.8px;
-  --spr-max-w: 285px;
-  --spr-max-h: 240px;
-  margin-bottom: -8px;
+  --spr-max-w: 228px;
+  --spr-max-h: 186px;
+  margin-bottom: -6px;
 }
 
 .bt-arena-2d .bt-pad {
@@ -6234,6 +6222,15 @@ input[type="range"].bt-tb-ev-range {
     display: none !important;
   }
 
+  .bt-audio-ctl {
+    height: 28px;
+    padding: 0 3px;
+  }
+
+  .bt-audio-ctl input[type=range] {
+    display: none;
+  }
+
   .bt-tb-back,
   .bt-tb-btn {
     height: 28px;
@@ -6273,33 +6270,55 @@ input[type="range"].bt-tb-ev-range {
   }
 
   .bt-arena {
+    display: flex;
+    flex-direction: column;
     flex: none;
-    min-height: 310px;
-    height: clamp(320px, 41svh, 420px);
+    min-height: 390px;
+    height: clamp(395px, 50svh, 490px);
   }
 
   .bt-hud-bar {
-    top: 6px;
-    left: 6px;
-    right: 6px;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    flex: none;
+    padding: 6px 6px 4px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
-    gap: 4px;
+    gap: 5px;
   }
 
   .bt-team-strip {
+    flex-direction: column;
+    align-items: flex-start;
     padding: 4px 6px 5px;
     gap: 3px;
     border-radius: 11px;
   }
 
+  .bt-team-strip.self {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: stretch;
+  }
+
+  .bt-team-strip.foe {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: stretch;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
   .bt-team-meta {
+    width: 100%;
     gap: 4px;
   }
 
   .bt-side-nm {
     font-size: 10.5px;
-    max-width: 66px;
+    max-width: none;
   }
 
   .bt-side-cnt {
@@ -6328,7 +6347,13 @@ input[type="range"].bt-tb-ev-range {
   }
 
   .bt-center-hud {
-    padding: 4px 8px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 4px 9px;
     gap: 4px;
   }
 
@@ -6362,11 +6387,6 @@ input[type="range"].bt-tb-ev-range {
   .bt-arena-2d .bt-plate {
     padding: 4px 7px;
     border-radius: 5px 12px 5px 12px;
-    transform: skewX(-3deg);
-  }
-
-  .bt-arena-2d .bt-plate > * {
-    transform: skewX(3deg);
   }
 
   .bt-arena-2d .bt-plate-top {
@@ -6394,14 +6414,25 @@ input[type="range"].bt-tb-ev-range {
     max-width: 160px;
   }
 
+  .bt-arena-2d .bt-field-row,
+  .bt-arena-2d.is-doubles .bt-field-row {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+  }
+
+  .bt-arena-2d .bt-battler {
+    gap: 4px;
+  }
+
   .bt-arena-2d .bt-battler.self[data-slot="0"] {
-    left: 27%;
-    bottom: 10%;
+    left: 26%;
+    bottom: 6%;
   }
 
   .bt-arena-2d .bt-battler.foe[data-slot="0"] {
-    left: 73%;
-    bottom: 42%;
+    left: 74%;
+    bottom: 32%;
   }
 
   .bt-arena-2d .bt-sprite {
@@ -6416,6 +6447,18 @@ input[type="range"].bt-tb-ev-range {
     --spr-max-h: 100px;
   }
 
+  .bt-arena-2d .bt-sprite.is-padded-sprite {
+    --spr-max-w: 142px;
+    --spr-max-h: 126px;
+    margin-bottom: -6px;
+  }
+
+  .bt-arena-2d .bt-battler.foe .bt-sprite.is-padded-sprite {
+    --spr-max-w: 122px;
+    --spr-max-h: 106px;
+    margin-bottom: -5px;
+  }
+
   .bt-arena-2d.is-doubles .bt-slot-self-hud,
   .bt-arena-2d.is-doubles .bt-slot-foe-hud {
     width: 144px;
@@ -6424,22 +6467,22 @@ input[type="range"].bt-tb-ev-range {
 
   .bt-arena-2d.is-doubles .bt-battler.self[data-slot="0"] {
     left: 25%;
-    bottom: 6%;
+    bottom: 4%;
   }
 
   .bt-arena-2d.is-doubles .bt-battler.self[data-slot="1"] {
     left: 75%;
-    bottom: 9%;
+    bottom: 6%;
   }
 
   .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="0"] {
     left: 25%;
-    bottom: 47%;
+    bottom: 53%;
   }
 
   .bt-arena-2d.is-doubles .bt-battler.foe[data-slot="1"] {
     left: 75%;
-    bottom: 50%;
+    bottom: 55%;
   }
 
   .bt-arena-2d.is-doubles .bt-sprite {
@@ -6454,6 +6497,18 @@ input[type="range"].bt-tb-ev-range {
     --spr-max-h: 84px;
   }
 
+  .bt-arena-2d.is-doubles .bt-sprite.is-padded-sprite {
+    --spr-max-w: 112px;
+    --spr-max-h: 98px;
+    margin-bottom: -5px;
+  }
+
+  .bt-arena-2d.is-doubles .bt-battler.foe .bt-sprite.is-padded-sprite {
+    --spr-max-w: 98px;
+    --spr-max-h: 86px;
+    margin-bottom: -4px;
+  }
+
   .bt-dock {
     padding: 8px;
     gap: 6px;
@@ -6461,6 +6516,11 @@ input[type="range"].bt-tb-ev-range {
   }
 
   .bt-info-strip {
+    gap: 5px;
+    padding-bottom: 6px;
+  }
+
+  .bt-info-grp {
     gap: 4px;
   }
 

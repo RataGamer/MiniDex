@@ -2,7 +2,6 @@ import { Dex, Teams, toID } from '@pkmn/sim';
 
 export const CHAMPIONS_VGC_ID = 'gen9championsregmdvgc';
 export const CHAMPIONS_REG_MD_ID = 'gen9championsregmd';
-export const CHAMPIONS_REG_MD_6V6_ID = 'gen9championsregmd6v6';
 export const CHAOS_DOUBLES_ID = 'gen9doubleshackmonscup';
 export const CHAOS_SINGLES_ID = 'gen9hackmonscup';
 export const RANDOM_DOUBLES_ID = 'gen9randomdoublesbattle';
@@ -27,13 +26,6 @@ export const REGULATION_GROUPS = [
         badge: '3v3',
         icon: '✦',
         desc: 'Ranked · Elige 3 de 6 · Megas · Nv. 50',
-      },
-      {
-        id: CHAMPIONS_REG_MD_6V6_ID,
-        name: 'Champions 6v6',
-        badge: '6v6',
-        icon: '✦',
-        desc: 'Reglas M-D · 6 contra 6 · Megas · Nv. 50',
       },
     ],
   },
@@ -204,19 +196,12 @@ export function ensureChampionsFormats() {
       banlist: CHAMPIONS_BANS,
       ...CHAMPIONS_FORMAT_EVENTS,
     },
-    {
-      name: '[Gen 9 Champions] Reg M-D 6v6',
-      mod: 'gen9',
-      ruleset: [...CHAMPIONS_RULES, 'Min Team Size = 1', 'Max Team Size = 6'],
-      banlist: CHAMPIONS_BANS,
-      ...CHAMPIONS_FORMAT_EVENTS,
-    },
   ]);
 }
 
 export function isChampionsFormat(formatId) {
   const id = toID(formatId);
-  return id === CHAMPIONS_VGC_ID || id === CHAMPIONS_REG_MD_ID || id === CHAMPIONS_REG_MD_6V6_ID;
+  return id === CHAMPIONS_VGC_ID || id === CHAMPIONS_REG_MD_ID;
 }
 
 export function isChaosFormat(formatId) {
@@ -789,6 +774,127 @@ export const CHAMPIONS_ARCHETYPES = [
   },
 ];
 
+const CHAMPIONS_SINGLES_POOL = [
+  { tier: 'S', mega: true, species: 'Floette-Eternal', item: 'Floettite', ability: 'Flower Veil', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Light of Ruin', 'Moonblast', 'Psychic', 'Calm Mind'], flexMoves: ['Synthesis', 'Dazzling Gleam', 'Energy Ball'] },
+  { tier: 'S', mega: true, species: 'Garchomp', item: 'Garchompite Z', ability: 'Rough Skin', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Earthquake', 'Scale Shot', 'Swords Dance', 'Fire Fang'], flexMoves: ['Stone Edge', 'Iron Head', 'Dragon Claw'] },
+  { tier: 'S', mega: true, species: 'Garchomp', item: 'Garchompite', ability: 'Rough Skin', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Earthquake', 'Scale Shot', 'Swords Dance', 'Fire Fang'], flexMoves: ['Stone Edge', 'Iron Head', 'Dragon Claw'] },
+  { tier: 'S', mega: true, species: 'Dragonite', item: 'Dragoninite', ability: 'Multiscale', nature: 'Adamant', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Extreme Speed', 'Dragon Dance', 'Earthquake', 'Fire Punch'], flexMoves: ['Ice Spinner', 'Outrage', 'Roost'] },
+  { tier: 'S', mega: true, species: 'Salamence', item: 'Salamencite', ability: 'Intimidate', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Double-Edge', 'Dragon Dance', 'Earthquake', 'Roost'], flexMoves: ['Dragon Claw', 'Fire Fang', 'Facade'] },
+  { tier: 'S', mega: true, species: 'Lucario', item: 'Lucarionite Z', ability: 'Inner Focus', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Close Combat', 'Bullet Punch', 'Meteor Mash', 'Swords Dance'], flexMoves: ['Ice Punch', 'Extreme Speed', 'Crunch'] },
+  { tier: 'S', mega: true, species: 'Charizard', item: 'Charizardite X', ability: 'Blaze', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Flare Blitz', 'Dragon Claw', 'Dragon Dance', 'Earthquake'], flexMoves: ['Roost', 'Will-O-Wisp', 'Thunder Punch'] },
+  { tier: 'S', mega: true, species: 'Charizard', item: 'Charizardite Y', ability: 'Blaze', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Flamethrower', 'Solar Beam', 'Scorching Sands', 'Roost'], flexMoves: ['Focus Blast', 'Overheat', 'Air Slash'] },
+  { tier: 'S', mega: true, species: 'Gengar', item: 'Gengarite', ability: 'Cursed Body', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Shadow Ball', 'Sludge Bomb', 'Focus Blast', 'Nasty Plot'], flexMoves: ['Encore', 'Destiny Bond', 'Taunt'] },
+  { tier: 'S', mega: true, species: 'Metagross', item: 'Metagrossite', ability: 'Clear Body', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Meteor Mash', 'Earthquake', 'Bullet Punch', 'Ice Punch'], flexMoves: ['Psychic Fangs', 'Thunder Punch', 'Hammer Arm'] },
+  { tier: 'S', mega: true, species: 'Mawile', item: 'Mawilite', ability: 'Intimidate', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Play Rough', 'Sucker Punch', 'Iron Head', 'Swords Dance'], flexMoves: ['Fire Fang', 'Knock Off', 'Brick Break'] },
+  { tier: 'S', mega: true, species: 'Scizor', item: 'Scizorite', ability: 'Technician', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Bullet Punch', 'U-turn', 'Swords Dance', 'Close Combat'], flexMoves: ['Knock Off', 'Dual Wingbeat', 'Roost'] },
+  { tier: 'S', mega: true, species: 'Baxcalibur', item: 'Baxcalibrite', ability: 'Thermal Exchange', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Glaive Rush', 'Icicle Crash', 'Ice Shard', 'Dragon Dance'], flexMoves: ['Earthquake', 'Iron Head', 'Scale Shot'] },
+  { tier: 'A', mega: true, species: 'Kangaskhan', item: 'Kangaskhanite', ability: 'Scrappy', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Fake Out', 'Body Slam', 'Earthquake', 'Sucker Punch'], flexMoves: ['Power-Up Punch', 'Ice Punch', 'Crunch'] },
+  { tier: 'A', mega: true, species: 'Latios', item: 'Latiosite', ability: 'Levitate', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Luster Purge', 'Draco Meteor', 'Aura Sphere', 'Recover'], flexMoves: ['Ice Beam', 'Calm Mind', 'Surf'] },
+  { tier: 'A', mega: true, species: 'Tyranitar', item: 'Tyranitarite', ability: 'Sand Stream', nature: 'Adamant', evs: { hp: 4, atk: 252, spe: 252 }, moves: ['Knock Off', 'Stone Edge', 'Earthquake', 'Dragon Dance'], flexMoves: ['Ice Punch', 'Fire Punch', 'Crunch'] },
+  { tier: 'A', mega: true, species: 'Gyarados', item: 'Gyaradosite', ability: 'Intimidate', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Waterfall', 'Crunch', 'Dragon Dance', 'Earthquake'], flexMoves: ['Ice Fang', 'Taunt', 'Substitute'] },
+  { tier: 'A', mega: true, species: 'Blaziken', item: 'Blazikenite', ability: 'Speed Boost', nature: 'Adamant', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Flare Blitz', 'Close Combat', 'Knock Off', 'Swords Dance'], flexMoves: ['Thunder Punch', 'Stone Edge', 'Protect'] },
+  { tier: 'A', mega: true, species: 'Lopunny', item: 'Lopunnite', ability: 'Limber', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Fake Out', 'Close Combat', 'Return', 'Triple Axel'], flexMoves: ['U-turn', 'Encore', 'Quick Attack'] },
+  { tier: 'A', mega: true, species: 'Gardevoir', item: 'Gardevoirite', ability: 'Trace', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Hyper Voice', 'Psyshock', 'Mystical Fire', 'Calm Mind'], flexMoves: ['Focus Blast', 'Draining Kiss', 'Will-O-Wisp'] },
+  { tier: 'A', mega: true, species: 'Swampert', item: 'Swampertite', ability: 'Damp', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Waterfall', 'Earthquake', 'Ice Punch', 'Flip Turn'], flexMoves: ['Stealth Rock', 'Stone Edge', 'Superpower'] },
+  { tier: 'A', mega: true, species: 'Heatran', item: 'Heatranite', ability: 'Flash Fire', nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Magma Storm', 'Earth Power', 'Flash Cannon', 'Will-O-Wisp'], flexMoves: ['Taunt', 'Stealth Rock', 'Protect'] },
+
+  { tier: 'S', species: 'Flutter Mane', items: ['Booster Energy', 'Focus Sash', 'Choice Specs'], ability: 'Protosynthesis', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Moonblast', 'Shadow Ball', 'Psyshock', 'Mystical Fire'], flexMoves: ['Calm Mind', 'Pain Split', 'Thunder Wave'] },
+  { tier: 'S', species: 'Dragonite', items: ['Heavy-Duty Boots', 'Choice Band', 'Weakness Policy'], ability: 'Multiscale', nature: 'Adamant', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Extreme Speed', 'Dragon Dance', 'Earthquake', 'Fire Punch'], flexMoves: ['Ice Spinner', 'Outrage', 'Roost'] },
+  { tier: 'S', species: 'Chien-Pao', items: ['Focus Sash', 'Choice Band', 'Heavy-Duty Boots'], ability: 'Sword of Ruin', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Icicle Crash', 'Sucker Punch', 'Sacred Sword', 'Ice Shard'], flexMoves: ['Crunch', 'Throat Chop', 'Swords Dance'] },
+  { tier: 'S', species: 'Urshifu-Rapid-Strike', items: ['Choice Scarf', 'Choice Band', 'Punching Glove'], ability: 'Unseen Fist', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Surging Strikes', 'Close Combat', 'Aqua Jet', 'U-turn'], flexMoves: ['Ice Spinner', 'Swords Dance', 'Bulk Up'] },
+  { tier: 'S', species: 'Kingambit', items: ['Leftovers', 'Black Glasses', 'Assault Vest'], ability: 'Supreme Overlord', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Kowtow Cleave', 'Sucker Punch', 'Iron Head', 'Swords Dance'], flexMoves: ['Low Kick', 'Brick Break', 'Stone Edge'] },
+  { tier: 'S', species: 'Gholdengo', items: ['Choice Scarf', 'Leftovers', 'Air Balloon'], ability: 'Good as Gold', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Make It Rain', 'Shadow Ball', 'Nasty Plot', 'Recover'], flexMoves: ['Thunderbolt', 'Focus Blast', 'Trick'] },
+  { tier: 'S', species: 'Sneasler', items: ['Focus Sash', 'Air Balloon', 'Choice Band'], ability: 'Poison Touch', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Close Combat', 'Dire Claw', 'Acrobatics', 'Throat Chop'], flexMoves: ['U-turn', 'Swords Dance', 'Fake Out'] },
+  { tier: 'S', species: 'Landorus-Therian', items: ['Rocky Helmet', 'Choice Scarf', 'Assault Vest'], ability: 'Intimidate', nature: 'Impish', evs: { hp: 252, def: 252, spd: 4 }, moves: ['Earthquake', 'U-turn', 'Stone Edge', 'Stealth Rock'], flexMoves: ['Taunt', 'Rock Tomb', 'Grass Knot'] },
+  { tier: 'S', species: 'Ursaluna-Bloodmoon', items: ['Assault Vest', 'Leftovers', 'Life Orb'], ability: 'Minds Eye', nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Blood Moon', 'Earth Power', 'Vacuum Wave', 'Moonlight'], flexMoves: ['Hyper Voice', 'Calm Mind', 'Yawn'] },
+  { tier: 'S', species: 'Raging Bolt', items: ['Assault Vest', 'Booster Energy', 'Leftovers'], ability: 'Protosynthesis', nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Thunderclap', 'Draco Meteor', 'Thunderbolt', 'Calm Mind'], flexMoves: ['Dragon Pulse', 'Snarl', 'Weather Ball'] },
+  { tier: 'S', species: 'Ogerpon-Hearthflame', items: ['Hearthflame Mask'], ability: 'Mold Breaker', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Ivy Cudgel', 'Wood Hammer', 'Swords Dance', 'Stomping Tantrum'], flexMoves: ['Horn Leech', 'Play Rough', 'U-turn'] },
+  { tier: 'S', species: 'Ogerpon-Wellspring', items: ['Wellspring Mask'], ability: 'Water Absorb', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Ivy Cudgel', 'Horn Leech', 'Swords Dance', 'Knock Off'], flexMoves: ['Play Rough', 'U-turn', 'Encore'] },
+  { tier: 'A', species: 'Glimmora', items: ['Focus Sash', 'Red Card', 'Air Balloon'], ability: 'Toxic Debris', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Stealth Rock', 'Mortal Spin', 'Earth Power', 'Power Gem'], flexMoves: ['Sludge Wave', 'Energy Ball', 'Dazzling Gleam'] },
+  { tier: 'A', species: 'Mimikyu', items: ['Life Orb', 'Red Card', 'Rocky Helmet'], ability: 'Disguise', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Play Rough', 'Shadow Sneak', 'Swords Dance', 'Shadow Claw'], flexMoves: ['Drain Punch', 'Wood Hammer', 'Thunder Wave'] },
+  { tier: 'A', species: 'Dondozo', items: ['Leftovers', 'Rocky Helmet', 'Heavy-Duty Boots'], ability: 'Unaware', nature: 'Impish', evs: { hp: 252, def: 252, spd: 4 }, moves: ['Wave Crash', 'Curse', 'Rest', 'Sleep Talk'], flexMoves: ['Avalanche', 'Body Press', 'Yawn'] },
+  { tier: 'A', species: 'Ting-Lu', items: ['Leftovers', 'Rocky Helmet', 'Assault Vest'], ability: 'Vessel of Ruin', nature: 'Careful', evs: { hp: 252, def: 4, spd: 252 }, moves: ['Earthquake', 'Ruination', 'Whirlwind', 'Stealth Rock'], flexMoves: ['Heavy Slam', 'Payback', 'Taunt'] },
+  { tier: 'A', species: 'Gliscor', items: ['Toxic Orb'], ability: 'Poison Heal', nature: 'Impish', evs: { hp: 252, def: 184, spe: 72 }, moves: ['Earthquake', 'Toxic', 'Protect', 'Substitute'], flexMoves: ['Knock Off', 'Swords Dance', 'Facade'] },
+  { tier: 'A', species: 'Corviknight', items: ['Rocky Helmet', 'Leftovers'], ability: 'Mirror Armor', nature: 'Impish', evs: { hp: 252, def: 252, spd: 4 }, moves: ['Brave Bird', 'Body Press', 'Iron Defense', 'Roost'], flexMoves: ['U-turn', 'Defog', 'Taunt'] },
+  { tier: 'A', species: 'Heatran', items: ['Leftovers', 'Air Balloon', 'Assault Vest'], ability: 'Flash Fire', nature: 'Calm', evs: { hp: 252, spa: 4, spd: 252 }, moves: ['Magma Storm', 'Earth Power', 'Flash Cannon', 'Will-O-Wisp'], flexMoves: ['Taunt', 'Stealth Rock', 'Protect'] },
+  { tier: 'A', species: 'Volcarona', items: ['Heavy-Duty Boots', 'Leftovers', 'Sitrus Berry'], ability: 'Flame Body', nature: 'Timid', evs: { hp: 248, def: 8, spe: 252 }, moves: ['Fiery Dance', 'Giga Drain', 'Bug Buzz', 'Quiver Dance'], flexMoves: ['Flamethrower', 'Morning Sun', 'Will-O-Wisp'] },
+  { tier: 'A', species: 'Primarina', items: ['Assault Vest', 'Leftovers', 'Sitrus Berry'], ability: 'Liquid Voice', nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Hyper Voice', 'Moonblast', 'Aqua Jet', 'Ice Beam'], flexMoves: ['Psychic Noise', 'Flip Turn', 'Energy Ball'] },
+  { tier: 'A', species: 'Archaludon', items: ['Assault Vest', 'Rocky Helmet', 'Leftovers'], ability: 'Stamina', nature: 'Modest', evs: { hp: 252, spa: 252, spd: 4 }, moves: ['Draco Meteor', 'Flash Cannon', 'Body Press', 'Thunderbolt'], flexMoves: ['Electro Shot', 'Stealth Rock', 'Foul Play'] },
+  { tier: 'A', species: 'Chi-Yu', items: ['Choice Scarf', 'Choice Specs', 'Focus Sash'], ability: 'Beads of Ruin', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252 }, moves: ['Flamethrower', 'Dark Pulse', 'Overheat', 'Psychic'], flexMoves: ['Will-O-Wisp', 'Nasty Plot', 'Flame Charge'] },
+  { tier: 'A', species: 'Rillaboom', items: ['Assault Vest', 'Choice Band', 'Life Orb'], ability: 'Grassy Surge', nature: 'Adamant', evs: { hp: 252, atk: 252, spd: 4 }, moves: ['Grassy Glide', 'Wood Hammer', 'U-turn', 'Knock Off'], flexMoves: ['High Horsepower', 'Drain Punch', 'Swords Dance'] },
+  { tier: 'A', species: 'Ninetales-Alola', items: ['Light Clay', 'Focus Sash'], ability: 'Snow Warning', nature: 'Timid', evs: { hp: 248, spa: 8, spe: 252 }, moves: ['Aurora Veil', 'Freeze-Dry', 'Moonblast', 'Encore'], flexMoves: ['Blizzard', 'Hypnosis', 'Icy Wind'] },
+  { tier: 'A', species: 'Basculegion', items: ['Choice Scarf', 'Choice Band', 'Assault Vest'], ability: 'Adaptability', nature: 'Adamant', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Wave Crash', 'Last Respects', 'Aqua Jet', 'Flip Turn'], flexMoves: ['Ice Fang', 'Psychic Fangs', 'Head Smash'] },
+];
+
+const CHAMPIONS_SINGLES_ARCHETYPES = [
+  {
+    name: 'BSS Hyper Offense', weight: 2.6,
+    slots: [
+      ['Glimmora', 'Sneasler', 'Chien-Pao'],
+      ['Garchomp#mega', 'Lucario#mega', 'Dragonite#mega', 'Charizard#mega'],
+      ['Flutter Mane', 'Chi-Yu', 'Ogerpon-Hearthflame'],
+      ['Kingambit', 'Urshifu-Rapid-Strike', 'Dragonite'],
+      ['Mimikyu', 'Raging Bolt', 'Gholdengo'],
+      ['Baxcalibur#mega', 'Metagross#mega', 'Gengar#mega'],
+    ],
+  },
+  {
+    name: 'BSS Bulky Cycle', weight: 2.6,
+    slots: [
+      ['Landorus-Therian', 'Ting-Lu'],
+      ['Corviknight', 'Dondozo', 'Archaludon'],
+      ['Primarina', 'Heatran', 'Rillaboom'],
+      ['Gholdengo', 'Ursaluna-Bloodmoon'],
+      ['Salamence#mega', 'Scizor#mega', 'Metagross#mega', 'Latios#mega'],
+      ['Urshifu-Rapid-Strike', 'Chien-Pao', 'Flutter Mane'],
+    ],
+  },
+  {
+    name: 'BSS Aurora Veil Setup', weight: 2.0,
+    slots: [
+      ['Ninetales-Alola'],
+      ['Baxcalibur#mega', 'Dragonite#mega', 'Charizard#mega', 'Gyarados#mega'],
+      ['Volcarona', 'Kingambit'],
+      ['Ursaluna-Bloodmoon', 'Raging Bolt'],
+      ['Gholdengo', 'Flutter Mane'],
+      ['Landorus-Therian', 'Urshifu-Rapid-Strike'],
+    ],
+  },
+  {
+    name: 'BSS Trap & Control', weight: 2.0,
+    slots: [
+      ['Gliscor', 'Ting-Lu'],
+      ['Gengar#mega', 'Mawile#mega', 'Heatran#mega'],
+      ['Dondozo', 'Corviknight'],
+      ['Heatran', 'Primarina'],
+      ['Gholdengo', 'Rillaboom'],
+      ['Chien-Pao', 'Mimikyu', 'Ogerpon-Wellspring'],
+    ],
+  },
+  {
+    name: 'BSS Priority Offense', weight: 2.4,
+    slots: [
+      ['Floette-Eternal#mega', 'Dragonite#mega', 'Garchomp#mega', 'Lucario#mega'],
+      ['Chien-Pao', 'Urshifu-Rapid-Strike'],
+      ['Kingambit', 'Rillaboom'],
+      ['Raging Bolt', 'Ursaluna-Bloodmoon'],
+      ['Flutter Mane', 'Ogerpon-Wellspring'],
+      ['Landorus-Therian', 'Mimikyu'],
+    ],
+  },
+  {
+    name: 'BSS Sun & Sand Singles', weight: 1.8,
+    slots: [
+      ['Charizard#mega', 'Tyranitar#mega'],
+      ['Flutter Mane', 'Garchomp#mega', 'Raging Bolt'],
+      ['Ogerpon-Hearthflame', 'Heatran', 'Landorus-Therian'],
+      ['Dondozo', 'Corviknight'],
+      ['Kingambit', 'Urshifu-Rapid-Strike'],
+      ['Basculegion', 'Primarina', 'Gholdengo'],
+    ],
+  },
+];
+
 export const DEFAULT_CHAMPIONS_VGC_TEAM_TEXT = `Garchomp @ Garchompite Z
 Ability: Rough Skin
 Level: 50
@@ -1162,11 +1268,11 @@ function buildMovesForEntry(entry, variant, isDoubles, pickedItem = '', ability 
   return base.slice(0, 4);
 }
 
-function findPoolEntry(token) {
+function findPoolEntry(token, pool = CHAMPIONS_REG_MD_POOL) {
   const [rawSpecies, tag] = String(token || '').split('#');
   const targetId = toID(rawSpecies);
   const wantMega = tag === 'mega';
-  const matches = CHAMPIONS_REG_MD_POOL.filter((e) => (
+  const matches = pool.filter((e) => (
     toID(e.species) === targetId && Boolean(e.mega) === wantMega
   ));
   if (!matches.length) return null;
@@ -1176,6 +1282,8 @@ function findPoolEntry(token) {
 export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
   ensureChampionsFormats();
   const isDoubles = isDoublesFormat(formatId);
+  const pool = isDoubles ? CHAMPIONS_REG_MD_POOL : CHAMPIONS_SINGLES_POOL;
+  const archList = isDoubles ? CHAMPIONS_ARCHETYPES : CHAMPIONS_SINGLES_ARCHETYPES;
   const chosen = [];
   const usedBaseSpecies = new Set();
   const usedItems = new Set();
@@ -1239,18 +1347,18 @@ export function buildChampionsTeam(formatId = CHAMPIONS_VGC_ID) {
 
   const useArchetype = Math.random() < 0.75;
   if (useArchetype) {
-    const validArchs = CHAMPIONS_ARCHETYPES.filter((a) => isDoubles || !a.doublesOnly);
+    const validArchs = archList.filter((a) => isDoubles || !a.doublesOnly);
     const arch = pickWeighted(validArchs);
     for (const slotOptions of arch.slots) {
       for (const tok of shuffle(slotOptions)) {
-        const entry = findPoolEntry(tok);
+        const entry = findPoolEntry(tok, pool);
         if (tryAdd(entry)) break;
       }
     }
   }
 
-  const megas = weightedShuffle(CHAMPIONS_REG_MD_POOL.filter((s) => s.mega));
-  const regulars = weightedShuffle(CHAMPIONS_REG_MD_POOL.filter((s) => !s.mega));
+  const megas = weightedShuffle(pool.filter((s) => s.mega));
+  const regulars = weightedShuffle(pool.filter((s) => !s.mega));
   const targetMegas = useArchetype ? 1 : 2;
   let megaCount = chosen.filter((c) => {
     const it = Dex.items.get(c.item);

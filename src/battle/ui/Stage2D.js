@@ -59,26 +59,18 @@ export class Stage2D {
     const nh = img.naturalHeight;
     if (!nw || !nh) return null;
     const src = img.currentSrc || img.src || '';
-    const isMega = /mega/i.test(String(species || ''));
-    const effMin = isMega ? Math.max(minBase, 84) : minBase;
-    let w = nw;
-    let h = nh;
-    if (/\/(home|dex|official-artwork)\//i.test(src) || Math.max(nw, nh) > 260) {
-      const heightm = Dex.species.get(species)?.heightm || (isMega ? 1.6 : 1);
-      const target = Math.max(isMega ? 116 : 96, Math.min(180, (isMega ? 98 : 86) + Math.sqrt(heightm) * 58));
-      const scale = target / Math.max(nw, nh);
-      w = nw * scale;
-      h = nh * scale;
-    } else if (/\/gen5/i.test(src)) {
-      w = nw * 1.35;
-      h = nh * 1.35;
-    }
-    if (Math.max(w, h) < effMin) {
-      const scale = effMin / Math.max(w, h);
-      w *= scale;
-      h *= scale;
-    }
-    const isPadded = /\/(home|dex|official-artwork)\//i.test(src) || (isMega && Math.max(nw, nh) >= 155);
+    const sp = Dex.species.get(species);
+    const heightm = sp?.heightm || (/mega/i.test(String(species || '')) ? 1.6 : 1);
+    const isHomeOrArt = /\/(home|dex|official-artwork)\//i.test(src);
+    const isGen5 = /\/gen5/i.test(src);
+    const isPadded = isHomeOrArt || isGen5;
+    const baseTarget = Math.max(Math.max(minBase, 54), Math.min(134, 46 + Math.sqrt(heightm) * 52));
+    const padMul = isGen5 ? 1.24 : isHomeOrArt ? 1.18 : 1;
+    const target = baseTarget * padMul;
+    const refDim = Math.max(nw * 0.85, nh);
+    const scale = target / Math.max(1, refDim);
+    const w = nw * scale;
+    const h = nh * scale;
     return { w: Math.round(w), h: Math.round(h), padded: isPadded };
   }
 

@@ -4,7 +4,6 @@ import { LocalBotTransport } from '../engine/LocalBotTransport.js';
 import {
   CHAMPIONS_VGC_ID,
   CHAMPIONS_REG_MD_ID,
-  CHAMPIONS_REG_MD_6V6_ID,
   REGULATION_GROUPS,
   getMegaTargetForSet,
   getRegulationMeta,
@@ -875,7 +874,6 @@ export class BattleView {
     const shortLabels = {
       gen9championsregmdvgc: 'Champions VGC 4v4',
       gen9championsregmd: 'Champions 3v3',
-      gen9championsregmd6v6: 'Champions 6v6',
       gen9doubleshackmonscup: 'Caos Dobles 6v6',
       gen9hackmonscup: 'Caos 6v6',
       gen9randomdoublesbattle: 'Gen 9 Dobles 6v6',
@@ -1125,12 +1123,14 @@ export class BattleView {
     `;
 
     const isBotSection = this.setupSection === 'bot';
+    if (!getRegulationMeta(o.botRegulation)) o.botRegulation = CHAMPIONS_REG_MD_ID;
     const botMeta = getRegulationMeta(o.botRegulation);
     const curBotTeam = botValidTeams.find((t) => t.id === o.botTeamId) || botValidTeams[0];
     const botCtaLabel = o.botTeamMode === 'custom'
       ? (curBotTeam ? `Jugar · ${curBotTeam.name}` : 'Jugar contra Bot')
       : `Jugar · ${shortRegName(botMeta)} ${botMeta?.badge || ''}`.trim();
 
+    if (!getRegulationMeta(o.onlineRegulation)) o.onlineRegulation = CHAMPIONS_REG_MD_ID;
     const onlMeta = getRegulationMeta(o.onlineRegulation);
     const onlineCtaLabel = o.onlineTeamMode === 'custom'
       ? `Crear sala · ${getFormatMeta(o.onlineFormatId).name}`

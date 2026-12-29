@@ -3,7 +3,6 @@ import { TeamGenerators } from '@pkmn/randoms';
 import {
   CHAMPIONS_VGC_ID,
   CHAMPIONS_REG_MD_ID,
-  CHAMPIONS_REG_MD_6V6_ID,
   DEFAULT_CHAMPIONS_SAMPLE_TEAM_TEXT,
   DEFAULT_CHAMPIONS_VGC_TEAM_TEXT,
   RANDOM_DOUBLES_ID,
@@ -26,7 +25,6 @@ const CHAMPIONS_VGC_SEEDED_KEY = 'minidex_champions_vgc_seeded_v1';
 export const CUSTOM_FORMATS = [
   { id: CHAMPIONS_VGC_ID, name: 'Champions VGC · Reg M-D (Dobles 4v4)', desc: 'Oficial torneos Nv.50 · Megas · Llevas 6, eliges 4', defaultLevel: 50, isChampions: true, isDoubles: true, pickCount: 4 },
   { id: CHAMPIONS_REG_MD_ID, name: 'Champions · Reg M-D (3v3)', desc: 'Ranked Individual Nv.50 · Megas · Llevas 6, eliges 3', defaultLevel: 50, isChampions: true, pickCount: 3 },
-  { id: CHAMPIONS_REG_MD_6V6_ID, name: 'Champions · Reg M-D (6v6)', desc: 'Reglas Champions M-D Nv.50 · Megas · 6 contra 6', defaultLevel: 50, isChampions: true, pickCount: 6 },
   { id: 'gen9doublesou', name: 'Gen 9 Doubles OU', desc: 'Dobles competitivo 6v6', isDoubles: true },
   { id: 'gen9ou', name: 'Gen 9 OU', desc: 'Estándar competitivo 6v6' },
   { id: 'gen9ubers', name: 'Gen 9 Ubers', desc: 'Legendarios permitidos' },
