@@ -177,7 +177,7 @@ export const MUSIC_TRACKS = [
     gainDb: 0.7,
     phraseSec: 6.0,
     phaseOffset: 1.39,
-    entryOffset: 16.39,
+    entryOffset: 40.39,
     loopStart: 40.39,
     loopEnd: 88.39,
     stems: {

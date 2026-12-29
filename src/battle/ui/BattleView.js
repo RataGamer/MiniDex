@@ -141,15 +141,21 @@ function saveSettings(s) {
 
 function loadTrainerName() {
   try {
-    return sanitizeTrainerName(localStorage.getItem(TRAINER_NAME_KEY), 'Jugador');
+    const clean = sanitizeTrainerName(localStorage.getItem(TRAINER_NAME_KEY), '');
+    return (clean === 'Jugador' || clean === 'Anfitrión' || clean === 'Invitado') ? '' : clean;
   } catch {
-    return 'Jugador';
+    return '';
   }
 }
 
 function saveTrainerName(name) {
   try {
-    localStorage.setItem(TRAINER_NAME_KEY, sanitizeTrainerName(name, 'Jugador'));
+    const clean = sanitizeTrainerName(name, '');
+    if (!clean || clean === 'Jugador' || clean === 'Anfitrión' || clean === 'Invitado') {
+      localStorage.removeItem(TRAINER_NAME_KEY);
+    } else {
+      localStorage.setItem(TRAINER_NAME_KEY, clean);
+    }
   } catch {
 
   }
@@ -1151,15 +1157,17 @@ export class BattleView {
             `
           }
         </div>
-        <div class="bt-zen-dock">
-          <div class="bt-zen-seg">
-            <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-            <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
-          </div>
-          <div class="bt-zen-seg bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
-            ${BOT_AI_OPTIONS.map((ai) => `
-              <button type="button" data-bot-ai="${ai.id}" data-ai-tip="${esc(ai.desc)}" class="${o.botAi === ai.id ? 'on' : ''}" role="radio" aria-checked="${o.botAi === ai.id ? 'true' : 'false'}">${esc(ai.name)}</button>
-            `).join('')}
+        <div class="bt-zen-foot">
+          <div class="bt-zen-opts">
+            <div class="bt-zen-seg">
+              <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
+              <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
+            </div>
+            <div class="bt-zen-seg bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
+              ${BOT_AI_OPTIONS.map((ai) => `
+                <button type="button" data-bot-ai="${ai.id}" data-ai-tip="${esc(ai.desc)}" class="${o.botAi === ai.id ? 'on' : ''}" role="radio" aria-checked="${o.botAi === ai.id ? 'true' : 'false'}">${esc(ai.name)}</button>
+              `).join('')}
+            </div>
           </div>
           <button type="button" class="bt-zen-cta" id="bt-lobby-bot" ${o.botTeamMode === 'custom' && !botValidTeams.length ? 'disabled' : ''}>${esc(botCtaLabel)}</button>
         </div>
@@ -1182,16 +1190,18 @@ export class BattleView {
             `
           }
         </div>
-        <div class="bt-zen-dock">
-          <div class="bt-zen-seg">
-            <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-            <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
+        <div class="bt-zen-foot">
+          <div class="bt-zen-opts">
+            <div class="bt-zen-seg">
+              <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
+              <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
+            </div>
+            <div class="bt-zen-seg">
+              <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}">BO1</button>
+              <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}">BO3</button>
+            </div>
+            <input type="text" class="bt-zen-name" id="bt-lobby-name" maxlength="20" value="${safeName}" placeholder="Tu nombre" autocomplete="nickname" aria-label="Tu nombre de entrenador">
           </div>
-          <div class="bt-zen-seg">
-            <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}">BO1</button>
-            <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}">BO3</button>
-          </div>
-          <input type="text" class="bt-zen-name" id="bt-lobby-name" maxlength="20" value="${safeName}" placeholder="Nombre" autocomplete="nickname" aria-label="Tu nombre de entrenador">
           <button type="button" class="bt-zen-cta" id="bt-lobby-create" ${o.onlineTeamMode === 'custom' && !onlineValidTeams.length ? 'disabled' : ''}>${esc(onlineCtaLabel)}</button>
         </div>
         <form id="bt-lobby-join-form" class="bt-zen-join">
@@ -1313,13 +1323,14 @@ export class BattleView {
     });
 
     nameInput?.addEventListener('input', () => {
-      this.trainerName = sanitizeTrainerName(nameInput.value, 'Jugador');
+      this.trainerName = sanitizeTrainerName(nameInput.value, '');
     });
 
     this.lobbyEl.querySelector('#bt-lobby-create')?.addEventListener('click', () => {
-      const name = sanitizeTrainerName(nameInput?.value, 'Anfitrión');
-      this.trainerName = name;
-      saveTrainerName(name);
+      const rawName = sanitizeTrainerName(nameInput?.value, '');
+      const name = rawName || 'Anfitrión';
+      this.trainerName = rawName;
+      saveTrainerName(rawName);
       this._lobbyError = '';
       this._pendingJoinCode = '';
       const opts = {
@@ -1342,15 +1353,16 @@ export class BattleView {
 
     this.lobbyEl.querySelector('#bt-lobby-join-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = sanitizeTrainerName(nameInput?.value, 'Invitado');
+      const rawName = sanitizeTrainerName(nameInput?.value, '');
+      const name = rawName || 'Invitado';
       const code = normalizeRoomInput(codeInput?.value || '');
       if (!code) {
         this._lobbyError = 'Introduce un código válido de 4 a 12 caracteres (o pega el enlace de sala).';
         this._renderLobby();
         return;
       }
-      this.trainerName = name;
-      saveTrainerName(name);
+      this.trainerName = rawName;
+      saveTrainerName(rawName);
       this._lobbyError = '';
       this._pendingJoinCode = '';
       const matching = loadOnlineSession();
@@ -1573,7 +1585,7 @@ export class BattleView {
       <div class="bt-zen-online">
         <div class="bt-zen-onl-field">
           <label class="eyb" for="bt-trainer-name">Tu nombre</label>
-          <input type="text" class="bt-online-input bt-zen-onl-name" id="bt-trainer-name" maxlength="20" value="${safeName}" placeholder="Jugador" autocomplete="nickname">
+          <input type="text" class="bt-online-input bt-zen-onl-name" id="bt-trainer-name" maxlength="20" value="${safeName}" placeholder="Tu nombre" autocomplete="nickname">
         </div>
         <button type="button" class="btn on bt-zen-onl-cta" id="bt-create-room">Crear sala privada</button>
         <div class="bt-zen-onl-or"><span>o únete con código</span></div>
@@ -1588,28 +1600,30 @@ export class BattleView {
     const codeInput = this.onlineBody.querySelector('#bt-join-code');
 
     nameInput?.addEventListener('input', () => {
-      this.trainerName = sanitizeTrainerName(nameInput.value, 'Jugador');
+      this.trainerName = sanitizeTrainerName(nameInput.value, '');
     });
 
     this.onlineBody.querySelector('#bt-create-room')?.addEventListener('click', () => {
-      const name = sanitizeTrainerName(nameInput?.value, 'Anfitrión');
-      this.trainerName = name;
-      saveTrainerName(name);
+      const rawName = sanitizeTrainerName(nameInput?.value, '');
+      const name = rawName || 'Anfitrión';
+      this.trainerName = rawName;
+      saveTrainerName(rawName);
       this._pendingJoinCode = '';
       this._createOnlineRoom(name);
     });
 
     this.onlineBody.querySelector('#bt-join-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = sanitizeTrainerName(nameInput?.value, 'Invitado');
+      const rawName = sanitizeTrainerName(nameInput?.value, '');
+      const name = rawName || 'Invitado';
       const code = normalizeRoomInput(codeInput?.value || '');
       if (!code) {
         this.online.error = 'Introduce un código válido de 4 a 12 caracteres (o pega el enlace de sala).';
         this._renderOnlineModal();
         return;
       }
-      this.trainerName = name;
-      saveTrainerName(name);
+      this.trainerName = rawName;
+      saveTrainerName(rawName);
       this._pendingJoinCode = '';
       this._joinOnlineRoom(code, name);
     });
