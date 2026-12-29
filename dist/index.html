@@ -14,9 +14,19 @@ body{min-height:100vh;color:var(--tx);font:15px/1.5 Inter,system-ui,sans-serif;b
 #aura{--ar:calc(.65 * hypot(50vw,100vh));--ag:var(--g1);position:fixed;left:50%;top:var(--ay,0px);width:calc(2 * var(--ar));height:calc(2 * var(--ar));border-radius:50%;transform:translate(-50%,-50%) scale(.55);background:radial-gradient(ellipse at center,var(--ag) 0%,color-mix(in srgb,var(--ag) 92%,var(--g2)) 24%,color-mix(in srgb,var(--ag) 65%,var(--g2)) 48%,color-mix(in srgb,var(--ag) 30%,var(--g2)) 72%,var(--g2) 100%);filter:blur(34px);pointer-events:none;z-index:-1;transition:top 1s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.2,.8,.2,1),--ag 1s ease}
 #auragl{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:none}
 html.gl #auragl{display:block}html.gl #aura{display:none}
-html.no-gl body{background-color:var(--g2);background-image:radial-gradient(circle var(--fallback-r, 50vmax) at 50% var(--fallback-y, 0px),var(--g1) 0%,color-mix(in srgb,var(--g1) 89.6%,var(--g2)) 20%,color-mix(in srgb,var(--g1) 64.8%,var(--g2)) 40%,color-mix(in srgb,var(--g1) 35.2%,var(--g2)) 60%,color-mix(in srgb,var(--g1) 10.4%,var(--g2)) 80%,var(--g2) 100%);background-attachment:fixed;transition:none!important}
+html.no-gl body{background-color:var(--g2);background-image:radial-gradient(circle var(--fallback-r, 50vmax) at 50% var(--fallback-y, 0px),var(--g1) 0%,var(--g2) 78%);background-repeat:no-repeat;transition:none!important}
+html.no-gl *,html.no-gl *::before,html.no-gl *::after{animation:none!important;transition:none!important}
 html.no-gl #aura,html.no-gl #auragl{display:none!important}
 html.no-gl #top{transition:none!important}
+html.no-gl #sug,html.no-gl #tip,html.no-gl #more,html.no-gl .home-chip{backdrop-filter:none!important}
+html.no-gl #sug{background:rgba(16,16,18,.96);box-shadow:0 8px 20px rgba(0,0,0,.45)}
+html.no-gl #tip{background:rgba(16,16,18,.97);box-shadow:0 8px 20px rgba(0,0,0,.45)}
+html.no-gl #more{background:rgba(16,16,18,.92)}
+html.no-gl .art,html.no-gl .r3{filter:none!important}
+html.no-gl #logo b{filter:none!important;color:transparent;-webkit-text-stroke:1.5px #f0f0f0;top:0}
+html.no-gl.themed #logo b{filter:none!important;-webkit-text-stroke:0;color:var(--p);background:none}
+html.no-gl .t1.sc th{background:var(--bg2)!important}
+html.no-gl .card{content-visibility:auto;contain-intrinsic-size:auto 240px}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
 a{color:inherit;text-decoration:none}
 #top{max-width:680px;margin:0 auto;padding:28px 16px 20px;display:flex;flex-direction:column}
@@ -297,7 +307,7 @@ body.battle-mode main{max-width:none;width:100%;padding:6px 24px 14px;display:fl
 @media(min-width:961px) and (min-height:680px){body.battle-mode{height:100vh;height:100dvh;overflow:hidden}}
 @media(max-width:600px){body.battle-mode #top{padding:10px 12px 4px}body.battle-mode main{padding:4px 10px 24px}body.battle-mode #logo{font-size:23px}.home-shortcuts{gap:8px;margin-top:14px}.home-chip{padding:6px 12px;font-size:12px}}
 </style>
-  <script type="module" crossorigin src="./assets/index-7h0BOHwh.js"></script>
+  <script type="module" crossorigin src="./assets/index-BCDdT91x.js"></script>
 </head>
 <body>
 <div id="aura"></div><canvas id="auragl"></canvas>
@@ -510,7 +520,7 @@ function suggest(t){const n=norm(t);if(!n){sug.hidden=true;sugs=[];return}
   }
   scored.sort((a,b)=>b[0]-a[0]||(a[1].f||0)-(b[1].f||0));
   sugs=scored.slice(0,40).map(x=>x[1]);sel=-1;
-  const th=e=>e.k==="pokemon"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${esc(e.en.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-"))}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
+  const th=e=>e.k==="pokemon"?`<img loading="lazy" decoding="async" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${e.id}.png" onerror="this.remove()">`:e.k==="objeto"?`<img loading="lazy" decoding="async" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${esc(e.en.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’]/g,"").replace(/[^a-z0-9]+/g,"-"))}.png" onerror="this.outerHTML='📦'">`:KINDS[e.k][0];
   sug.innerHTML=sugs.length?sugs.map((e,i)=>`<a href="#/${e.k}/${e.id}" data-i="${i}" style="--i:${Math.min(i,8)}"><span class="ic">${th(e)}</span><span class="nm"><b>${esc((e.lbl||e.es))}</b>${e.es!==e.en?`<small>${esc(e.en)}</small>`:""}</span><span class="kd">${KINDS[e.k][1]}</span></a>`).join(""):'<a class="mu">Sin resultados</a>';sug.hidden=false}
 q.oninput=()=>{sel=-1;clearTimeout(timer);timer=setTimeout(async()=>{await idxP;suggest(q.value)},300)};
 q.onkeydown=async e=>{const els=[...sug.querySelectorAll("a[data-i]")];
@@ -536,16 +546,17 @@ function cssRgb(name,def){const v=getComputedStyle(document.documentElement).get
 
 const AURA=(()=>{
   const cv=$("#auragl");if(!cv)return null;
+  const fail=()=>{cv.width=0;cv.height=0;document.documentElement.classList.add("no-gl");return null};
 
   let gl=null;
   try{gl=cv.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"high-performance",failIfMajorPerformanceCaveat:true})}catch(_){gl=null}
-  if(!gl){document.documentElement.classList.add("no-gl");return null}
+  if(!gl)return fail();
 
   try{
     const dbg=gl.getExtension("WEBGL_debug_renderer_info");
     const renderer=(dbg&&gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)||gl.getParameter(gl.RENDERER)||"").toLowerCase();
     if(/swiftshader|llvmpipe|softpipe|software rasterizer|software renderer|warp|microsoft basic render/.test(renderer)){
-      gl.getExtension("WEBGL_lose_context")?.loseContext();document.documentElement.classList.add("no-gl");return null;
+      gl.getExtension("WEBGL_lose_context")?.loseContext();return fail();
     }
   }catch(_){}
   const sh=(t,src)=>{const o=gl.createShader(t);if(!o)return null;gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){gl.deleteShader(o);return null}return o};
@@ -567,23 +578,23 @@ const AURA=(()=>{
       float dither=(n(gl_FragCoord.xy)+n(gl_FragCoord.xy+vec2(17.3,5.1))-1.0)/255.0;
       gl_FragColor=vec4(clamp(b+(col-b)*glow*mix(0.95,1.08,mb)+dither,0.0,1.0),1.0);
     }`);
-  if(!vs||!fs){document.documentElement.classList.add("no-gl");return null}
-  const pr=gl.createProgram();if(!pr){document.documentElement.classList.add("no-gl");return null}
+  if(!vs||!fs)return fail();
+  const pr=gl.createProgram();if(!pr)return fail();
   gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.linkProgram(pr);
-  if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){document.documentElement.classList.add("no-gl");return null}
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return fail();
   gl.useProgram(pr);
-  const buf=gl.createBuffer();if(!buf){document.documentElement.classList.add("no-gl");return null}
+  const buf=gl.createBuffer();if(!buf)return fail();
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-  const lp=gl.getAttribLocation(pr,"p");if(lp<0){document.documentElement.classList.add("no-gl");return null}
+  const lp=gl.getAttribLocation(pr,"p");if(lp<0)return fail();
   gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
   const U={};["c","r","h","tm","ex","mb","a","a2","b"].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
-  if(Object.values(U).some(x=>x===null)||gl.getError()!==gl.NO_ERROR){document.documentElement.classList.add("no-gl");return null}
+  if(Object.values(U).some(x=>x===null)||gl.getError()!==gl.NO_ERROR)return fail();
   document.documentElement.classList.add("gl");document.documentElement.classList.remove("no-gl");
   const lerp=(x,y,k)=>Array.isArray(x)?x.map((v,i)=>v+(y[i]-v)*k):x+(y-x)*k;
   const ease=k=>1-Math.pow(1-k,4),slow=matchMedia("(prefers-reduced-motion: reduce)");
   const startTime=performance.now();
   let cur=null,from=null,to=null,t0=0,transitioning=false,raf=0,dpr=1,ok=true,checked=false;
-  const off=()=>{if(!ok)return;ok=false;cancelAnimationFrame(raf);raf=0;document.documentElement.classList.remove("gl");document.documentElement.classList.add("no-gl")};
+  const off=()=>{if(!ok)return;ok=false;cancelAnimationFrame(raf);raf=0;cv.width=0;cv.height=0;document.documentElement.classList.remove("gl");document.documentElement.classList.add("no-gl")};
   cv.addEventListener("webglcontextlost",e=>{e.preventDefault();off()});
   const draw=tm=>{if(!ok||gl.isContextLost())return false;const W=cv.width,H=cv.height;if(!W||!H)return true;gl.viewport(0,0,W,H);
     gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform1f(U.tm,tm);gl.uniform1f(U.ex,cur.ex);gl.uniform1f(U.mb,cur.mb);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.a2,cur.a2);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -651,7 +662,7 @@ async function route(){
   const isBattle=k==="combate";
   const isHome=!isBattle&&(!k||!id);
   const wasBattle=document.body.classList.contains("battle-mode");
-  const allowAnim=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const allowAnim=!noGL&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fromHome=!hadContent&&!isHome&&!isBattle&&allowAnim;
   const toHome=hadContent&&isHome&&!wasBattle&&allowAnim;
   const logoEl=(fromHome||toHome)?$("#logo"):null,sbEl=(fromHome||toHome)?$("#sb"):null;
@@ -752,9 +763,9 @@ function clearEgg(syncAura=false){
   const PIXELS=["#ffffff","#c4c9d4","#7e8494","#484d59"];
   const restart=cls=>{logo.classList.remove("egg-bounce","egg-glitch-in","egg-glitch-out");void logo.offsetWidth;logo.classList.add(cls)};
   const center=()=>{const r=logo.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
-  const ring=color=>{const [cx,cy]=center(),el=document.createElement("div");el.className="egg-ring";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--rc",color);document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())};
-  const stars=n=>{const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div"),a=Math.random()*Math.PI*2,d=42+Math.random()*42;el.className="egg-star";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",Math.cos(a)*d+"px");el.style.setProperty("--y",Math.sin(a)*d*.64+"px");el.style.setProperty("--sz",(8+Math.random()*5)+"px");el.style.setProperty("--sc",STARS[i%STARS.length]);el.style.setProperty("--dur",(.56+Math.random()*.18)+"s");document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())}};
-  const pixels=n=>{const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div");el.className="egg-pixel";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",((Math.random()-.5)*230)+"px");el.style.setProperty("--y",((Math.random()-.5)*116)+"px");el.style.setProperty("--pw",(8+Math.random()*20)+"px");el.style.setProperty("--ph",(4+Math.random()*8)+"px");el.style.setProperty("--pc",PIXELS[i%PIXELS.length]);document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())}};
+  const ring=color=>{if(document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center(),el=document.createElement("div");el.className="egg-ring";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--rc",color);document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())};
+  const stars=n=>{if(document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div"),a=Math.random()*Math.PI*2,d=42+Math.random()*42;el.className="egg-star";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",Math.cos(a)*d+"px");el.style.setProperty("--y",Math.sin(a)*d*.64+"px");el.style.setProperty("--sz",(8+Math.random()*5)+"px");el.style.setProperty("--sc",STARS[i%STARS.length]);el.style.setProperty("--dur",(.56+Math.random()*.18)+"s");document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())}};
+  const pixels=n=>{if(document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div");el.className="egg-pixel";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",((Math.random()-.5)*230)+"px");el.style.setProperty("--y",((Math.random()-.5)*116)+"px");el.style.setProperty("--pw",(8+Math.random()*20)+"px");el.style.setProperty("--ph",(4+Math.random()*8)+"px");el.style.setProperty("--pc",PIXELS[i%PIXELS.length]);document.body.appendChild(el);el.addEventListener("animationend",()=>el.remove())}};
   logo.addEventListener("click",e=>{
     if(document.body.classList.contains("has"))return;
     e.preventDefault();
@@ -802,7 +813,7 @@ function formMenu(){
     const els=[...links,tx],from=els.map(e=>[e.getBoundingClientRect(),getComputedStyle(e).opacity]),b0=bg.getBoundingClientRect(),p0=pill.getBoundingClientRect();
     [bg,...els].forEach(e=>e.getAnimations().forEach(x=>x.cancel()));
     box.scrollTop=0;m.classList.toggle("open",o);tx.setAttribute("aria-expanded",o);tabs(o);if(!o)name(tx);
-    if(calm.matches)return;
+    if(calm.matches||document.documentElement.classList.contains("no-gl"))return;
     const opt={duration:420,easing:"cubic-bezier(.33,1,.68,1)"},p1=pill.getBoundingClientRect();
     bg.animate([{width:b0.width+"px",height:b0.height+"px"},{width:p1.width+"px",height:p1.height+"px"}],opt);
     els.forEach((e,i)=>{const [r,op]=from[i],n=e.getBoundingClientRect();

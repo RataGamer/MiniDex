@@ -6651,3 +6651,24 @@ input[type="range"].bt-tb-ev-range {
     max-width: 52px;
   }
 }
+
+html.no-gl .bt-wrap *,
+html.no-gl .bt-wrap *::before,
+html.no-gl .bt-wrap *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+}
+
+html.no-gl .bt-wrap img {
+  filter: none !important;
+}
+
+html.no-gl .bt-settings-card,
+html.no-gl .bt-lobby-inner.bt-zen-wrap,
+html.no-gl .bt-modal-card,
+html.no-gl .bt-tooltip,
+html.no-gl .bt-move-tip {
+  background: rgba(14, 14, 18, .96);
+  box-shadow: none;
+}
