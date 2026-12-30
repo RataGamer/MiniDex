@@ -662,7 +662,7 @@ export class TooltipCard {
         <div><span>Prioridad</span><b>${mv.priority > 0 ? '+' : ''}${mv.priority}</b></div>
       </div>
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
-      <ul class="dt bt-tip-pills"></ul>
+      <ul class="dt bt-tip-pills">${champOv?.pills?.length ? champOv.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('') : ''}</ul>
     `;
   }
 
@@ -692,7 +692,7 @@ export class TooltipCard {
     return `
       <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Habilidad</span></div>
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
-      <ul class="dt bt-tip-pills"></ul>
+      <ul class="dt bt-tip-pills">${champAb?.pills?.length ? champAb.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('') : ''}</ul>
     `;
   }
 

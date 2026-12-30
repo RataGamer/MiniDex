@@ -25,6 +25,7 @@ html.no-gl #more{background:rgba(16,16,18,.92)}
 html.no-gl .art,html.no-gl .r3{filter:none!important}
 html.no-gl #logo b{filter:none!important;color:transparent;-webkit-text-stroke:1.5px #f0f0f0;top:0}
 html.no-gl.themed #logo b{filter:none!important;-webkit-text-stroke:0;color:var(--p);background:none}
+html.no-gl.egg-glitch #logo b{filter:none!important;-webkit-text-stroke:0;color:var(--p);background:none}
 html.no-gl .t1.sc th{background:var(--bg2)!important}
 html.no-gl .card{content-visibility:auto;contain-intrinsic-size:auto 240px}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
@@ -307,7 +308,7 @@ body.battle-mode main{max-width:none;width:100%;padding:6px 24px 14px;display:fl
 @media(min-width:961px) and (min-height:680px){body.battle-mode{height:100vh;height:100dvh;overflow:hidden}}
 @media(max-width:600px){body.battle-mode #top{padding:10px 12px 4px}body.battle-mode main{padding:4px 10px 24px}body.battle-mode #logo{font-size:23px}.home-shortcuts{gap:8px;margin-top:14px}.home-chip{padding:6px 12px;font-size:12px}}
 </style>
-  <script type="module" crossorigin src="./assets/index-BCDdT91x.js"></script>
+  <script type="module" crossorigin src="./assets/index-Bjc-h6ML.js"></script>
 </head>
 <body>
 <div id="aura"></div><canvas id="auragl"></canvas>
@@ -642,17 +643,7 @@ function theme(t,syncAura=true){const r=document.documentElement.style,K=["--a",
   const v={"--a":hsl2rgb(h,S,62).join(","),"--p":`hsl(${h} ${S}% 62%)`,"--p2":`hsl(${h} ${S}% 48%)`,"--l1":`hsl(${h} 35% 20%)`,"--l2":`hsl(${h} 30% 15%)`,"--bg2":`hsl(${h} 35% 8%)`,"--g1":`hsl(${h} ${s1}% 14%)`,"--g2":`hsl(${h} 40% 4%)`,"--g3":`hsl(${h2} ${s2}% 16%)`,"--mu":`hsl(${h} 15% 65%)`,"--tx":`hsl(${h} 30% 94%)`};
   for(const k in v)r.setProperty(k,v[k]);if(syncAura)auraSoon()}
 
-let navTok=0,fallbackLayoutTimer=0,fallbackLayoutTop=null,fallbackLayoutHandler=null;
-function snapFallbackAfterLayout(){
-  const top=$("#top");
-  if(fallbackLayoutTop&&fallbackLayoutHandler)fallbackLayoutTop.removeEventListener("transitionend",fallbackLayoutHandler);
-  clearTimeout(fallbackLayoutTimer);
-  fallbackLayoutTop=top;
-  fallbackLayoutHandler=e=>{if(e.target===top&&e.propertyName==="padding-top")finish()};
-  const finish=()=>{clearTimeout(fallbackLayoutTimer);top.removeEventListener("transitionend",fallbackLayoutHandler);fallbackLayoutTop=null;fallbackLayoutHandler=null;placeAura()};
-  top.addEventListener("transitionend",fallbackLayoutHandler);
-  fallbackLayoutTimer=setTimeout(finish,460);
-}
+let navTok=0;
 const isCur=t=>t===navTok;
 const decId=s=>{try{return decodeURIComponent(s||"")}catch(_){return s||""}};
 async function route(){
@@ -1769,7 +1760,7 @@ async function objeto(id,my=navTok){
   const L=[];let prevKey=null;
   const pickMove=g=>{if(!moveByGen.size)return null;const ks=[...moveByGen.keys()].sort((a,b)=>a-b);let b=null;for(const k of ks)if(k<=g)b=moveByGen.get(k);return b||moveByGen.get(ks[0])};
   for(const g of gens){const mv=pickMove(g),t=flavor(o.flavor_text_entries,g)||"",key=(mv?mv.id:"")+"|"+t;if(key!==prevKey){L.push(g);prevKey=key}}
-  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${o.sprites.default}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${CAT_OBJ[o.category.name]||pretty(o.category.name)}</span>`)}</div>
+  V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${esc(o.sprites.default)}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${CAT_OBJ[o.category.name]||pretty(o.category.name)}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ig",L)}</div><p id="ie"></p><ul class="dt" id="idt"></ul></div></div>`;
   let drawTok=0;

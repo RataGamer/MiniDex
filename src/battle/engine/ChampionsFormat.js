@@ -119,40 +119,62 @@ export const CHAMPIONS_MOVE_OVERRIDES = {
     secondaryChance: 30,
     slicing: true,
     desc: 'Ataca al objetivo con garras venenosas. Tiene un 30 % de probabilidad de envenenar, paralizar o dormir al objetivo. Movimiento cortante.',
+    pills: [['30 %', 'Envenena, paraliza o duerme al objetivo'], ['Cortante', 'Movimiento cortante (+50 % con Cortante)']],
   },
   rockslide: {
     accuracy: 95,
     secondaryChance: 20,
     desc: 'Lanza grandes rocas a los rivales. Tiene un 20 % de probabilidad de hacer retroceder.',
+    pills: [['20 %', 'Amedrenta al objetivo']],
   },
   screech: {
     accuracy: 100,
     desc: 'Emite un chillido insoportable que baja mucho la Defensa del objetivo.',
+    pills: [['Siempre', 'Baja mucho la Defensa del objetivo (−2)']],
   },
   metalsound: {
     accuracy: 100,
     desc: 'Emite un sonido metálico horrible que baja mucho la Defensa Especial del objetivo.',
+    pills: [['Siempre', 'Baja mucho la Def. Esp. del objetivo (−2)']],
   },
   steelwing: {
     accuracy: 100,
     desc: 'Golpea al objetivo con alas de acero. Puede subir la Defensa del usuario (10 %).',
+    pills: [['10 %', 'Sube la Defensa del usuario (+1)']],
   },
   frostbreath: {
     accuracy: 100,
     desc: 'Lanza un aliento gélido que siempre asesta un golpe crítico.',
+    pills: [['Crítico', 'Siempre asesta golpe crítico']],
   },
 };
 
 export const CHAMPIONS_ABILITY_OVERRIDES = {
   stalwart: {
     desc: 'Ignora los movimientos y habilidades que desvían ataques y también atraviesa Sustituto.',
+    pills: [['Ignora', 'Ignora redirección y atraviesa Sustituto']],
   },
   flashfire: {
     desc: 'Inmune a ataques de tipo Fuego; al recibir uno, potencia un 50 % sus ataques de Fuego (persiste tras Megaevolucionar).',
+    pills: [['×0', 'Inmune a ataques de tipo Fuego'], ['+50 %', 'Potencia sus ataques de Fuego (persiste tras Megaevolucionar)']],
   },
 };
 
 const CHAMPIONS_FORMAT_EVENTS = {
+  onUpdate(pokemon) {
+    if (pokemon?.volatiles?.flashfire) pokemon.m.championsFlashFire = true;
+  },
+  onSwitchOut(pokemon) {
+    if (pokemon?.m) delete pokemon.m.championsFlashFire;
+  },
+  onFaint(pokemon) {
+    if (pokemon?.m) delete pokemon.m.championsFlashFire;
+  },
+  onAfterMega(pokemon) {
+    if (pokemon?.m?.championsFlashFire && !pokemon.volatiles?.flashfire) {
+      pokemon.addVolatile('flashfire');
+    }
+  },
   onModifyMove(move, pokemon) {
     const ov = CHAMPIONS_MOVE_OVERRIDES[move.id];
     if (ov) {
@@ -656,6 +678,7 @@ export const CHAMPIONS_REG_MD_POOL = [
   { tier: 'A', species: 'Ceruledge', items: ['Focus Sash', 'Clear Amulet', 'Weakness Policy'], ability: 'Flash Fire', nature: 'Adamant', evs: { hp: 4, atk: 252, spe: 252 }, moves: ['Bitter Blade', 'Poltergeist', 'Shadow Sneak', 'Protect'], flexMoves: ['Swords Dance', 'Close Combat', 'Bulk Up'] },
   { tier: 'A', species: 'Baxcalibur', items: ['Loaded Dice', 'Clear Amulet', 'Assault Vest'], ability: 'Thermal Exchange', nature: 'Adamant', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Glaive Rush', 'Icicle Spear', 'Ice Shard', 'Protect'], flexMoves: ['Dragon Dance', 'Scale Shot', 'Earthquake'] },
   { tier: 'A', species: 'Landorus-Therian', items: ['Choice Scarf', 'Assault Vest', 'Rocky Helmet'], ability: 'Intimidate', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['Stomping Tantrum', 'Rock Slide', 'U-turn', 'Protect'], flexMoves: ['Earthquake', 'Taunt', 'Sandsear Storm'] },
+  { tier: 'A', species: 'Excadrill', items: ['Focus Sash', 'Clear Amulet', 'Life Orb'], ability: 'Sand Rush', nature: 'Jolly', evs: { atk: 252, spd: 4, spe: 252 }, moves: ['High Horsepower', 'Iron Head', 'Rock Slide', 'Protect'], flexMoves: ['Earthquake', 'Swords Dance', 'Stomping Tantrum'] },
   { tier: 'A', species: 'Entei', items: ['Choice Band', 'Assault Vest', 'Clear Amulet'], ability: 'Inner Focus', nature: 'Adamant', evs: { hp: 4, atk: 252, spe: 252 }, moves: ['Sacred Fire', 'Extreme Speed', 'Stomping Tantrum', 'Crunch'], flexMoves: ['Stone Edge', 'Snarl', 'Protect'] },
   { tier: 'A', species: 'Milotic', items: ['Maranga Berry', 'Sitrus Berry', 'Leftovers'], ability: 'Competitive', nature: 'Calm', evs: { hp: 252, def: 132, spd: 124 }, moves: ['Muddy Water', 'Icy Wind', 'Recover', 'Protect'], flexMoves: ['Scald', 'Ice Beam', 'Haze'] },
   { tier: 'A', species: 'Rotom-Wash', items: ['Sitrus Berry', 'Leftovers', 'Safety Goggles'], ability: 'Levitate', nature: 'Modest', evs: { hp: 252, spa: 156, spd: 100 }, moves: ['Hydro Pump', 'Thunderbolt', 'Will-O-Wisp', 'Protect'], flexMoves: ['Volt Switch', 'Nasty Plot', 'Dark Pulse'] },

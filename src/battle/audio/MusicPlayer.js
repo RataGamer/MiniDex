@@ -931,6 +931,7 @@ export class MusicPlayer {
   setBattleMood(mood) {
     const next = mood === 'quiet' || mood === 'chant' ? mood : 'normal';
     this._mood = next;
+    if (this._fadeTimer || this._fadeInterval) return;
     if (!this._ctx || !this._activeStem || !this._stemBuffers || this._engine !== 'webaudio') return;
     const targetKey = next === 'quiet' && this._stemBuffers.quiet
       ? 'quiet'
