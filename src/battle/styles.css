@@ -6248,6 +6248,17 @@ html.no-gl .bt-wrap img {
   filter: none !important;
 }
 
+html.no-gl .bt-unit.fnt .bt-sprite,
+html.no-gl .bt-unit.anim-fnt .bt-sprite {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html.no-gl .bt-fx-layer {
+  display: none !important;
+}
+
 .bt-wrap :is(button, a, select, input[type="range"], [tabindex]):focus-visible {
   outline: 2px solid var(--p);
   outline-offset: 2px;

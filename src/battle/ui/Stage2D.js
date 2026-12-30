@@ -665,7 +665,7 @@ export class Stage2D {
   }
 
   _spawnAttackFx(ev, mySide) {
-    if (this._reducedMotion?.matches) return;
+    if (this._reducedMotion?.matches || (typeof document !== 'undefined' && document.documentElement?.classList.contains('no-gl'))) return;
     const arena = this.container.querySelector('.bt-arena');
     const fxLayer = this.container.querySelector('.bt-fx-layer');
     if (!arena || !fxLayer) return;

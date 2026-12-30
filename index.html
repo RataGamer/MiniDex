@@ -39,8 +39,15 @@ body:not(.has) #logo{font-size:48px;margin-bottom:34px}
 #q::placeholder{color:var(--mu)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--p);outline-offset:2px}
 main{max-width:1000px;margin:0 auto;padding:10px 16px 80px}
-.card{border-top:1px solid var(--l2);padding:26px 4px;animation:in .45s backwards}.card:first-child{border:0}
-@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.card{position:relative;padding:26px 4px;--cd:0ms}
+.card:nth-child(2){--cd:130ms}.card:nth-child(3){--cd:260ms}.card:nth-child(4){--cd:390ms}.card:nth-child(5){--cd:520ms}.card:nth-child(n+6){--cd:620ms}
+.card+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:rgba(var(--a),.26);transform-origin:center center}
+main.v-enter .card+.card::before{animation:cardLine 1.9s cubic-bezier(.22,1,.36,1) backwards;animation-delay:var(--cd)}
+main.v-enter .card>*{animation:in .74s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--cd) + 70ms)}
+main.v-enter .card:first-child>*{animation-delay:var(--cd)}
+@keyframes cardLine{0%{transform:scaleX(0);background:var(--p);box-shadow:0 0 10px rgba(var(--a),.5)}35%{transform:scaleX(1);background:var(--p);box-shadow:0 0 8px rgba(var(--a),.42)}100%{transform:scaleX(1);background:rgba(var(--a),.26);box-shadow:none}}
+@keyframes in{0%{opacity:0;transform:translateY(38px) scale(.985);filter:blur(5.5px)}30%{opacity:.82}72%{filter:none}100%{opacity:1;transform:none;filter:none}}
+@media(prefers-reduced-motion:reduce){main.v-enter .card+.card::before,main.v-enter .card>*{animation:none}}
 h1{font-size:28px;font-weight:700}h2{font-size:17px;margin-bottom:12px;color:var(--p)}
 .mu{color:var(--mu)}.row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .btn{cursor:pointer;transition:.2s}
@@ -60,8 +67,12 @@ th,td{padding:7px 8px;text-align:left;border-bottom:1px solid rgba(255,255,255,.
 th{color:var(--p);position:sticky;top:0;background:var(--bg2)}
 tr.r:hover{background:rgba(var(--a),.12)}
 .scroll{max-height:460px;overflow:auto;border-radius:8px}
-.sk{height:120px;border-radius:16px;margin-bottom:18px;background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(var(--a),.12),rgba(255,255,255,.03));background-size:200%;animation:sk 1.2s infinite}
-@keyframes sk{to{background-position:-200%}}
+.mdx-ld{display:grid;place-items:center;padding:72px 0;animation:ldIn .28s ease backwards}
+.mdx-ld i{width:24px;height:24px;border-radius:50%;border:2px solid rgba(var(--a),.18);border-top-color:var(--p);animation:ldSpin .75s linear infinite}
+@keyframes ldIn{from{opacity:0}to{opacity:1}}
+@keyframes ldSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.mdx-ld i{animation:none}}
+#mvt2{min-height:200px}
 .evo{display:flex;align-items:center;gap:0;flex-wrap:wrap}.br{display:flex;flex-direction:column;gap:10px}
 .br>.evo{flex-wrap:nowrap}.br>.evo>.ea{flex:1 1 auto;min-width:170px}
 #ev>.evo{justify-content:center}.evo>.mini{flex:none;width:132px;min-width:0}
@@ -74,22 +85,18 @@ html.themed #logo b{top:0;background:linear-gradient(115deg,var(--p2) 0%,var(--p
 @keyframes miniGlow{0%,100%{filter:drop-shadow(0 0 8px rgba(var(--a),.28))}50%{filter:drop-shadow(0 0 18px rgba(var(--a),.62))}}
 @media(prefers-reduced-motion:reduce){html.themed #logo b{animation:none;filter:drop-shadow(0 0 10px rgba(var(--a),.38))}}
 #logo i{font-style:normal;color:#f0f0f0}
-body:not(.has) #logo{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-#logo.egg-bounce{animation:eggBounce .36s cubic-bezier(.22,1.4,.45,1)}
-@keyframes eggBounce{0%{transform:translateY(0)}28%{transform:translateY(4px)}62%{transform:translateY(-2px)}100%{transform:translateY(0)}}
-#logo.egg-glitch-in{animation:eggGlitchIn .46s steps(2,end)}
-@keyframes eggGlitchIn{0%{transform:translate(0);text-shadow:none}15%{transform:translate(-5px,1px) skewX(-7deg);text-shadow:3.5px 0 #fff,-3.5px 0 #8c96ab}30%{transform:translate(4px,-1px) skewX(6deg);text-shadow:-4px 0 #fff,4px 0 #8c96ab}48%{transform:translate(-3px,2px);text-shadow:2.5px 0 #fff,-2.5px 0 #8c96ab}66%{transform:translate(3px,-2px) skewX(-4deg);text-shadow:-2.5px 0 #fff,2.5px 0 #8c96ab}84%{transform:translate(-1px,0);text-shadow:1.5px 0 #fff,-1.5px 0 #8c96ab}100%{transform:translate(0);text-shadow:none}}
-#logo.egg-glitch-out{animation:eggGlitchOut .3s steps(2,end)}
-@keyframes eggGlitchOut{0%{transform:translate(0);opacity:1}35%{transform:translate(3px,-1px) skewX(4deg);text-shadow:2px 0 #fff,-2px 0 #8c96ab;opacity:.75}70%{transform:translate(-2px,1px);opacity:.9}100%{transform:translate(0);opacity:1;text-shadow:none}}
+body:not(.has) #logo{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transform-origin:center 82%;touch-action:manipulation}
 html.egg-glitch #logo b{top:0;background:linear-gradient(110deg,#d8dbe3 0%,#fff 34%,#7f8594 66%,#d8dbe3 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:miniFlow 3.8s ease-in-out infinite,miniGlow 3.2s ease-in-out infinite}
-html.egg-glitch #logo i{color:#f2f2f5;text-shadow:1.5px 0 rgba(220,230,255,.45),-1.5px 0 rgba(180,185,205,.4)}
+html.egg-glitch #logo i{color:#f4f6fa;text-shadow:none}
 html.egg-glitch #q{border-color:rgba(var(--a),.56);box-shadow:0 0 28px rgba(var(--a),.2)}
-.egg-star{position:fixed;width:var(--sz,10px);height:var(--sz,10px);background:var(--sc,#fff);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);pointer-events:none;z-index:30;filter:drop-shadow(0 0 6px var(--sc,#fff));animation:eggStar var(--dur,.64s) cubic-bezier(.16,1,.3,1) forwards}
-@keyframes eggStar{0%{opacity:0;transform:translate(-50%,-50%) scale(0) rotate(0deg)}24%{opacity:.95;transform:translate(calc(-50% + var(--x) * .38),calc(-50% + var(--y) * .38)) scale(1.1) rotate(32deg)}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(.3) rotate(120deg)}}
-.egg-pixel{position:fixed;width:var(--pw,12px);height:var(--ph,6px);background:var(--pc,#fff);pointer-events:none;z-index:30;animation:eggPixel .56s steps(4,end) forwards}
-@keyframes eggPixel{0%{opacity:0;transform:translate(calc(-50% + var(--x) * .35),calc(-50% + var(--y) * .35))}24%{opacity:.92}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y)))}}
-.egg-ring{position:fixed;width:24px;height:24px;border-radius:50%;border:2px solid var(--rc,#e6e8f0);pointer-events:none;z-index:30;transform:translate(-50%,-50%) scale(.4);opacity:.85;animation:eggRing .72s cubic-bezier(.16,1,.3,1) forwards}
-@keyframes eggRing{0%{opacity:.82;transform:translate(-50%,-50%) scale(.5);border-width:2.2px}100%{opacity:0;transform:translate(-50%,-50%) scale(10.5);border-width:.5px}}
+.egg-spark{position:fixed;width:4px;height:4px;border-radius:99px;background:#fff;box-shadow:0 0 8px rgba(226,236,255,.95);pointer-events:none;z-index:30;animation:eggSpark var(--dur,.52s) cubic-bezier(.16,1,.3,1) forwards}
+@keyframes eggSpark{0%{opacity:0;transform:translate(-50%,-50%) scale(1.2)}20%{opacity:.95}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.1)}}
+.egg-ring{position:fixed;width:28px;height:28px;border-radius:50%;border:1.5px solid rgba(235,240,255,var(--op,.85));pointer-events:none;z-index:30;transform:translate(-50%,-50%) scale(.45);opacity:var(--op,.85);animation:eggRing var(--dur,.68s) cubic-bezier(.16,1,.3,1) forwards}
+@keyframes eggRing{0%{opacity:var(--op,.85);transform:translate(-50%,-50%) scale(.45);border-width:2px}100%{opacity:0;transform:translate(-50%,-50%) scale(var(--sc,9.5));border-width:.5px}}
+.egg-flare{position:fixed;width:120px;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,#fff,rgba(200,218,255,.92),#fff,transparent);box-shadow:0 0 18px rgba(230,238,255,.95),0 0 36px rgba(165,180,252,.55);pointer-events:none;z-index:30;transform:translate(-50%,-50%) scaleX(.1);animation:eggFlare .56s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes eggFlare{0%{opacity:0;transform:translate(-50%,-50%) scaleX(.12) scaleY(2.2)}24%{opacity:1;transform:translate(-50%,-50%) scaleX(2.9) scaleY(1.1)}100%{opacity:0;transform:translate(-50%,-50%) scaleX(4.1) scaleY(.25)}}
+.egg-glow{position:fixed;width:220px;height:68px;border-radius:99px;background:radial-gradient(ellipse at center,rgba(232,238,255,var(--op,.28)),transparent 72%);pointer-events:none;z-index:0;transform:translate(-50%,-50%) scale(.85);animation:eggGlow .46s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes eggGlow{0%{opacity:0;transform:translate(-50%,-50%) scale(.82)}28%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.18)}}
 .tp{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:13px;transition:.2s}
 .tp:hover{transform:translateY(-2px);border-color:var(--tc,var(--p));background:color-mix(in srgb,var(--tc,rgb(var(--a))) 16%,transparent);opacity:1!important}.tp i{width:9px;height:9px;border-radius:50%}.tp[data-tx]{cursor:help}
 .er{display:flex;gap:16px;align-items:center;padding:12px 4px;border-top:1px solid var(--l2);transition:background .2s}.er:first-child{border:0}.er:hover{background:rgba(var(--a),.06)}
@@ -240,7 +247,7 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .sw2{display:inline-flex;padding:3px;border:1px solid var(--l1);border-radius:99px;background:rgba(255,255,255,.04);font-size:12px}.sw2 button{border:0;background:none;color:var(--tx);font:inherit;padding:5px 13px;border-radius:99px;cursor:pointer;transition:background .25s,color .25s}.sw2 button.on{background:var(--p);color:#0c0d06;font-weight:700}.sw2 button:hover:not(.on){color:var(--p)}
 .tp.hl{border-color:var(--p);background:rgba(var(--a),.2);box-shadow:0 0 18px rgba(var(--a),.45)}.tp.wt{border-style:dashed;border-color:var(--p)}.tag{display:inline-flex;align-items:center;font-size:10px;font-weight:700;color:#0c0d06;background:var(--p);border-radius:99px;padding:1px 8px;line-height:1.4}
 .mini.cur{border-color:rgba(var(--a),.6);box-shadow:0 0 30px -8px rgba(var(--a),.6)}
-.mvh{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}.mvh h2{margin:0}.mch{color:var(--p);transition:transform .3s}.mvh.open .mch{transform:rotate(180deg)}#mvb{margin-top:14px;animation:in .3s}
+.mvh{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:1;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}.mvh h2{margin:0}.mch{color:var(--p);transition:transform .3s}.mvh.open .mch{transform:rotate(180deg)}#mvb{margin-top:14px}
 .ph .pq{margin-left:auto}
 .mvf{display:flex;flex-wrap:wrap;gap:6px}.mvf .btn{padding:4px 11px;font-size:12px}
 th.s{cursor:pointer;user-select:none;white-space:nowrap}th.s:hover{color:var(--tx)}th.s.on::after{content:" ▾";font-size:10px}th.s.on.asc::after{content:" ▴"}
@@ -362,7 +369,7 @@ const safeUrl=u=>typeof u==="string"&&/^https?:\/\//i.test(u)?esc(u):"";
 const safeSlug=raw=>{const s=String(raw??"").trim();if(!s||/[\/\\?#\u0000-\u001f]|\.\./.test(s))throw new Error(404);return encodeURIComponent(s)};
 const en=(arr,k="effect")=>{const e=(arr||[]).find(x=>x.language.name==="en");return e?e[k]:""};
 const nm=o=>{const f=l=>(o.names.find(n=>n.language.name===l)||{}).name;return [f("es")||pretty(o.name),f("en")||pretty(o.name)]};
-const sky=()=>V.innerHTML='<div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+const sky=()=>V.innerHTML='<div class="mdx-ld" role="status" aria-label="Cargando"><i></i></div>';
 const REG=["Kanto","Johto","Hoenn","Sinnoh","Teselia","Kalos","Alola","Galar","Paldea"];
 const RN=["I","II","III","IV","V","VI","VII","VIII","IX"];
 const GN=n=>RN.indexOf(roman(n))+1||1;
@@ -655,8 +662,9 @@ addEventListener("load",()=>{placeAura();auraSoon(true)});
 if(document.fonts)document.fonts.ready.then(()=>{placeAura();auraSoon(true)});
 
 function theme(t,syncAura=true){const r=document.documentElement.style,K=["--a","--p","--p2","--l1","--l2","--bg2","--g1","--g2","--g3","--mu","--tx"];
-  if(!t||!Object.hasOwn(TIPOS,t)){_themeRgb=null;document.documentElement.classList.remove("themed");K.forEach(k=>r.removeProperty(k));if(syncAura)auraSoon();return}
+  if(!t||!Object.hasOwn(TIPOS,t)){_themeRgb=null;document.documentElement.classList.remove("themed");K.forEach(k=>r.removeProperty(k));try{sessionStorage.removeItem("mdx_t")}catch(_){}if(syncAura)auraSoon();return}
   document.documentElement.classList.add("themed");
+  try{sessionStorage.setItem("mdx_t",JSON.stringify({h:location.hash,t}))}catch(_){}
   const [h,x]=hs(TIPOS[t][1]),S=Math.max(30,Math.min(x,85)),Lp=(h>=215&&h<=285)?68:62;
   const dh=(h>=22&&h<=62)?-10:12,h2=(h+dh+360)%360,s1=Math.round(Math.min(54,Math.max(22,S*0.58))),s2=Math.round(Math.min(60,Math.max(18,S*0.64)));
   _themeRgb={a:hsl2rgb(h,s1,14).map(c=>c/255),a2:hsl2rgb(h2,s2,16).map(c=>c/255),b:hsl2rgb(h,40,4).map(c=>c/255)};
@@ -675,7 +683,7 @@ async function route(){
   const isHome=!isBattle&&(!k||!id);
   const wasBattle=document.body.classList.contains("battle-mode");
   const allowAnim=!noGL&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const fromHome=!hadContent&&!isHome&&!isBattle&&allowAnim;
+  const fromHome=my>1&&!hadContent&&!isHome&&!isBattle&&allowAnim;
   const toHome=hadContent&&isHome&&!wasBattle&&allowAnim;
   const logoEl=(fromHome||toHome)?$("#logo"):null,sbEl=(fromHome||toHome)?$("#sb"):null;
   const y0Logo=logoEl?logoEl.getBoundingClientRect().top:0;
@@ -687,6 +695,7 @@ async function route(){
     document.body.classList.remove("battle-mode");
   }
   if(isBattle){
+    V.classList.remove("v-enter");
     V.style.opacity="";
     document.body.classList.add("has","battle-mode");
     theme(null,!noGL);
@@ -697,11 +706,11 @@ async function route(){
     else window.__MINIDEX_PENDING_BATTLE__=my;
     return;
   }
-  if(isHome){home();V.style.opacity=""}
+  if(isHome){V.classList.remove("v-enter");home();V.style.opacity=""}
   document.body.classList.toggle("has",!isHome);
-  theme(null,!noGL);
+  if(isHome)theme(null,!noGL);
   window.scrollTo({top:0});
-  placeAura();
+  auraSoon(my===1);
   if(isHome){
     if(toHome){
       const scEl=$(".home-shortcuts");
@@ -722,29 +731,14 @@ async function route(){
     const riseOpts={duration:360,easing:"cubic-bezier(.22,1,.36,1)"};
     if(logoEl&&Math.abs(dyLogo)>1)logoEl.animate([{transform:`translateY(${dyLogo}px) scale(1.18)`},{transform:"none"}],riseOpts);
     if(sbEl&&Math.abs(dySb)>1)sbEl.animate([{transform:`translateY(${dySb}px)`},{transform:"none"}],riseOpts);
-    V.style.opacity="0";
-    let done=false;
-    const loadP=(async()=>{
-      await ensureIdx();
-      if(!isCur(my))return;
-      await (ROUTES[k]||(()=>{throw new Error(404)}))(id,my);
-    })().catch(e=>{
-      if(!isCur(my))return;
-      document.title="No encontrado · MiniDex";
-      V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${esc(k)}/${esc(id)}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`;
-    }).finally(()=>{done=true});
-    await new Promise(r=>setTimeout(r,320));
-    if(!isCur(my)){V.style.opacity="";return}
-    if(!done)sky();
-    V.style.opacity="";
-    V.animate([{opacity:0,transform:"translateY(14px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.22,1,.36,1)"});
-    await loadP;
-    return;
   }
+  V.classList.toggle("v-enter",fromHome);
   V.style.opacity="";
-  sky();await ensureIdx();if(!isCur(my))return;
-  try{await (ROUTES[k]||(()=>{throw new Error(404)}))(id,my)}
-  catch(e){if(!isCur(my))return;document.title="No encontrado · MiniDex";V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${esc(k)}/${esc(id)}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`}
+  V.innerHTML="";
+  const skT=setTimeout(()=>{if(isCur(my))sky()},140);
+  try{await ensureIdx();if(!isCur(my))return;await (ROUTES[k]||(()=>{throw new Error(404)}))(id,my)}
+  catch(e){if(!isCur(my))return;theme(null);document.title="No encontrado · MiniDex";V.innerHTML=`<div class="card"><h1>No encontrado</h1><p class="mu">No existe «${esc(k)}/${esc(id)}» (${e.message==404||e.message==="404"?"error 404":"no se pudo cargar: revisa tu conexión"}). Prueba con el buscador.</p></div>`}
+  finally{clearTimeout(skT)}
 }
 
 const tip=document.createElement("div");tip.id="tip";tip.setAttribute("role","tooltip");document.body.appendChild(tip);
@@ -765,44 +759,103 @@ if(matchMedia("(hover: none)").matches){let armed=null;
     const t=e.target.closest("tr.r[title],.xb[title],.pcat[title],.tcp[title]");
     if(t&&!e.target.closest("a,button"))showTip(t,"",t.title)});
   addEventListener("scroll",()=>tip.classList.remove("on"),{passive:true,capture:true})}
-let eggActive=false,eggStreak=0,eggLast=0,eggLockUntil=0,eggTimer=0;
+let eggActive=false,eggStreak=0,eggLast=0,eggLockUntil=0,eggTimer=0,stopLogoSpring=()=>{};
 function clearEgg(syncAura=false){
   clearTimeout(eggTimer);
-  const was=eggActive;
+  const was=eggActive,logo=$("#logo");
   eggActive=false;eggStreak=0;eggLast=0;eggLockUntil=0;
   document.documentElement.classList.remove("egg-glitch");
+  stopLogoSpring();
+  if(logo){logo.style.transform="";logo.style.transition="";logo.style.filter=""}
   if(was)theme(null,syncAura);
 }
 (()=>{
   const logo=$("#logo");if(!logo)return;
   const VARS={"--a":"230,232,240","--p":"#f2f4f8","--p2":"#8c92a0","--l1":"#3a3a40","--l2":"#28282e","--bg2":"#121216","--g1":"#38383d","--g2":"#060608","--g3":"#222228","--tx":"#f4f5f8","--mu":"#a4a8b4"};
-  const STARS=["#ffffff","#dfe3ec"];
-  const PIXELS=["#ffffff","#c4c9d4","#7e8494","#484d59"];
-  const restart=cls=>{logo.classList.remove("egg-bounce","egg-glitch-in","egg-glitch-out");void logo.offsetWidth;logo.classList.add(cls)};
-  const center=()=>{const r=logo.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
   const calm=matchMedia("(prefers-reduced-motion: reduce)");
-  const dropAfter=el=>{el.addEventListener("animationend",()=>el.remove());setTimeout(()=>el.remove(),1200)};
-  const ring=color=>{if(calm.matches||document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center(),el=document.createElement("div");el.className="egg-ring";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--rc",color);document.body.appendChild(el);dropAfter(el)};
-  const stars=n=>{if(calm.matches||document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div"),a=Math.random()*Math.PI*2,d=42+Math.random()*42;el.className="egg-star";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",Math.cos(a)*d+"px");el.style.setProperty("--y",Math.sin(a)*d*.64+"px");el.style.setProperty("--sz",(8+Math.random()*5)+"px");el.style.setProperty("--sc",STARS[i%STARS.length]);el.style.setProperty("--dur",(.56+Math.random()*.18)+"s");document.body.appendChild(el);dropAfter(el)}};
-  const pixels=n=>{if(calm.matches||document.documentElement.classList.contains("no-gl"))return;const [cx,cy]=center();for(let i=0;i<n;i++){const el=document.createElement("div");el.className="egg-pixel";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--x",((Math.random()-.5)*230)+"px");el.style.setProperty("--y",((Math.random()-.5)*116)+"px");el.style.setProperty("--pw",(8+Math.random()*20)+"px");el.style.setProperty("--ph",(4+Math.random()*8)+"px");el.style.setProperty("--pc",PIXELS[i%PIXELS.length]);document.body.appendChild(el);dropAfter(el)}};
+  const canAnim=()=>!calm.matches&&!document.documentElement.classList.contains("no-gl");
+  const center=()=>{const r=logo.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};
+  const biasOf=e=>{const r=logo.getBoundingClientRect();return Math.max(-1,Math.min(1,(e.clientX-(r.left+r.width/2))/Math.max(1,r.width/2)))};
+  const dropAfter=el=>{el.addEventListener("animationend",()=>el.remove());setTimeout(()=>el.remove(),1000)};
+  const spawnRing=(sc=9.5,op=.85,dur=.68)=>{if(!canAnim())return;const [cx,cy]=center(),el=document.createElement("div");el.className="egg-ring";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--sc",sc);el.style.setProperty("--op",op);el.style.setProperty("--dur",dur+"s");document.body.appendChild(el);dropAfter(el)};
+  const spawnSparks=(n,spread=1)=>{if(!canAnim())return;const [cx,cy]=center();for(let i=0;i<n;i++){const a=(Math.PI*2*i)/n+(Math.random()-.5)*.4,d=(46+Math.random()*54)*spread,el=document.createElement("div");el.className="egg-spark";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--dx",Math.cos(a)*d+"px");el.style.setProperty("--dy",Math.sin(a)*d*.62+"px");el.style.setProperty("--dur",(.42+Math.random()*.18)+"s");document.body.appendChild(el);dropAfter(el)}};
+  const spawnFlare=()=>{if(!canAnim())return;const [cx,cy]=center(),el=document.createElement("div");el.className="egg-flare";el.style.left=cx+"px";el.style.top=cy+"px";document.body.appendChild(el);dropAfter(el)};
+  const spawnGlow=(op=.28)=>{if(!canAnim())return;const [cx,cy]=center(),el=document.createElement("div");el.className="egg-glow";el.style.left=cx+"px";el.style.top=cy+"px";el.style.setProperty("--op",op);document.body.appendChild(el);dropAfter(el)};
+  const REST={sx:1,sy:1,ty:0,rot:0,sk:0};
+  const EPS={sx:.0015,sy:.0015,ty:.08,rot:.05,sk:.05};
+  const VEPS={sx:.008,sy:.008,ty:.5,rot:.3,sk:.3};
+  const S={...REST},T={...REST},V={sx:0,sy:0,ty:0,rot:0,sk:0};
+  const KEYS=["sx","sy","ty","rot","sk"];
+  let spRaf=0,spLast=0;
+  const applySpring=()=>{logo.style.transform=`translateY(${S.ty.toFixed(2)}px) scale(${S.sx.toFixed(4)},${S.sy.toFixed(4)}) rotate(${S.rot.toFixed(2)}deg) skewX(${S.sk.toFixed(2)}deg)`};
+  const tickSpring=now=>{
+    const dt=Math.min(.032,Math.max(.001,(now-spLast)/1000));
+    spLast=now;
+    let moving=false;
+    for(const key of KEYS){
+      const d=S[key]-T[key];
+      const a=-190*d-21*V[key];
+      V[key]+=a*dt;
+      S[key]+=V[key]*dt;
+      if(Math.abs(S[key]-T[key])>EPS[key]||Math.abs(V[key])>VEPS[key])moving=true;
+      else{S[key]=T[key];V[key]=0}
+    }
+    if(moving){applySpring();spRaf=requestAnimationFrame(tickSpring)}
+    else{spRaf=0;const atRest=KEYS.every(k=>S[k]===REST[k]);if(atRest)logo.style.transform="";else applySpring()}
+  };
+  const kickSpring=()=>{if(!spRaf){spLast=performance.now();spRaf=requestAnimationFrame(tickSpring)}};
+  stopLogoSpring=()=>{if(spRaf){cancelAnimationFrame(spRaf);spRaf=0}Object.assign(S,REST);Object.assign(T,REST);for(const k of KEYS)V[k]=0};
+  const releaseToRest=()=>{if(!document.body.classList.contains("has")&&(spRaf||!KEYS.every(k=>S[k]===REST[k]))){Object.assign(T,REST);kickSpring()}};
+  logo.addEventListener("pointerdown",e=>{
+    if(document.body.classList.contains("has")||eggActive||!canAnim())return;
+    const b=biasOf(e);
+    Object.assign(T,{sx:1.025,sy:.93,ty:1.2,rot:b*1.4,sk:-b*2.0});
+    kickSpring();
+  });
+  logo.addEventListener("pointercancel",releaseToRest);
+  logo.addEventListener("pointerleave",releaseToRest);
   logo.addEventListener("click",e=>{
     if(document.body.classList.contains("has"))return;
     e.preventDefault();
-    const now=performance.now();
+    const now=performance.now(),b=biasOf(e);
+    Object.assign(T,REST);
     if(eggActive){
       if(now<eggLockUntil)return;
       clearEgg(true);
-      restart("egg-glitch-out");
-      ring("#e6e6e6");
+      if(canAnim()){
+        Object.assign(S,{sx:.97,sy:1.03,ty:-1,rot:0,sk:0});
+        V.ty=0;V.sy=-.35;
+        applySpring();kickSpring();
+        spawnRing(6,.45,.52);
+      }
       return;
     }
-    eggStreak=(now-eggLast<=230)?eggStreak+1:1;
+    eggStreak=(now-eggLast<=900)?eggStreak+1:1;
     eggLast=now;
     clearTimeout(eggTimer);
-    if(eggStreak<5){
-      restart("egg-bounce");
-      stars(2+(eggStreak>=3?2:1));
-      eggTimer=setTimeout(()=>{if(!eggActive)eggStreak=0},300);
+    if(eggStreak<10){
+      if(canAnim()){
+        const k=eggStreak,p=(k-1)/8;
+        S.sx=Math.max(S.sx,1.025+.04*p);
+        S.sy=Math.min(S.sy,.93-.09*p);
+        S.ty=Math.max(S.ty,1.2+2.2*p);
+        S.rot=b*(1.5+1.8*p);
+        S.sk=-b*(2.0+3.0*p);
+        V.ty=0;
+        V.sy=Math.max(V.sy,.35+.55*p);
+        applySpring();kickSpring();
+        if(k>=3){
+          const glowOps=[0,0,0,.12,.18,.24,.30,.38,.46,.54];
+          spawnGlow(glowOps[k]);
+        }
+        if(k===3||k===4)spawnSparks(2,.68+(k-3)*.08);
+        else if(k===5){spawnRing(3.8,.30,.48);spawnSparks(3,.78)}
+        else if(k===6){spawnRing(4.6,.38,.52);spawnSparks(4,.86)}
+        else if(k===7){spawnRing(5.4,.48,.54);spawnSparks(5,.94)}
+        else if(k===8){spawnRing(6.2,.58,.58);spawnSparks(6,1.02)}
+        else if(k===9){spawnRing(7.0,.68,.60);spawnSparks(7,1.08)}
+      }
+      eggTimer=setTimeout(()=>{if(!eggActive)eggStreak=0},980);
       return;
     }
     eggStreak=0;
@@ -813,11 +866,18 @@ function clearEgg(syncAura=false){
     _themeRgb={a:hexRgb01(VARS["--g1"]),a2:hexRgb01(VARS["--g3"]),b:hexRgb01(VARS["--g2"])};
     document.documentElement.classList.add("egg-glitch");
     auraSoon();
-    restart("egg-glitch-in");
-    pixels(10);
-    ring("#e6e8f0");
+    if(canAnim()){
+      Object.assign(S,{sx:1.08,sy:.80,ty:4.2,rot:0,sk:-b*5.5});
+      V.ty=0;V.sy=1.4;
+      applySpring();kickSpring();
+      spawnGlow(.65);
+      spawnRing(9.5,.85,.7);
+      spawnFlare();
+      spawnSparks(10,1.18);
+    }
   });
 })();
+try{const _saved=JSON.parse(sessionStorage.getItem("mdx_t")||"null");if(_saved&&_saved.h===location.hash&&Object.hasOwn(TIPOS,_saved.t))theme(_saved.t,false)}catch(_){}
 window.onhashchange=route;route();
 const more=$("#more"),chk=()=>{if(document.body.classList.contains("battle-mode")){more.classList.remove("show");return}const d=document.documentElement;more.classList.toggle("show",document.body.classList.contains("has")&&d.scrollHeight-innerHeight>80&&d.scrollTop+innerHeight<d.scrollHeight-60)};
 addEventListener("scroll",chk,{passive:true});addEventListener("resize",chk);new ResizeObserver(chk).observe(V);
@@ -863,8 +923,76 @@ async function pokemon(id,my=navTok){
   document.title=`${title} · MiniDex`;
   const art=p.sprites?.other?.["official-artwork"]?.front_default||p.sprites?.front_default||"";
   const gr=s.gender_rate,dc=n=>String(n).replace(".",","),sexo=s.varieties.some(v=>/-female$/.test(v.pokemon.name))?(/-female(-|$)/.test(p.name)?"100 % ♀":/-male(-|$)/.test(p.name)?"100 % ♂":null):null,gen=sexo?sexo:gr<0?"Sin género":gr===0?"100 % ♂":gr===8?"100 % ♀":`${dc(100-gr*12.5)} % ♂ · ${dc(gr*12.5)} % ♀`;
-  const ab=await Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-s="${esc(a.ability.name)}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
+  const abP=Promise.all(p.abilities.map(async a=>{const o=await api(a.ability.url),[n]=nm(o),tx=flavor(o.flavor_text_entries,9)||en(o.effect_entries,"short_effect");return `<span class="abp${a.is_hidden?" hid":""}"${a.is_hidden?' title="Habilidad oculta"':""}><a class="ab" href="#/habilidad/${o.id}" data-s="${esc(a.ability.name)}" data-tn="${esc(n)}" data-tx="${esc(tx)}">${esc(n)}</a>${a.is_hidden?EYE_OFF:""}</span>`}));
+  const typesP=Promise.all(p.types.map(t=>api(t.type.url))).catch(()=>null);
+  const evoP=(!s.evolution_chain?.url)?Promise.resolve({none:true}):(async()=>{
+    try{
+      const c=await api(s.evolution_chain.url);
+      const LN=await locNames();
+      const ids=[],walk=n=>{ids.push(idOf(n.species.url));n.evolves_to.forEach(walk)};walk(c.chain);
+      const sps={};(await Promise.all(ids.map(i=>api("pokemon-species/"+i)))).forEach(x=>sps[x.id]=x);
+      return{c,LN,sps};
+    }catch(_){return null}
+  })();
+  const [ab,ts,evoData]=await Promise.all([abP,typesP,evoP]);
   if(!isCur(my))return;
+  let evHtml="Este Pokémon no evoluciona.";
+  if(evoData===null){evHtml="No se pudo cargar la cadena evolutiva."}
+  else if(!evoData.none){
+    const {c,LN,sps}=evoData;
+    const itm=x=>(NAMES.objeto[idOf(x.url)]||{}).es||pretty(x.name),mvn=x=>(NAMES.movimiento[idOf(x.url)]||{}).es||pretty(x.name),pkn=x=>nameP(idOf(x.url))||pretty(x.name),loc=x=>LN(idOf(x.url))||pretty(x.name);
+    const TR={"level-up":"Subir de nivel","use-item":"Usar objeto",trade:"Intercambio",shed:"Mudar",spin:"Girar","tower-of-darkness":"Torre de la Oscuridad","tower-of-waters":"Torre de las Aguas","three-critical-hits":"3 golpes críticos","take-damage":"Recibir daño",other:"Especial","agile-style-move":"Estilo ágil","strong-style-move":"Estilo fuerte","recoil-damage":"Daño por retroceso"};
+    const one=d=>{const r=[],T=x=>(TIPOS[x.name]||[pretty(x.name)])[0];
+      if(d.min_level)r.push("Nivel "+d.min_level);if(d.item)r.push(itm(d.item));
+      if(d.trigger.name==="trade")r.push("Intercambio"+(d.held_item?" con "+itm(d.held_item):"")+(d.trade_species?" por "+pkn(d.trade_species):""));
+      if(d.min_happiness)r.push("Amistad "+d.min_happiness);if(d.min_affection)r.push("Cariño "+d.min_affection);if(d.min_beauty)r.push("Belleza "+d.min_beauty);
+      if(d.known_move)r.push("Conocer "+mvn(d.known_move));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
+      if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);
+      if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+itm(d.held_item));
+      if(d.needs_overworld_rain)r.push("Con lluvia");if(d.turn_upside_down)r.push("Consola boca abajo");
+      if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
+      if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
+      return r.join(", ")};
+    const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name,gs:new Set(),ng:false};if(d.location)g.locs.add(loc(d.location));else g.plain=true;if(d.gender)g.gs.add(d.gender);else g.ng=true;G.set(k,g)}
+      const L=new Set();for(const [k,g] of G){const gl=g.ng?"":g.gs.has(1)&&!g.gs.has(2)?"Solo hembra":g.gs.has(2)&&!g.gs.has(1)?"Solo macho":"",b0=k||TR[g.tr]||pretty(g.tr),b=gl?b0+", "+gl:b0;
+        if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
+      return [...L].map(esc).join("<br>")};
+    const RG=/-(alola|galar|hisui|paldea)(?!-cap)(?=-|$)/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
+    const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
+    const reg=(RG.exec(p.name)||[])[1]||RO[s.name]||null;
+    const rv=sp=>reg&&sp.varieties.find(x=>new RegExp(`-${reg}(-standard)?$`).test(x.pokemon.name));
+    const vr=sp=>{const v=rv(sp);return v?{id:idOf(v.pokemon.url),reg}:{id:idOf(sp.varieties.find(x=>x.is_default).pokemon.url),reg:null}};
+    const build=n=>{const sp=sps[idOf(n.species.url)],v=vr(sp);
+      const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(rv(ks)||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
+      return {sp,v,kids}};
+    const t=build(c.chain);
+    const EVI={lv:'<path d="M12 19V5M6 11l6-6 6 6"/>',item:'<path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14"/>',trade:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'};
+    const evIc=ds=>{const d=(ds||[])[0];if(!d)return"lv";if(d.trigger.name==="trade")return"trade";if(d.item||d.held_item)return"item";if(d.time_of_day==="day")return"sun";if(d.time_of_day==="night")return"moon";if(d.min_happiness||d.min_affection)return"heart";return"lv"};
+    const arrow=d=>`<div class="ea"><i></i><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EVI[evIc(d)]}</svg><em>${how(d)}</em></span><i></i></div>`;
+    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img alt="" class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" data-err="dim" data-err-op=".2"><b>${esc(nameP(t.sp.id)||pretty(t.sp.name))}</b>${t.v.reg?`<small>${RL[t.v.reg]}</small>`:""}<small>#${String(t.sp.id).padStart(4,"0")}</small></a>${t.kids.length?`<div class="br${t.kids.length>1?" multi":""}">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
+    evHtml=t.kids.length?nd(t):"Este Pokémon no evoluciona.";
+  }
+  let efHtml="No se pudo cargar el daño recibido.";
+  if(ts){
+    const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
+    ts.forEach(t=>{const r=t.damage_relations;r.double_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=2});r.half_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=.5});r.no_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=0})});
+    const R=p.abilities.map(a=>({slug:a.ability.name,nm:(NAMES.habilidad[idOf(a.ability.url)]||{}).es||pretty(a.ability.name)})),
+      RM=R.filter(a=>ABM[a.slug]),single=RM.length>0&&R.length===1,mark={};let wg=null;
+    for(const a of RM){const e=ABM[a.slug];
+      if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
+      else for(const t in m){const f=e==="se"?(m[t]>1?.75:null):e[t];if(f!=null)(mark[t]=mark[t]||[]).push({a:a.nm,x:m[t]*f,g:e==="se",s:a.slug})}}
+    const pl=(t,y)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${esc(y.s)}" data-tn="${esc(TIPOS[t][0])}" data-tx="Con ${esc(y.a)}, el daño pasa de ×${String(m[t]).replace(".",",")} a ×${String(y.x).replace(".",",")}."><i style="background:${TIPOS[t][1]}"></i>${esc(TIPOS[t][0])}<span class="tag sw"><span>${esc(y.a)}</span><b class="nv">×${String(m[t]).replace(".",",")} → ×${String(y.x).replace(".",",")}</b></span></span>`;
+    const num=v=>"×"+String(v).replace(".",",");
+    const dentro=(t,gs)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${esc(gs.map(y=>y.s).join(" "))}" data-tn="${esc(TIPOS[t][0])}" data-tx="${gs.map(y=>`Con ${esc(y.a)}, el daño baja de ${num(m[t])} a ${num(y.x)}.`).join(" ")}"><i style="background:${TIPOS[t][1]}"></i>${esc(TIPOS[t][0])}<span class="tag sw"><span>${esc(gs.map(y=>y.a).join(" / "))}</span><b class="nv">${num(m[t])} → ${num(gs[0].x)}</b></span></span>`;
+    const grupo=x=>Object.keys(m).filter(t=>(mark[t]||[]).some(y=>y.g&&(single?y.x:m[t])===x));
+    const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x&&x!==1?[tipo(t)]:[];const o=[],gs=single?[]:k.filter(y=>y.g);if(!single&&m[t]===x)o.push(gs.length?(grupo(x).length<3?dentro(t,gs):tipo(t)):tipo(t));k.forEach(y=>{if(y.x===x&&(single||(!y.g&&y.x!==m[t])))o.push(y.g?tipo(t):pl(t,y))});return o});
+    const vals=[...new Set([...Object.values(m),...Object.values(mark).flat().map(y=>y.x)])].filter(x=>x!==1||Object.values(mark).flat().some(y=>y.x===1)||(!single&&Object.keys(mark).some(t=>m[t]===1))).sort((x,y)=>y-x);
+    const F=vals.map(x=>[x,"×"+({.5:"½",.25:"¼",.125:"⅛"}[x]||String(Math.round(x*100)/100).replace(".",",")),
+      x===0?"#9aa8d8":x>=4?"#ff6b5e":x>1?"#ff9a7e":x===1?"#c9c9c9":x>.25?"#8be28b":x>.125?"#5fd68a":"#3fcf7a",
+      x===0?"Inmune":x>=4?"Superdébil":x>1?"Débil":x===1?"Daño normal":x>.25?"Resistente":x>.125?"Superresistente":"Mega-resistente"]);
+    if(wg&&single&&!vals.includes(0))F.push([0,"×0","#9aa8d8","Inmune"]);
+    efHtml=F.map(([x,l,c,n])=>{const L=items(x),gr=grupo(x);if(gr.length>=(single?1:3)){const gs=mark[gr[0]].filter(y=>y.g),de=m[gr[0]],nom=gs.map(y=>y.a).join(" / ");L.push(`<span class="tag br" data-ab="${esc(gs.map(y=>y.s).join(" "))}" data-tn="${esc(nom)}" data-tx="Reduce toda esta categoría: el daño de ${gr.length===1?"este tipo":`estos ${gr.length} tipos`} baja de ${num(de)} a ${num(gs[0].x)}."><span class="sw"><span>${esc(nom)}</span><b class="nv">${num(de)} → ${num(gs[0].x)}</b></span></span>`)}if(wg&&single&&x===0)L.push(`<span class="tag br" data-ab="wonder-guard" data-tn="${esc(wg)}" data-tx="Solo le hacen daño los ataques supereficaces.">${esc(wg)}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${esc(n)}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>';
+  }
   const hm0=p.sprites.other.home||{},ovh=ov?(ov.sprites.other.home||{}):{};
   const mk=h=>({d:h.front_default,s:h.front_shiny});
   const M3=split?(isF?mk(ovh):mk(hm0)):mk(hm0),F3=split?(isF?mk(hm0):mk(ovh)):{d:hm0.front_female,s:hm0.front_shiny_female||hm0.front_shiny};
@@ -896,8 +1024,8 @@ async function pokemon(id,my=navTok){
     <div class="pabw"><span class="pabl">Habilidades</span><div class="hx pab">${ab.join("")}</div></div>${fbar}</div><div class="gcol">${gmain}</div></div></div>
   <div class="card"><div class="pg2">
     <div class="cr"><div class="crh"><div class="sth"><span class="eyb">Estadísticas</span><span class="tcp" title="Suma de las estadísticas base">Total <b id="stot"></b></span></div><div class="sw2" id="lvs"><button type="button" class="on" data-l="0">Base</button><button type="button" data-l="50">Nv. 50</button><button type="button" data-l="100">Nv. 100</button></div></div><div id="st"></div></div>
-    <div class="cr"><div class="crh"><span class="eyb">Daño recibido</span></div><div id="ef" class="mu">Cargando…</div></div></div></div>
-  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Cadena evolutiva</span></div><div id="ev" class="mu">Cargando…</div></div></div>${movsCard(p)}`;
+    <div class="cr"><div class="crh"><span class="eyb">Daño recibido</span></div><div id="ef" class="${ts?"dm":"mu"}">${efHtml}</div></div></div></div>
+  <div class="card"><div class="cr"><div class="crh"><span class="eyb">Cadena evolutiva</span></div><div id="ev">${evHtml}</div></div></div>${movsCard(p)}`;
   if(copy){const bn=p.name.replace(/-(mega(-[xyz])?|gmax)$/,""),bv=s.varieties.find(v=>v.pokemon.name===bn)||s.varieties.find(v=>v.is_default);
     api(bv.pokemon.url).then(b=>{if(isCur(my))movsBind({...p,moves:b.moves},my)}).catch(()=>{if(isCur(my))movsBind(p,my)})}
   else movsBind(p,my);
@@ -921,70 +1049,6 @@ async function pokemon(id,my=navTok){
    draw();
    $("#lvs").onclick=e=>{const b=e.target.closest("button");if(!b)return;lv=+b.dataset.l;$("#lvs").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));draw()};
   }
-
-  if(!s.evolution_chain?.url){const evEl=$("#ev");if(evEl)evEl.textContent="Este Pokémon no evoluciona."}else api(s.evolution_chain.url).then(async c=>{
-    if(!isCur(my))return;
-    const LN=await locNames();if(!isCur(my))return;
-    const itm=x=>(NAMES.objeto[idOf(x.url)]||{}).es||pretty(x.name),mvn=x=>(NAMES.movimiento[idOf(x.url)]||{}).es||pretty(x.name),pkn=x=>nameP(idOf(x.url))||pretty(x.name),loc=x=>LN(idOf(x.url))||pretty(x.name);
-    const TR={"level-up":"Subir de nivel","use-item":"Usar objeto",trade:"Intercambio",shed:"Mudar",spin:"Girar","tower-of-darkness":"Torre de la Oscuridad","tower-of-waters":"Torre de las Aguas","three-critical-hits":"3 golpes críticos","take-damage":"Recibir daño",other:"Especial","agile-style-move":"Estilo ágil","strong-style-move":"Estilo fuerte","recoil-damage":"Daño por retroceso"};
-    const one=d=>{const r=[],T=x=>(TIPOS[x.name]||[pretty(x.name)])[0];
-      if(d.min_level)r.push("Nivel "+d.min_level);if(d.item)r.push(itm(d.item));
-      if(d.trigger.name==="trade")r.push("Intercambio"+(d.held_item?" con "+itm(d.held_item):"")+(d.trade_species?" por "+pkn(d.trade_species):""));
-      if(d.min_happiness)r.push("Amistad "+d.min_happiness);if(d.min_affection)r.push("Cariño "+d.min_affection);if(d.min_beauty)r.push("Belleza "+d.min_beauty);
-      if(d.known_move)r.push("Conocer "+mvn(d.known_move));if(d.known_move_type)r.push("Conocer mov. de tipo "+T(d.known_move_type));
-      if(d.time_of_day)r.push({day:"de día",night:"de noche"}[d.time_of_day]||d.time_of_day);
-      if(d.held_item&&d.trigger.name!=="trade")r.push("Llevar "+itm(d.held_item));
-
-      if(d.needs_overworld_rain)r.push("Con lluvia");if(d.turn_upside_down)r.push("Consola boca abajo");
-      if(d.party_species)r.push("Con "+pkn(d.party_species)+" en el equipo");if(d.party_type)r.push("Con un Pokémon tipo "+T(d.party_type)+" en el equipo");
-      if(d.relative_physical_stats!=null)r.push(["Ataque < Defensa","Ataque = Defensa","Ataque > Defensa"][d.relative_physical_stats+1]);
-      return r.join(", ")};
-
-    const how=ds=>{const G=new Map();for(const d of ds||[]){const k=one(d),g=G.get(k)||{locs:new Set(),plain:false,tr:d.trigger.name,gs:new Set(),ng:false};if(d.location)g.locs.add(loc(d.location));else g.plain=true;if(d.gender)g.gs.add(d.gender);else g.ng=true;G.set(k,g)}
-      const L=new Set();for(const [k,g] of G){const gl=g.ng?"":g.gs.has(1)&&!g.gs.has(2)?"Solo hembra":g.gs.has(2)&&!g.gs.has(1)?"Solo macho":"",b0=k||TR[g.tr]||pretty(g.tr),b=gl?b0+", "+gl:b0;
-        if(g.plain||!g.locs.size)L.add(b);if(g.locs.size)L.add(`${b} en ${[...g.locs].join(", ")}`)}
-      return [...L].map(esc).join("<br>")};
-    const RG=/-(alola|galar|hisui|paldea)(?!-cap)(?=-|$)/,RL={alola:"de Alola",galar:"de Galar",hisui:"de Hisui",paldea:"de Paldea"};
-
-    const RO={perrserker:"galar",obstagoon:"galar",cursola:"galar",sirfetchd:"galar","mr-rime":"galar",runerigus:"galar",sneasler:"hisui",overqwil:"hisui",clodsire:"paldea"};
-    const ids=[],walk=n=>{ids.push(idOf(n.species.url));n.evolves_to.forEach(walk)};walk(c.chain);
-    const sps={};(await Promise.all(ids.map(i=>api("pokemon-species/"+i)))).forEach(x=>sps[x.id]=x);
-    if(!isCur(my))return;
-    const reg=(RG.exec(p.name)||[])[1]||RO[s.name]||null;
-    const rv=sp=>reg&&sp.varieties.find(x=>new RegExp(`-${reg}(-standard)?$`).test(x.pokemon.name));
-    const vr=sp=>{const v=rv(sp);return v?{id:idOf(v.pokemon.url),reg}:{id:idOf(sp.varieties.find(x=>x.is_default).pokemon.url),reg:null}};
-    const build=n=>{const sp=sps[idOf(n.species.url)],v=vr(sp);
-      const kids=n.evolves_to.filter(k=>{const ks=sps[idOf(k.species.url)];return v.reg?(rv(ks)||RO[ks.name]===reg):!RO[ks.name]}).map(k=>({d:k.evolution_details,n:build(k)})).sort((a,b)=>a.n.sp.id-b.n.sp.id);
-      return {sp,v,kids}};
-    const t=build(c.chain);
-
-    const EVI={lv:'<path d="M12 19V5M6 11l6-6 6 6"/>',item:'<path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14"/>',trade:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'};
-    const evIc=ds=>{const d=(ds||[])[0];if(!d)return"lv";if(d.trigger.name==="trade")return"trade";if(d.item||d.held_item)return"item";if(d.time_of_day==="day")return"sun";if(d.time_of_day==="night")return"moon";if(d.min_happiness||d.min_affection)return"heart";return"lv"};
-    const arrow=d=>`<div class="ea"><i></i><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${EVI[evIc(d)]}</svg><em>${how(d)}</em></span><i></i></div>`;
-    const nd=(t,d)=>`<div class="evo">${d?arrow(d):""}<a class="mini${t.sp.id===s.id?" cur":""}" href="#/pokemon/${t.v.id}"><img alt="" class="sp" loading="lazy" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${t.v.id}.png" data-err="dim" data-err-op=".2"><b>${esc(nameP(t.sp.id)||pretty(t.sp.name))}</b>${t.v.reg?`<small>${RL[t.v.reg]}</small>`:""}<small>#${String(t.sp.id).padStart(4,"0")}</small></a>${t.kids.length?`<div class="br${t.kids.length>1?" multi":""}">${t.kids.map(k=>nd(k.n,k.d)).join("")}</div>`:""}</div>`;
-    const evEl=$("#ev");if(evEl)evEl.innerHTML=t.kids.length?nd(t):"Este Pokémon no evoluciona."}).catch(()=>{if(isCur(my)&&$("#ev"))$("#ev").textContent="No se pudo cargar la cadena evolutiva."});
-
-  Promise.all(p.types.map(t=>api(t.type.url))).then(ts=>{
-    if(!isCur(my))return;
-    const m={};Object.keys(TIPOS).forEach(t=>m[t]=1);
-    ts.forEach(t=>{const r=t.damage_relations;r.double_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=2});r.half_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=.5});r.no_damage_from.forEach(x=>{if(Object.hasOwn(m,x.name))m[x.name]*=0})});
-    const R=p.abilities.map(a=>({slug:a.ability.name,nm:(NAMES.habilidad[idOf(a.ability.url)]||{}).es||pretty(a.ability.name)})),
-      RM=R.filter(a=>ABM[a.slug]),single=RM.length>0&&R.length===1,mark={};let wg=null;
-    for(const a of RM){const e=ABM[a.slug];
-      if(e==="wg"){wg=a.nm;if(single)for(const t in m)if(m[t]>0&&m[t]<=1)m[t]=0}
-      else for(const t in m){const f=e==="se"?(m[t]>1?.75:null):e[t];if(f!=null)(mark[t]=mark[t]||[]).push({a:a.nm,x:m[t]*f,g:e==="se",s:a.slug})}}
-    const pl=(t,y)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${esc(y.s)}" data-tn="${esc(TIPOS[t][0])}" data-tx="Con ${esc(y.a)}, el daño pasa de ×${String(m[t]).replace(".",",")} a ×${String(y.x).replace(".",",")}."><i style="background:${TIPOS[t][1]}"></i>${esc(TIPOS[t][0])}<span class="tag sw"><span>${esc(y.a)}</span><b class="nv">×${String(m[t]).replace(".",",")} → ×${String(y.x).replace(".",",")}</b></span></span>`;
-
-    const num=v=>"×"+String(v).replace(".",",");
-    const dentro=(t,gs)=>`<span class="tp hl" style="--tc:${TIPOS[t][1]}" data-ab="${esc(gs.map(y=>y.s).join(" "))}" data-tn="${esc(TIPOS[t][0])}" data-tx="${gs.map(y=>`Con ${esc(y.a)}, el daño baja de ${num(m[t])} a ${num(y.x)}.`).join(" ")}"><i style="background:${TIPOS[t][1]}"></i>${esc(TIPOS[t][0])}<span class="tag sw"><span>${esc(gs.map(y=>y.a).join(" / "))}</span><b class="nv">${num(m[t])} → ${num(gs[0].x)}</b></span></span>`;
-    const grupo=x=>Object.keys(m).filter(t=>(mark[t]||[]).some(y=>y.g&&(single?y.x:m[t])===x));
-    const items=x=>Object.keys(m).flatMap(t=>{const k=mark[t];if(!k)return m[t]===x&&x!==1?[tipo(t)]:[];const o=[],gs=single?[]:k.filter(y=>y.g);if(!single&&m[t]===x)o.push(gs.length?(grupo(x).length<3?dentro(t,gs):tipo(t)):tipo(t));k.forEach(y=>{if(y.x===x&&(single||(!y.g&&y.x!==m[t])))o.push(y.g?tipo(t):pl(t,y))});return o});
-    const vals=[...new Set([...Object.values(m),...Object.values(mark).flat().map(y=>y.x)])].filter(x=>x!==1||Object.values(mark).flat().some(y=>y.x===1)||(!single&&Object.keys(mark).some(t=>m[t]===1))).sort((x,y)=>y-x);
-    const F=vals.map(x=>[x,"×"+({.5:"½",.25:"¼",.125:"⅛"}[x]||String(Math.round(x*100)/100).replace(".",",")),
-      x===0?"#9aa8d8":x>=4?"#ff6b5e":x>1?"#ff9a7e":x===1?"#c9c9c9":x>.25?"#8be28b":x>.125?"#5fd68a":"#3fcf7a",
-      x===0?"Inmune":x>=4?"Superdébil":x>1?"Débil":x===1?"Daño normal":x>.25?"Resistente":x>.125?"Superresistente":"Mega-resistente"]);
-    if(wg&&single&&!vals.includes(0))F.push([0,"×0","#9aa8d8","Inmune"]);
-    const efEl=$("#ef");if(efEl){efEl.className="dm";efEl.innerHTML=F.map(([x,l,c,n])=>{const L=items(x),gr=grupo(x);if(gr.length>=(single?1:3)){const gs=mark[gr[0]].filter(y=>y.g),de=m[gr[0]],nom=gs.map(y=>y.a).join(" / ");L.push(`<span class="tag br" data-ab="${esc(gs.map(y=>y.s).join(" "))}" data-tn="${esc(nom)}" data-tx="Reduce toda esta categoría: el daño de ${gr.length===1?"este tipo":`estos ${gr.length} tipos`} baja de ${num(de)} a ${num(gs[0].x)}."><span class="sw"><span>${esc(nom)}</span><b class="nv">${num(de)} → ${num(gs[0].x)}</b></span></span>`)}if(wg&&single&&x===0)L.push(`<span class="tag br" data-ab="wonder-guard" data-tn="${esc(wg)}" data-tx="Solo le hacen daño los ataques supereficaces.">${esc(wg)}</span>`);return L.length?`<div class="dr" style="--c:${c}"><span class="xb" title="${esc(n)}">${l}</span><div class="ts">${L.join("")}</div></div>`:""}).join("")||'<p class="mu">Recibe daño normal de todos los tipos.</p>'}}).catch(()=>{if(isCur(my)&&$("#ef"))$("#ef").textContent="No se pudo cargar el daño recibido."});
 }
 
 function mvAt(m,g){const d={type:m.type.name,power:m.power,accuracy:m.accuracy,pp:m.pp};
@@ -1764,6 +1828,7 @@ async function habilidad(id,my=navTok){
   document.title=`${es} · MiniDex`;
   const L=chg(GN(a.generation.name),(a.effect_changes||[]).map(c=>genOf(c.version_group.name)));
   const ps=a.pokemon.map(x=>({i:idOf(x.pokemon.url),n:x.pokemon.name,h:x.is_hidden}));
+  theme(null);
   V.innerHTML=`<div class="card">${head(ic("bolt",46),es,`${sb(es,e)}Generación ${roman(a.generation.name)}`)}</div>
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ag",L)}</div><p id="ad"></p><ul class="dt" id="adt"></ul></div></div>${pcard("Lo tienen",ps)}`;
   pbind(ps);
@@ -1793,6 +1858,7 @@ async function objeto(id,my=navTok){
   const L=[];let prevKey=null;
   const pickMove=g=>{if(!moveByGen.size)return null;const ks=[...moveByGen.keys()].sort((a,b)=>a-b);let b=null;for(const k of ks)if(k<=g)b=moveByGen.get(k);return b||moveByGen.get(ks[0])};
   for(const g of gens){const mv=pickMove(g),t=flavor(o.flavor_text_entries,g)||"",key=(mv?mv.id:"")+"|"+t;if(key!==prevKey){L.push(g);prevKey=key}}
+  theme(null);
   V.innerHTML=`<div class="card">${head(o.sprites.default?`<img src="${safeUrl(o.sprites.default)}" alt="${esc(es)}">`:ic("stone",52),es,`${sb(es,e)}Generación ${g0}`,`<span class="tp">${esc(CAT_OBJ[o.category.name]||pretty(o.category.name))}</span>`)}</div>
   <div class="card"><div class="tg t3">${tl(o.cost?"₽"+o.cost:"—","Precio")}${tl(o.cost?"Sí":"No","Se vende")}${tl(g0,"Debut")}</div></div>
   <div class="card"><div class="cr"><div class="crh"><span class="eyb">Efecto</span>${slider("ig",L)}</div><p id="ie"></p><ul class="dt" id="idt"></ul></div></div>`;
