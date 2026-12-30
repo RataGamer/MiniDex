@@ -114,7 +114,10 @@ export class TeamBuilderView {
 
   _persist() {
     const team = this._activeTeam();
-    if (team) team.updatedAt = Date.now();
+    if (team) {
+      team.updatedAt = Date.now();
+      team._ver = (team._ver || 0) + 1;
+    }
     const res = saveTeams(this.teams);
     if (res && res.ok === false && !this._saveWarned) {
       this._saveWarned = true;
@@ -153,7 +156,7 @@ export class TeamBuilderView {
   }
 
   _getValidation(t) {
-    const key = `${t.id}|${t.formatId}|${JSON.stringify(t.sets)}`;
+    const key = `${t.id}|${t.formatId}|${t.updatedAt || 0}|${t._ver || 0}|${t.sets.length}`;
     let v = this._valCache.get(key);
     if (!v) {
       v = validateTeamForFormat(t.sets, t.formatId);

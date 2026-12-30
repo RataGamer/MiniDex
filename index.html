@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MiniDex</title>
-<link rel="icon" type="image/png" href="docs/images/logo.png">
-<link rel="apple-touch-icon" href="docs/images/logo.png">
+<link rel="icon" type="image/png" href="./favicon.png">
+<link rel="apple-touch-icon" href="./favicon.png">
 <style>:root{color-scheme:dark;--a:230,230,230;--p:#e6e6e6;--p2:#9a9a9a;--l1:#333;--l2:#262626;--bg2:#141414;--g1:#242424;--g2:#0a0a0a;--tx:#f0f0f0;--mu:#9a9a9a;--bd:rgba(var(--a),.28)}
 *{box-sizing:border-box;margin:0}
 html{scrollbar-color:var(--p2) #0a0a0a}
@@ -21,9 +21,8 @@ html.no-gl #sug{background:rgba(16,16,18,.96);box-shadow:0 8px 20px rgba(0,0,0,.
 html.no-gl #tip{background:rgba(16,16,18,.97);box-shadow:0 8px 20px rgba(0,0,0,.45)}
 html.no-gl #more{background:rgba(16,16,18,.92)}
 html.no-gl .art,html.no-gl .r3{filter:none!important}
-html.no-gl #logo b{filter:none!important;color:transparent;-webkit-text-stroke:1.5px #f0f0f0;top:0}
-html.no-gl.themed #logo b{filter:none!important;-webkit-text-stroke:0;color:var(--p);background:none}
-html.no-gl.egg-glitch #logo b{filter:none!important;-webkit-text-stroke:0;color:var(--p);background:none}
+html.no-gl.themed #logo b{filter:none!important;color:var(--p);background:none}
+html.no-gl.egg-glitch #logo b{filter:none!important;color:var(--p);background:none}
 html.no-gl .t1.sc th{background:var(--bg2)!important}
 html.no-gl .card{content-visibility:auto;contain-intrinsic-size:auto 240px}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
@@ -316,7 +315,7 @@ const API="https://pokeapi.co/api/v2/";
 const CSV="https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/";
 const cache=new Map();
 
-const DBV="v2",TTL=30*864e5;
+const DBV="v3",TTL=30*864e5;
 const idb=new Promise(ok=>{try{const r=indexedDB.open("minidex",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null);r.onblocked=()=>ok(null)}catch(e){ok(null)}});
 const kv=async(m,k,v)=>{const d=await idb;if(!d)return;return new Promise(ok=>{try{const st=d.transaction("kv",m==="get"?"readonly":"readwrite").objectStore("kv");const q=m==="get"?st.get(k):st.put(v,k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok()}catch(e){ok()}})};
 const kget=async k=>{const r=await kv("get",DBV+k);return r&&r.t&&Date.now()-r.t<TTL?r.v:null};
@@ -375,11 +374,12 @@ const sliderCleanups=new Set();
 const cleanupSliders=()=>{for(const fn of sliderCleanups){try{fn()}catch(_){}}sliderCleanups.clear()};
 const hook=(id,fn)=>{const g=$("#"+id);if(!g)return;const th=g.querySelector(".th"),cs=[...g.querySelectorAll(".gc")];
   const pos=()=>{const c=cs.find(x=>x.classList.contains("on"));if(c){th.style.left=c.offsetLeft+"px";th.style.width=c.offsetWidth+"px"}};
-  const set=(v,anim)=>{cs.forEach(c=>c.classList.toggle("on",+c.dataset.g===v));const t=performance.now();
-    const f=()=>{if(!g.isConnected)return;pos();if(anim&&performance.now()-t<450)requestAnimationFrame(f)};f()};
+  const set=(v,anim)=>{cs.forEach(c=>c.classList.toggle("on",+c.dataset.g===v));pos();if(anim)requestAnimationFrame(()=>{if(g.isConnected)pos()})};
+  const ro=typeof ResizeObserver!=="undefined"?new ResizeObserver(()=>{if(!g.isConnected){cleanup();return}pos()}):null;
+  if(ro)cs.forEach(c=>ro.observe(c));
   g.onclick=e=>{const c=e.target.closest(".gc");if(!c)return;const v=+c.dataset.g;set(v,true);fn(v)};
-  const onR=()=>{if(!g.isConnected){removeEventListener("resize",onR);sliderCleanups.delete(cleanup);return}pos()};
-  const cleanup=()=>removeEventListener("resize",onR);
+  const onR=()=>{if(!g.isConnected){cleanup();return}pos()};
+  const cleanup=()=>{removeEventListener("resize",onR);ro?.disconnect();sliderCleanups.delete(cleanup)};
   addEventListener("resize",onR);sliderCleanups.add(cleanup);
   set(+g.dataset.v,true)};
 
@@ -410,6 +410,12 @@ const csvLine=l=>{const o=[];let c="",q=false;for(const ch of l){if(ch=='"')q=!q
 async function buildIndex(){
   IDX.length=0;
   for(const k of Object.keys(NAMES))for(const id of Object.keys(NAMES[k]))delete NAMES[k][id];
+  const cached=await kget("idx_parsed");
+  if(cached&&Array.isArray(cached.idx)&&cached.idx.length&&cached.names){
+    for(const e of cached.idx)IDX.push(e);
+    for(const k of Object.keys(NAMES))if(cached.names[k])Object.assign(NAMES[k],cached.names[k]);
+    return;
+  }
   await Promise.all(Object.entries(KINDS).map(async([k,[ic,lb,file]])=>{
     try{let t=await kget(file);if(!t){const r=await fetch(CSV+file+".csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput(file,t)}const m=new Map();
       for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
@@ -424,6 +430,7 @@ async function buildIndex(){
       }catch(_){}
     }}));
   await addForms();
+  if(IDX.length)kput("idx_parsed",{idx:IDX,names:NAMES});
 }
 let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){const r=await fetch(CSV+"location_names.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("loc",t)}
   for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){_ln=null}
@@ -548,18 +555,17 @@ const hsl2rgb=(h,s,l)=>{s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l)
 const hs=hex=>{const n=parseInt(hex.slice(1),16),r=(n>>16)/255,g=(n>>8&255)/255,b=(n&255)/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h=Math.round(h*60);if(h<0)h+=360}const l=(mx+mn)/2;return [h,Math.round((d?d/(1-Math.abs(2*l-1)):0)*100)]};
 
 function placeAura(){auraSoon()}
-const PC=document.createElement("canvas").getContext("2d");
-function cssRgb(name,def){const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim()||def;
-  PC.fillStyle=def;PC.fillStyle=v;const f=PC.fillStyle;let c;
-  if(f[0]==="#")c=[1,3,5].map(i=>parseInt(f.slice(i,i+2),16));else c=(f.match(/[\d.]+/g)||[]).slice(0,3).map(Number);
-  if(c.length<3||c.some(x=>!isFinite(x)))c=[1,3,5].map(i=>parseInt(def.slice(i,i+2),16));
-  return c.map(x=>x/255)}
+let _themeRgb=null;
+const AURA_DEF={a:[0x24/255,0x24/255,0x24/255],aHome:[0x38/255,0x38/255,0x38/255],a2:[0x18/255,0x18/255,0x18/255],a2Home:[0x24/255,0x24/255,0x24/255],b:[0x0a/255,0x0a/255,0x0a/255]};
+const hexRgb01=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const sameArr=(x,y)=>x.length===y.length&&x.every((v,i)=>v===y[i]);
+const sameT=(x,y)=>!!(x&&y)&&x.y===y.y&&x.R===y.R&&x.ex===y.ex&&x.mb===y.mb&&sameArr(x.a,y.a)&&sameArr(x.a2,y.a2)&&sameArr(x.b,y.b);
 
 const AURA=(()=>{
   const cv=$("#auragl");if(!cv)return null;
   let gl=null;
   const fail=()=>{try{gl?.getExtension("WEBGL_lose_context")?.loseContext()}catch(_){}cv.width=0;cv.height=0;document.documentElement.classList.add("no-gl");return null};
-  try{gl=cv.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"high-performance",failIfMajorPerformanceCaveat:true})}catch(_){gl=null}
+  try{gl=cv.getContext("webgl",{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:"low-power",failIfMajorPerformanceCaveat:true})}catch(_){gl=null}
   if(!gl)return fail();
 
   try{
@@ -602,52 +608,58 @@ const AURA=(()=>{
   document.documentElement.classList.add("gl");document.documentElement.classList.remove("no-gl");
   const lerp=(x,y,k)=>Array.isArray(x)?x.map((v,i)=>v+(y[i]-v)*k):x+(y-x)*k;
   const ease=k=>1-Math.pow(1-k,4),slow=matchMedia("(prefers-reduced-motion: reduce)");
-  const startTime=performance.now();
-  let cur=null,from=null,to=null,t0=0,transitioning=false,raf=0,dpr=1,ok=true,checked=false;
+  const startTime=performance.now(),IDLE_MS=1000/30;
+  let cur=null,from=null,to=null,t0=0,transitioning=false,raf=0,dpr=1,ok=true,checked=false,lastDraw=0;
   const off=()=>{if(!ok)return;ok=false;cancelAnimationFrame(raf);raf=0;cv.width=0;cv.height=0;document.documentElement.classList.remove("gl");document.documentElement.classList.add("no-gl")};
   cv.addEventListener("webglcontextlost",e=>{e.preventDefault();off()});
   const draw=tm=>{if(!ok||gl.isContextLost())return false;const W=cv.width,H=cv.height;if(!W||!H)return true;gl.viewport(0,0,W,H);
-    gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform1f(U.tm,tm);gl.uniform1f(U.ex,cur.ex);gl.uniform1f(U.mb,cur.mb);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.a2,cur.a2);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
-    if(gl.getError()!==gl.NO_ERROR){off();return false}
-    if(!checked){const px=new Uint8Array(4),yy=Math.max(0,Math.min(H-1,Math.round(H-1-cur.y*dpr)));
+    gl.uniform2f(U.c,W/2,cur.y*dpr);gl.uniform1f(U.r,cur.R*dpr);gl.uniform1f(U.h,H);gl.uniform1f(U.tm,tm%628.3185);gl.uniform1f(U.ex,cur.ex);gl.uniform1f(U.mb,cur.mb);gl.uniform3fv(U.a,cur.a);gl.uniform3fv(U.a2,cur.a2);gl.uniform3fv(U.b,cur.b);gl.drawArrays(gl.TRIANGLES,0,3);
+    if(!checked){if(gl.getError()!==gl.NO_ERROR){off();return false}const px=new Uint8Array(4),yy=Math.max(0,Math.min(H-1,Math.round(H-1-cur.y*dpr)));
       gl.readPixels(W>>1,yy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
       if(gl.getError()!==gl.NO_ERROR||px[3]!==255){off();return false}checked=true}
     return true};
   const step=now=>{if(!ok){raf=0;return}
     if(document.hidden||document.body.classList.contains("battle-mode")){raf=0;return}
+    if(!transitioning&&now-lastDraw<IDLE_MS){raf=requestAnimationFrame(step);return}
     if(transitioning){const k=Math.min(1,(now-t0)/1000),e=ease(k);cur={};for(const x in to)cur[x]=lerp(from[x],to[x],e);if(k>=1)transitioning=false}
+    lastDraw=now;
     const tm=slow.matches?0:(now-startTime)*0.001;
     if(draw(tm)&&(!slow.matches||transitioning))raf=requestAnimationFrame(step);else raf=0};
   const kick=()=>{if(!ok||document.hidden||document.body.classList.contains("battle-mode")||raf)return;raf=requestAnimationFrame(step)};
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cur&&!slow.matches)kick()});
   const size=()=>{dpr=0.5;cv.width=Math.max(1,Math.round(innerWidth*dpr));cv.height=Math.max(1,Math.round(innerHeight*dpr))};
   size();
-  return{set(t,jump){if(!ok)return;const same=to&&JSON.stringify(t)===JSON.stringify(to);to=t;const paused=slow.matches||document.body.classList.contains("battle-mode");
-      if(!cur||jump||paused){cur=t;transitioning=false;draw(paused?0:(performance.now()-startTime)*0.001);if(!paused)kick();return}
+  return{set(t,jump){if(!ok)return;const same=sameT(t,to);to=t;const paused=slow.matches||document.body.classList.contains("battle-mode");
+      if(!cur||jump||paused){cur=t;transitioning=false;lastDraw=performance.now();draw(paused?0:(lastDraw-startTime)*0.001);if(!paused)kick();return}
       if(same){kick();return}from=cur;t0=performance.now();transitioning=true;kick()},
-    resize(){if(!ok)return;size();if(cur){const paused=slow.matches||document.body.classList.contains("battle-mode");draw(paused?0:(performance.now()-startTime)*0.001);if(!paused)kick()}}}})();
+    resize(t){if(!ok)return;size();if(t){to=t;if(!transitioning)cur=t}if(cur){const paused=slow.matches||document.body.classList.contains("battle-mode");lastDraw=performance.now();draw(paused?0:(lastDraw-startTime)*0.001);if(!paused)kick()}}}})();
 function auraTarget(){const has=document.body.classList.contains("has"),isBattle=document.body.classList.contains("battle-mode"),W=innerWidth,H=innerHeight,mob=W<=768?1:0;let y=0;
-  if(isBattle)return{y:H*0.5,R:mob?Math.max(W*0.68,Math.min(H*0.44,W*0.82)):Math.hypot(W/2,H)*0.56,ex:0.5,mb:mob,a:cssRgb("--g1","#262626"),a2:cssRgb("--g3","#181818"),b:cssRgb("--g2","#0a0a0a")};
+  if(isBattle)return{y:H*0.5,R:mob?Math.max(W*0.68,Math.min(H*0.44,W*0.82)):Math.hypot(W/2,H)*0.56,ex:0.5,mb:mob,a:_themeRgb?_themeRgb.a:AURA_DEF.a,a2:_themeRgb?_themeRgb.a2:AURA_DEF.a2,b:_themeRgb?_themeRgb.b:AURA_DEF.b};
   if(!has){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}
-  if(mob)return{y,R:has?Math.max(W*0.78,Math.min(H*0.54,W*0.94)):Math.max(W*0.56,Math.min(H*0.34,W*0.68)),ex:has?1:0,mb:1,a:cssRgb("--g1",has?"#262626":"#383838"),a2:cssRgb("--g3",has?"#181818":"#242424"),b:cssRgb("--g2","#0a0a0a")};
-  return{y,R:Math.hypot(W/2,H)*(has?0.68:0.38),ex:has?1:0,mb:0,a:cssRgb("--g1","#262626"),a2:cssRgb("--g3","#181818"),b:cssRgb("--g2","#0a0a0a")}}
-function auraSoon(jump){const t=auraTarget();
+  if(mob)return{y,R:has?Math.max(W*0.78,Math.min(H*0.54,W*0.94)):Math.max(W*0.56,Math.min(H*0.34,W*0.68)),ex:has?1:0,mb:1,a:_themeRgb?_themeRgb.a:(has?AURA_DEF.a:AURA_DEF.aHome),a2:_themeRgb?_themeRgb.a2:(has?AURA_DEF.a2:AURA_DEF.a2Home),b:_themeRgb?_themeRgb.b:AURA_DEF.b};
+  return{y,R:Math.hypot(W/2,H)*(has?0.68:0.38),ex:has?1:0,mb:0,a:_themeRgb?_themeRgb.a:AURA_DEF.a,a2:_themeRgb?_themeRgb.a2:AURA_DEF.a2,b:_themeRgb?_themeRgb.b:AURA_DEF.b}}
+function auraSoon(jump){
   if(document.documentElement.classList.contains("no-gl")){
-    document.documentElement.style.setProperty("--fallback-y",t.y+"px");
-    document.documentElement.style.setProperty("--fallback-r",t.R+"px");
+    const has=document.body.classList.contains("has"),isBattle=document.body.classList.contains("battle-mode"),W=innerWidth,H=innerHeight,mob=W<=768?1:0;
+    let y=0,R;
+    if(isBattle){y=H*0.5;R=mob?Math.max(W*0.68,Math.min(H*0.44,W*0.82)):Math.hypot(W/2,H)*0.56}
+    else{if(!has){const r=$("#q").getBoundingClientRect();y=r.top+r.height/2}R=mob?(has?Math.max(W*0.78,Math.min(H*0.54,W*0.94)):Math.max(W*0.56,Math.min(H*0.34,W*0.68))):Math.hypot(W/2,H)*(has?0.68:0.38)}
+    document.documentElement.style.setProperty("--fallback-y",y+"px");
+    document.documentElement.style.setProperty("--fallback-r",R+"px");
     return;
   }
-  if(AURA)AURA.set(t,jump)}
+  if(AURA)AURA.set(auraTarget(),jump)}
 let _resizeRaf=0;
-addEventListener("resize",()=>{if(_resizeRaf)return;_resizeRaf=requestAnimationFrame(()=>{_resizeRaf=0;if(AURA)AURA.resize();placeAura()})});
+addEventListener("resize",()=>{if(_resizeRaf)return;_resizeRaf=requestAnimationFrame(()=>{_resizeRaf=0;if(document.documentElement.classList.contains("no-gl"))placeAura();else if(AURA)AURA.resize(auraTarget())})});
 addEventListener("load",()=>{placeAura();auraSoon(true)});
 if(document.fonts)document.fonts.ready.then(()=>{placeAura();auraSoon(true)});
 
 function theme(t,syncAura=true){const r=document.documentElement.style,K=["--a","--p","--p2","--l1","--l2","--bg2","--g1","--g2","--g3","--mu","--tx"];
-  if(!t||!Object.hasOwn(TIPOS,t)){document.documentElement.classList.remove("themed");K.forEach(k=>r.removeProperty(k));if(syncAura)auraSoon();return}
+  if(!t||!Object.hasOwn(TIPOS,t)){_themeRgb=null;document.documentElement.classList.remove("themed");K.forEach(k=>r.removeProperty(k));if(syncAura)auraSoon();return}
   document.documentElement.classList.add("themed");
   const [h,x]=hs(TIPOS[t][1]),S=Math.max(30,Math.min(x,85)),Lp=(h>=215&&h<=285)?68:62;
   const dh=(h>=22&&h<=62)?-10:12,h2=(h+dh+360)%360,s1=Math.round(Math.min(54,Math.max(22,S*0.58))),s2=Math.round(Math.min(60,Math.max(18,S*0.64)));
+  _themeRgb={a:hsl2rgb(h,s1,14).map(c=>c/255),a2:hsl2rgb(h2,s2,16).map(c=>c/255),b:hsl2rgb(h,40,4).map(c=>c/255)};
   const v={"--a":hsl2rgb(h,S,Lp).join(","),"--p":`hsl(${h} ${S}% ${Lp}%)`,"--p2":`hsl(${h} ${S}% 48%)`,"--l1":`hsl(${h} 35% 20%)`,"--l2":`hsl(${h} 30% 15%)`,"--bg2":`hsl(${h} 35% 8%)`,"--g1":`hsl(${h} ${s1}% 14%)`,"--g2":`hsl(${h} 40% 4%)`,"--g3":`hsl(${h2} ${s2}% 16%)`,"--mu":`hsl(${h} 15% 65%)`,"--tx":`hsl(${h} 30% 94%)`};
   for(const k in v)r.setProperty(k,v[k]);if(syncAura)auraSoon()}
 
@@ -798,6 +810,7 @@ function clearEgg(syncAura=false){
     eggLockUntil=now+1000;
     const st=document.documentElement.style;
     for(const k in VARS)st.setProperty(k,VARS[k]);
+    _themeRgb={a:hexRgb01(VARS["--g1"]),a2:hexRgb01(VARS["--g3"]),b:hexRgb01(VARS["--g2"])};
     document.documentElement.classList.add("egg-glitch");
     auraSoon();
     restart("egg-glitch-in");
@@ -817,10 +830,12 @@ function formMenu(){
   const tabs=o=>links.forEach(a=>a.tabIndex=o?0:-1);
 
   const set=o=>{clearTimeout(t);if(o===m.classList.contains("open"))return;
+    if(calm.matches||document.documentElement.classList.contains("no-gl")){
+      box.scrollTop=0;m.classList.toggle("open",o);tx.setAttribute("aria-expanded",o);tabs(o);if(!o)name(tx);return;
+    }
     const els=[...links,tx],from=els.map(e=>[e.getBoundingClientRect(),getComputedStyle(e).opacity]),b0=bg.getBoundingClientRect(),p0=pill.getBoundingClientRect();
     [bg,...els].forEach(e=>e.getAnimations().forEach(x=>x.cancel()));
     box.scrollTop=0;m.classList.toggle("open",o);tx.setAttribute("aria-expanded",o);tabs(o);if(!o)name(tx);
-    if(calm.matches||document.documentElement.classList.contains("no-gl"))return;
     const opt={duration:420,easing:"cubic-bezier(.33,1,.68,1)"},p1=pill.getBoundingClientRect();
     bg.animate([{width:b0.width+"px",height:b0.height+"px"},{width:p1.width+"px",height:p1.height+"px"}],opt);
     els.forEach((e,i)=>{const [r,op]=from[i],n=e.getBoundingClientRect();

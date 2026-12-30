@@ -1811,6 +1811,7 @@
   padding: 2px 8px;
   border-radius: 0;
   border-left: 2px solid rgba(255, 255, 255, .1);
+  contain: layout style;
 }
 
 .bt-log-line:has(.log-self) {
@@ -4638,6 +4639,7 @@
   background: rgba(255, 255, 255, .028);
   cursor: pointer;
   transition: border-color .18s, background .18s;
+  contain: layout style;
 }
 
 .bt-tb-tcard:hover {

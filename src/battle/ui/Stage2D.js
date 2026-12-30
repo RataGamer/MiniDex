@@ -42,6 +42,9 @@ export class Stage2D {
     this.callouts = null;
     this._previewSelection = [];
     this._previewMaxPick = 0;
+    this._reducedMotion = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
     this._onBgError = (e) => {
       const img = e.target;
       if (img && img.tagName === 'IMG' && img.dataset.bgHide === '1') {
@@ -510,8 +513,12 @@ export class Stage2D {
     if (hudSep) hudSep.hidden = fieldPills.length === 0;
     const fieldsEl = shell.querySelector('.bt-fields');
     if (fieldsEl) {
-      fieldsEl.innerHTML = fieldPills.join('');
-      fieldsEl.classList.toggle('empty', fieldPills.length === 0);
+      const fkey = fieldPills.join('');
+      if (fieldsEl.dataset.fkey !== fkey) {
+        fieldsEl.dataset.fkey = fkey;
+        fieldsEl.innerHTML = fkey;
+        fieldsEl.classList.toggle('empty', fieldPills.length === 0);
+      }
     }
 
     const isDoubles = state.gametype === 'doubles';
@@ -559,6 +566,8 @@ export class Stage2D {
       if (hpText) {
         hpText.textContent = isSelf && poke.hpExact ? `${poke.hp}/${poke.maxhp}` : `${Math.round(poke.hpPercent)}%`;
       }
+      if (slotEl.dataset.hkey === html) return;
+      slotEl.dataset.hkey = html;
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
       const newTop = tmp.querySelector('.bt-plate-top');
@@ -590,6 +599,7 @@ export class Stage2D {
       return;
     }
     slotEl.dataset.species = nextSpecies;
+    slotEl.dataset.hkey = html;
     slotEl.innerHTML = html;
   }
 
@@ -655,6 +665,7 @@ export class Stage2D {
   }
 
   _spawnAttackFx(ev, mySide) {
+    if (this._reducedMotion?.matches) return;
     const arena = this.container.querySelector('.bt-arena');
     const fxLayer = this.container.querySelector('.bt-fx-layer');
     if (!arena || !fxLayer) return;
