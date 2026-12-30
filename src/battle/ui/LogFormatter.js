@@ -1,32 +1,27 @@
 import { STATUS_ES, STAT_NAME_ES, WEATHER_ES, TERRAIN_ES } from '../i18n/SpanishDex.js';
-
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
+import { esc } from './utils.js';
 
 function pokeToken(ref, dex, mySide, withArticle = false) {
   if (!ref) return 'Pokémon';
   const name = dex.speciesName(ref.species || ref.name);
   const sideCls = ref.side === mySide ? 'log-self' : 'log-foe';
   const prefix = withArticle && ref.side !== mySide ? 'el ' : '';
-  return `${prefix}<span class="log-tok ${sideCls}" data-tip-kind="pokemon" data-tip-side="${esc(ref.side)}" data-tip-species="${esc(ref.species)}" data-tip-slot="${ref.slot ?? ''}">${esc(name)}</span>`;
+  return `${prefix}<span class="log-tok ${sideCls}" tabindex="0" data-tip-kind="pokemon" data-tip-side="${esc(ref.side)}" data-tip-species="${esc(ref.species)}" data-tip-slot="${ref.slot ?? ''}">${esc(name)}</span>`;
 }
 
 function moveToken(moveId, moveName, dex) {
   const es = dex.moveName(moveName || moveId);
-  return `<span class="log-tok log-mv" data-tip-kind="move" data-tip-id="${esc(moveId)}">${esc(es)}</span>`;
+  return `<span class="log-tok log-mv" tabindex="0" data-tip-kind="move" data-tip-id="${esc(moveId)}">${esc(es)}</span>`;
 }
 
 function abToken(abId, abName, dex) {
   const es = dex.abilityName(abName || abId);
-  return `<span class="log-tok log-ab" data-tip-kind="ability" data-tip-id="${esc(abId)}">${esc(es)}</span>`;
+  return `<span class="log-tok log-ab" tabindex="0" data-tip-kind="ability" data-tip-id="${esc(abId)}">${esc(es)}</span>`;
 }
 
 function itemToken(itemId, itemName, dex) {
   const es = dex.itemName(itemName || itemId);
-  return `<span class="log-tok log-it" data-tip-kind="item" data-tip-id="${esc(itemId)}">${esc(es)}</span>`;
+  return `<span class="log-tok log-it" tabindex="0" data-tip-kind="item" data-tip-id="${esc(itemId)}">${esc(es)}</span>`;
 }
 
 function boostWord(amount, up) {

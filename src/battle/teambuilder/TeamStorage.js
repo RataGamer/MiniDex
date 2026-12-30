@@ -149,44 +149,51 @@ export function makeId() {
 }
 
 export function normalizeSet(raw = {}) {
-  const sp = Dex.species.get(raw.species || raw.name || 'Pikachu');
-  const speciesName = sp.exists ? sp.name : (raw.species || 'Pikachu');
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const sp = Dex.species.get(src.species || src.name || 'Pikachu');
+  const speciesName = sp.exists ? sp.name : (src.species || 'Pikachu');
   const evs = {};
   const ivs = {};
   for (const k of STAT_KEYS) {
-    evs[k] = Math.max(0, Math.min(252, Math.round(Number(raw.evs?.[k]) || 0)));
-    const rawIv = raw.ivs?.[k];
-    ivs[k] = rawIv === undefined || rawIv === null || rawIv === ''
+    evs[k] = Math.max(0, Math.min(252, Math.round(Number(src.evs?.[k]) || 0)));
+    const rawIv = src.ivs?.[k];
+    const ivNum = Number(rawIv);
+    ivs[k] = rawIv === undefined || rawIv === null || rawIv === '' || !Number.isFinite(ivNum)
       ? 31
-      : Math.max(0, Math.min(31, Math.round(Number(rawIv))));
+      : Math.max(0, Math.min(31, Math.round(ivNum)));
   }
   const abilities = sp.exists ? Object.values(sp.abilities || {}).filter(Boolean) : [];
-  let ability = raw.ability || '';
+  let ability = src.ability || '';
   if (abilities.length && !abilities.some((a) => toID(a) === toID(ability))) {
     ability = abilities[0];
   }
-  const moves = Array.isArray(raw.moves)
-    ? raw.moves.slice(0, 4).map((m) => String(m || '').trim())
+  const moves = Array.isArray(src.moves)
+    ? src.moves.slice(0, 4).map((m) => String(m || '').trim())
     : ['', '', '', ''];
   while (moves.length < 4) moves.push('');
 
-  const level = Math.max(1, Math.min(100, Math.round(Number(raw.level) || 100)));
-  const natureObj = Dex.natures.get(raw.nature || 'Hardy');
+  const rawLvl = Number(src.level);
+  const level = src.level === undefined || src.level === null || src.level === '' || !Number.isFinite(rawLvl)
+    ? 100
+    : Math.max(1, Math.min(100, Math.round(rawLvl)));
+  const natureObj = Dex.natures.get(src.nature || 'Hardy');
   const nature = natureObj.exists ? natureObj.name : 'Hardy';
-  const teraType = raw.teraType || (sp.types?.[0] || 'Normal');
+  const rawTera = String(src.teraType || '').trim();
+  const teraObj = rawTera ? Dex.types.get(rawTera) : null;
+  const teraType = teraObj?.exists ? teraObj.name : (sp.types?.[0] || 'Normal');
 
   return {
-    name: String(raw.name || '').trim().slice(0, 18),
+    name: String(src.name || '').trim().slice(0, 18),
     species: speciesName,
-    item: String(raw.item || '').trim(),
+    item: String(src.item || '').trim(),
     ability,
     moves,
     nature,
     evs,
     ivs,
     level,
-    gender: raw.gender === 'M' || raw.gender === 'F' ? raw.gender : (sp.gender || ''),
-    shiny: Boolean(raw.shiny),
+    gender: src.gender === 'M' || src.gender === 'F' ? src.gender : (sp.gender || ''),
+    shiny: Boolean(src.shiny),
     teraType,
   };
 }
@@ -235,8 +242,9 @@ export function createEmptyTeam(formatId = 'gen9ou', name = 'Nuevo equipo') {
 }
 
 export function loadTeams() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(TEAMS_STORAGE_KEY);
+    raw = localStorage.getItem(TEAMS_STORAGE_KEY);
     if (!raw) {
       const starter = [createChampionsVgcSampleTeam(), createChampionsSampleTeam(), createSampleTeam()];
       saveTeams(starter);
@@ -247,14 +255,22 @@ export function loadTeams() {
       return starter;
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const teams = parsed.map((t) => ({
-      id: t.id || makeId(),
-      name: String(t.name || 'Equipo').slice(0, 32),
-      formatId: CUSTOM_FORMATS.some((f) => f.id === t.formatId) ? t.formatId : 'gen9ou',
-      sets: Array.isArray(t.sets) ? t.sets.slice(0, 6).map(normalizeSet) : [],
-      updatedAt: Number(t.updatedAt) || Date.now(),
-    }));
+    if (!Array.isArray(parsed)) {
+      try { localStorage.setItem(TEAMS_STORAGE_KEY + '_backup', raw); } catch {  }
+      return [];
+    }
+    const teams = parsed
+      .filter((t) => t && typeof t === 'object')
+      .slice(0, 50)
+      .map((t) => ({
+        id: typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(t.id) ? t.id : makeId(),
+        name: String(t.name || 'Equipo').slice(0, 32),
+        formatId: CUSTOM_FORMATS.some((f) => f.id === t.formatId) ? t.formatId : 'gen9ou',
+        sets: Array.isArray(t.sets)
+          ? t.sets.filter((s) => s && typeof s === 'object').slice(0, 6).map(normalizeSet)
+          : [],
+        updatedAt: Number(t.updatedAt) || Date.now(),
+      }));
 
     let seeded = false;
     try { seeded = Boolean(localStorage.getItem(CHAMPIONS_SEEDED_KEY)); } catch {  }
@@ -272,16 +288,30 @@ export function loadTeams() {
     }
     return teams;
   } catch {
-    return [];
+    if (raw) {
+      try { localStorage.setItem(TEAMS_STORAGE_KEY + '_backup', raw); } catch {  }
+      return [];
+    }
+    return [createChampionsVgcSampleTeam(), createChampionsSampleTeam(), createSampleTeam()];
   }
 }
 
 export function saveTeams(teams) {
   try {
     localStorage.setItem(TEAMS_STORAGE_KEY, JSON.stringify(teams));
+    return { ok: true };
   } catch {
-
+    return { ok: false, error: 'No se pudo guardar el equipo (almacenamiento lleno o bloqueado).' };
   }
+}
+
+export function subscribeTeamsStorage(onChange) {
+  if (typeof window === 'undefined' || typeof onChange !== 'function') return () => {};
+  const handler = (e) => {
+    if (e.key === TEAMS_STORAGE_KEY) onChange(loadTeams());
+  };
+  window.addEventListener('storage', handler);
+  return () => window.removeEventListener('storage', handler);
 }
 
 export function createDefaultSet(speciesName, formatId = 'gen9ou') {
@@ -297,11 +327,14 @@ export function createDefaultSet(speciesName, formatId = 'gen9ou') {
 }
 
 export function importShowdownText(text) {
-  const trimmed = String(text || '').trim();
+  const trimmed = String(text || '').trim().slice(0, 32000);
   if (!trimmed) return [];
   const imported = Teams.import(trimmed);
   if (!Array.isArray(imported)) return [];
-  return imported.slice(0, 6).map((s) => normalizeSet(s));
+  return imported
+    .filter((s) => s && typeof s === 'object' && Dex.species.get(s.species || s.name).exists)
+    .slice(0, 6)
+    .map((s) => normalizeSet(s));
 }
 
 export function exportShowdownText(sets) {
@@ -339,6 +372,7 @@ export function translateValidationError(err) {
     .replace(/has no moves\.?/gi, 'no tiene movimientos asignados.')
     .replace(/must have at least one move\.?/gi, 'debe tener al menos un movimiento.')
     .replace(/cannot have more than 508 EVs\.?/gi, 'supera el máximo de 508 EVs.')
+    .replace(/has (\d+) total EVs, which is more than this format's limit of (\d+)\.?/gi, 'tiene $1 EVs en total, superando el límite de $2 de este formato.')
     .replace(/EVs cannot be higher than 252\.?/gi, 'ningún EV puede superar 252.')
     .replace(/has an invalid ability \(([^)]+)\)\.?/gi, 'tiene una habilidad no válida ($1).')
     .replace(/You must bring at least (\d+) Pokemon\.?/gi, 'Debes llevar al menos $1 Pokémon.')
@@ -500,10 +534,13 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
     const curSp = Dex.species.get(curId);
     if (!curSp.exists) continue;
 
+    let hasOwnLearnset = false;
     try {
       const ls = await Dex.learnsets?.get?.(curId);
-      if (ls?.learnset) {
-        for (const mId of Object.keys(ls.learnset)) {
+      const entries = ls?.learnset ? Object.entries(ls.learnset) : [];
+      hasOwnLearnset = entries.length > 0;
+      for (const [mId, sources] of entries) {
+        if (isNatDex || (Array.isArray(sources) && sources.some((src) => typeof src === 'string' && src.startsWith('9')))) {
           moveIds.add(mId);
         }
       }
@@ -512,7 +549,7 @@ export async function getLearnsetMoves(speciesName, formatId = 'gen9ou') {
     }
 
     if (curSp.changesFrom) queue.push(toID(curSp.changesFrom));
-    if (curSp.baseSpecies && toID(curSp.baseSpecies) !== curId) queue.push(toID(curSp.baseSpecies));
+    if (!hasOwnLearnset && curSp.baseSpecies && toID(curSp.baseSpecies) !== curId) queue.push(toID(curSp.baseSpecies));
     if (curSp.prevo) queue.push(toID(curSp.prevo));
   }
 
@@ -560,12 +597,45 @@ export function buildBotOpponentTeam(formatId = 'gen9ou') {
   if (isChaosFormat(formatId)) {
     return buildChaosTeam();
   }
-  if (isDoublesFormat(formatId)) {
-    const generated = Teams.generate(RANDOM_DOUBLES_ID);
-    const leveled = generated.slice(0, 6).map((s) => ({ ...s, level: 100 }));
-    return Teams.pack(leveled);
+  const genFormat = isDoublesFormat(formatId) ? RANDOM_DOUBLES_ID : 'gen9randombattle';
+  const shouldValidate = formatId === 'gen9ou' || formatId === 'gen9doublesou' || formatId === 'gen9ubers';
+  if (shouldValidate) {
+    try {
+      const validator = new TeamValidator(formatId);
+      const picked = [];
+      const seenSpecies = new Set();
+      let lastGenerated = null;
+      for (let round = 0; round < 10 && picked.length < 6; round++) {
+        const generated = Teams.generate(genFormat);
+        lastGenerated = generated;
+        for (const s of generated) {
+          if (picked.length >= 6) break;
+          const sp = Dex.species.get(s.species || s.name);
+          const baseKey = toID(sp.baseSpecies || s.species || s.name);
+          if (!baseKey || seenSpecies.has(baseKey)) continue;
+          const candidate = { ...s, level: 100 };
+          const errs = validator.validateSet(candidate);
+          if (!errs || !errs.length) {
+            seenSpecies.add(baseKey);
+            picked.push(candidate);
+          }
+        }
+      }
+      if (picked.length < 6 && Array.isArray(lastGenerated)) {
+        for (const s of lastGenerated) {
+          if (picked.length >= 6) break;
+          const sp = Dex.species.get(s.species || s.name);
+          const baseKey = toID(sp.baseSpecies || s.species || s.name);
+          if (baseKey && seenSpecies.has(baseKey)) continue;
+          seenSpecies.add(baseKey);
+          picked.push({ ...s, level: 100 });
+        }
+      }
+      if (picked.length) return Teams.pack(picked.slice(0, 6));
+    } catch {
+    }
   }
-  const generated = Teams.generate('gen9randombattle');
+  const generated = Teams.generate(genFormat);
   const leveled = generated.slice(0, 6).map((s) => ({
     ...s,
     level: 100,

@@ -28,6 +28,7 @@ import {
 } from '../teambuilder/TeamStorage.js';
 import { TeamBuilderView } from '../teambuilder/TeamBuilderView.js';
 import { bindSpriteFallbacks, resolveChainStart } from './spriteFallback.js';
+import { esc, hpColor } from './utils.js';
 import { TurnQueue } from '../engine/TurnQueue.js';
 import { SpanishDex, CAT_ES, STATUS_ES, MOVE_TARGET_ES } from '../i18n/SpanishDex.js';
 import { formatEvent } from './LogFormatter.js';
@@ -182,18 +183,6 @@ const VOL_OFF_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"
 const GYM_BADGE_SVG = '<svg class="bt-tr-gym-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 19.5 6.2v5.8c0 4.8-3.2 8.2-7.5 9.6-4.3-1.4-7.5-4.8-7.5-9.6V6.2L12 2.5z"/><path d="m12 7.8 1.35 2.75 3.05.45-2.2 2.15.52 3.05L12 14.75 9.28 16.2l.52-3.05-2.2-2.15 3.05-.45L12 7.8z"/></svg>';
 const SKULL_BADGE_SVG = '<svg class="bt-tr-gym-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a7.5 7.5 0 0 0-7.5 7.5c0 2.5 1.2 4.7 3.1 6v2.2c0 .7.6 1.3 1.3 1.3h6.2c.7 0 1.3-.6 1.3-1.3v-2.2c1.9-1.3 3.1-3.5 3.1-6A7.5 7.5 0 0 0 12 3z"/><circle cx="9.3" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><circle cx="14.7" cy="11.2" r="1.35" fill="currentColor" stroke="none"/><path d="M10.5 16.5v3M13.5 16.5v3"/></svg>';
 
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
-
-function hpColor(pct) {
-  if (pct > 50) return '#4fd17a';
-  if (pct > 20) return '#f2c94c';
-  return '#ff6b5e';
-}
-
 export class BattleView {
   constructor(container, bridge) {
     this.container = container;
@@ -217,6 +206,7 @@ export class BattleView {
     this.waitingChoice = false;
     this._cancellingChoice = false;
     this._lastMovesHtml = '';
+    this._lastWaitDockKey = '';
     this.mobileTab = 'battle';
     this.screen = 'lobby';
     this.setupSection = 'online';
@@ -249,8 +239,12 @@ export class BattleView {
     this._pendingBattleTrackId = null;
     this._lastPointerType = 'mouse';
     this._touchArmedKey = null;
-    this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
+    this._pendingOnlineTransport = null;
+    this._modalReturnFocus = null;
+    this._logRenderedCount = 0;
+    this._logLastTurn = -1;
+    this._logNeedsRebuild = true;
 
     this.settings = loadSettings();
     this.activeScenarioId = this.settings.scenario === 'random'
@@ -325,7 +319,10 @@ export class BattleView {
     this.tooltip.setOnHide(() => this._clearTouchArmed());
     this.tooltip.attach(this.container);
     this._unsubDex = this.dex.onReady(() => {
-      if (!this._destroyed && this.state) this._renderAll();
+      if (!this._destroyed && this.state) {
+        this._logNeedsRebuild = true;
+        this._renderAll();
+      }
     });
     const initAction = extractInitialActionFromHash();
     if (initAction === 'equipos') {
@@ -419,22 +416,22 @@ export class BattleView {
           </header>
 
           <div class="bt-mobile-tabs" role="tablist">
-            <button type="button" class="on" data-tab="battle" role="tab">Combate</button>
-            <button type="button" data-tab="log" role="tab">Registro <span class="bt-log-cnt" id="bt-log-cnt">0</span></button>
+            <button type="button" class="on" data-tab="battle" role="tab" aria-selected="true" aria-controls="bt-main-panel">Combate</button>
+            <button type="button" data-tab="log" role="tab" aria-selected="false" aria-controls="bt-log-panel">Registro <span class="bt-log-cnt" id="bt-log-cnt">0</span></button>
           </div>
 
           <div class="bt-layout" data-tab="battle">
-            <section class="bt-main-col">
+            <section class="bt-main-col" id="bt-main-panel" role="tabpanel">
               <div class="bt-stage-host" id="bt-stage-host"></div>
               <div class="bt-dock cr" id="bt-dock"></div>
             </section>
 
-            <aside class="bt-log-col cr" aria-label="Registro de combate">
+            <aside class="bt-log-col cr" id="bt-log-panel" role="tabpanel" aria-label="Registro de combate">
               <div class="bt-log-hd">
                 <span class="eyb">Registro</span>
                 <span class="bt-log-hint">Hover · fichas</span>
               </div>
-              <div class="bt-log-body" id="bt-log-body"></div>
+              <div class="bt-log-body" id="bt-log-body" role="log" aria-live="off"></div>
             </aside>
           </div>
         </div>
@@ -460,7 +457,7 @@ export class BattleView {
         </div>
 
         <div class="bt-credits">
-          Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT). Audio y fondos: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener">PokéAPI</a>.
+          Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Motor: <a href="https://github.com/pkmn/ps" target="_blank" rel="noopener noreferrer">@pkmn/sim y @pkmn/randoms</a> (MIT). Online P2P: <a href="https://peerjs.com" target="_blank" rel="noopener noreferrer">PeerJS</a> (MIT). Audio y fondos: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener noreferrer">Pokémon Showdown</a>. Datos y sprites: <a href="https://pokeapi.co" target="_blank" rel="noopener noreferrer">PokéAPI</a>.
         </div>
       </div>
     `;
@@ -516,9 +513,31 @@ export class BattleView {
       if (e.target === this.settingsModal) this._closeSettings();
     });
     this._onEscSettings = (e) => {
-      if (e.key !== 'Escape') return;
-      if (this.onlineModal && !this.onlineModal.hidden) this._closeOnlineModal();
-      else if (this.settingsModal && !this.settingsModal.hidden) this._closeSettings();
+      const openModal = (this.onlineModal && !this.onlineModal.hidden)
+        ? this.onlineModal
+        : (this.settingsModal && !this.settingsModal.hidden)
+          ? this.settingsModal
+          : null;
+      if (!openModal) return;
+      if (e.key === 'Escape') {
+        if (openModal === this.onlineModal) this._closeOnlineModal();
+        else this._closeSettings();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = [...openModal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !openModal.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !openModal.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener('keydown', this._onEscSettings);
 
@@ -541,7 +560,9 @@ export class BattleView {
       this.mobileTab = btn.dataset.tab;
       this.layoutEl.dataset.tab = this.mobileTab;
       this.container.querySelectorAll('.bt-mobile-tabs button').forEach((b) => {
-        b.classList.toggle('on', b === btn);
+        const active = b === btn;
+        b.classList.toggle('on', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
       });
     });
 
@@ -628,16 +649,40 @@ export class BattleView {
     });
   }
 
+  _captureModalFocus(modal) {
+    if (modal && modal.hidden && document.activeElement instanceof HTMLElement) {
+      this._modalReturnFocus = document.activeElement;
+    }
+  }
+
+  _focusFirstInModal(modal) {
+    if (!modal || modal.hidden) return;
+    if (modal.contains(document.activeElement)) return;
+    const target = modal.querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    target?.focus?.({ preventScroll: true });
+  }
+
+  _restoreModalFocus() {
+    const el = this._modalReturnFocus;
+    this._modalReturnFocus = null;
+    if (el && el.isConnected && typeof el.focus === 'function') {
+      el.focus({ preventScroll: true });
+    }
+  }
+
   _openSettings() {
     if (!this.settingsModal) return;
     this.tooltip.hide();
+    this._captureModalFocus(this.settingsModal);
     this._renderSettings();
     this.settingsModal.hidden = false;
+    this._focusFirstInModal(this.settingsModal);
   }
 
   _closeSettings() {
     if (!this.settingsModal) return;
     this.settingsModal.hidden = true;
+    this._restoreModalFocus();
   }
 
   _renderSettings() {
@@ -748,8 +793,8 @@ export class BattleView {
           <b>Velocidad de animaciones</b>
         </div>
         <div class="sw2">
-          <button type="button" data-speed="normal" class="${this.settings.speed === 'normal' ? 'on' : ''}">Normal</button>
-          <button type="button" data-speed="fast" class="${this.settings.speed === 'fast' ? 'on' : ''}">Rápida</button>
+          <button type="button" data-speed="normal" class="${this.settings.speed === 'normal' ? 'on' : ''}" aria-pressed="${this.settings.speed === 'normal' ? 'true' : 'false'}">Normal</button>
+          <button type="button" data-speed="fast" class="${this.settings.speed === 'fast' ? 'on' : ''}" aria-pressed="${this.settings.speed === 'fast' ? 'true' : 'false'}">Rápida</button>
         </div>
       </div>
 
@@ -758,8 +803,8 @@ export class BattleView {
           <b>Efectos de combate 2D</b>
         </div>
         <div class="sw2">
-          <button type="button" data-fx2d="full" class="${(this.settings.effects2d || 'full') === 'full' ? 'on' : ''}">Completos</button>
-          <button type="button" data-fx2d="simple" class="${this.settings.effects2d === 'simple' ? 'on' : ''}">Sencillos</button>
+          <button type="button" data-fx2d="full" class="${(this.settings.effects2d || 'full') === 'full' ? 'on' : ''}" aria-pressed="${(this.settings.effects2d || 'full') === 'full' ? 'true' : 'false'}">Completos</button>
+          <button type="button" data-fx2d="simple" class="${this.settings.effects2d === 'simple' ? 'on' : ''}" aria-pressed="${this.settings.effects2d === 'simple' ? 'true' : 'false'}">Sencillos</button>
         </div>
       </div>
     `;
@@ -789,36 +834,6 @@ export class BattleView {
         this._pendingBattleTrackId = null;
         saveSettings(this.settings);
         this.music.playTrack(next);
-        this._syncAudioUi();
-        this._renderSettings();
-      });
-    });
-
-    this.settingsBody.querySelectorAll('[data-up-track]').forEach((input) => {
-      input.addEventListener('change', async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        const id = input.dataset.upTrack;
-        const ok = await this.music.attachCustomFile(id, file);
-        if (ok) {
-          this.settings.music = id;
-          saveSettings(this.settings);
-          this.music.playTrack(id);
-          this._syncAudioUi();
-          this._renderSettings();
-        }
-      });
-    });
-
-    this.settingsBody.querySelectorAll('[data-del-track]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.delTrack;
-        await this.music.removeCustomFile(id);
-        if (this.settings.music === id && !this.music.hasSource(id)) {
-          this.settings.music = 'random';
-          saveSettings(this.settings);
-          this.music.playTrack('random');
-        }
         this._syncAudioUi();
         this._renderSettings();
       });
@@ -943,13 +958,15 @@ export class BattleView {
     this._unsubState?.();
     this._unsubState = null;
     this.turnQueue?.clear();
+    this._pendingOnlineTransport?.destroy({ intentional: false });
+    this._pendingOnlineTransport = null;
     this.transport?.destroy({ intentional: false });
     this.transport = null;
     this.tooltip.hide();
     this.music?.stop();
     this._pendingBattleTrackId = null;
     void this.music?.ready?.then(() => {
-      if (this._destroyed || this.screen !== 'lobby') return;
+      if (this._destroyed || this.screen !== 'teambuilder') return;
       const preferred = this.settings.music || 'random';
       if (preferred !== 'random') {
         void this.music.preloadTrack(preferred);
@@ -1002,6 +1019,8 @@ export class BattleView {
     this._unsubState?.();
     this._unsubState = null;
     this.turnQueue?.clear();
+    this._pendingOnlineTransport?.destroy({ intentional });
+    this._pendingOnlineTransport = null;
     this.transport?.destroy({ intentional });
     this.transport = null;
     this.tooltip.hide();
@@ -1118,7 +1137,7 @@ export class BattleView {
             <div class="bt-zen-grp-hd"><i></i><span>${esc(g.title)}</span></div>
             <div class="bt-zen-pills">
               ${g.items.map((it) => `
-                <button type="button" class="bt-zen-pill${selectedId === it.id ? ' on' : ''}" ${dataAttr}="${it.id}">
+                <button type="button" class="bt-zen-pill${selectedId === it.id ? ' on' : ''}" ${dataAttr}="${it.id}" aria-pressed="${selectedId === it.id ? 'true' : 'false'}">
                   <span>${esc(shortRegName(it))}</span><em>${esc(it.badge)}</em>
                 </button>
               `).join('')}
@@ -1150,7 +1169,7 @@ export class BattleView {
             : `
               <div class="bt-zen-custom">
                 ${botValidTeams.length
-                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-bot-team">${botTeamSelectOpts}</select>`
+                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-bot-team" aria-label="Equipo para jugar contra el bot">${botTeamSelectOpts}</select>`
                   : `<div class="bt-opt-empty">No tienes equipos válidos todavía. <button type="button" class="bt-inline-link" id="bt-lobby-bot-mk">Crear equipo</button></div>`
                 }
               </div>
@@ -1160,8 +1179,8 @@ export class BattleView {
         <div class="bt-zen-foot">
           <div class="bt-zen-opts">
             <div class="bt-zen-seg">
-              <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-              <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}">Mi equipo</button>
+              <button type="button" data-bot-tm="random" class="${o.botTeamMode === 'random' ? 'on' : ''}" aria-pressed="${o.botTeamMode === 'random' ? 'true' : 'false'}">Aleatorios</button>
+              <button type="button" data-bot-tm="custom" class="${o.botTeamMode === 'custom' ? 'on' : ''}" aria-pressed="${o.botTeamMode === 'custom' ? 'true' : 'false'}">Mi equipo</button>
             </div>
             <div class="bt-zen-seg bt-ai-sw" role="radiogroup" aria-label="Nivel de IA">
               ${BOT_AI_OPTIONS.map((ai) => `
@@ -1181,9 +1200,9 @@ export class BattleView {
             ? renderRegSelector(o.onlineRegulation, 'data-onl-reg')
             : `
               <div class="bt-zen-custom">
-                <select class="bt-online-input bt-zen-select" id="bt-lobby-onl-fmt">${fmtOpts}</select>
+                <select class="bt-online-input bt-zen-select" id="bt-lobby-onl-fmt" aria-label="Formato de sala online">${fmtOpts}</select>
                 ${onlineValidTeams.length
-                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-onl-team">${onlineTeamSelectOpts}</select>`
+                  ? `<select class="bt-online-input bt-zen-select" id="bt-lobby-onl-team" aria-label="Equipo para sala online">${onlineTeamSelectOpts}</select>`
                   : `<div class="bt-opt-empty">Sin equipos válidos para ${esc(getFormatMeta(o.onlineFormatId).name)}. <button type="button" class="bt-inline-link" id="bt-lobby-onl-mk">Abrir creador</button></div>`
                 }
               </div>
@@ -1193,12 +1212,12 @@ export class BattleView {
         <div class="bt-zen-foot">
           <div class="bt-zen-opts">
             <div class="bt-zen-seg">
-              <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}">Aleatorios</button>
-              <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}">Propios</button>
+              <button type="button" data-onl-tm="random" class="${o.onlineTeamMode === 'random' ? 'on' : ''}" aria-pressed="${o.onlineTeamMode === 'random' ? 'true' : 'false'}">Aleatorios</button>
+              <button type="button" data-onl-tm="custom" class="${o.onlineTeamMode === 'custom' ? 'on' : ''}" aria-pressed="${o.onlineTeamMode === 'custom' ? 'true' : 'false'}">Propios</button>
             </div>
             <div class="bt-zen-seg">
-              <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}">BO1</button>
-              <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}">BO3</button>
+              <button type="button" data-onl-bo="1" class="${o.onlineBestOf === 1 ? 'on' : ''}" aria-pressed="${o.onlineBestOf === 1 ? 'true' : 'false'}">BO1</button>
+              <button type="button" data-onl-bo="3" class="${o.onlineBestOf === 3 ? 'on' : ''}" aria-pressed="${o.onlineBestOf === 3 ? 'true' : 'false'}">BO3</button>
             </div>
             <input type="text" class="bt-zen-name" id="bt-lobby-name" maxlength="20" value="${safeName}" placeholder="Tu nombre" autocomplete="nickname" aria-label="Tu nombre de entrenador">
           </div>
@@ -1247,12 +1266,25 @@ export class BattleView {
         this._renderLobby();
       });
     });
-    this.lobbyEl.querySelectorAll('[data-bot-ai]').forEach((btn) => {
+    const aiBtns = [...this.lobbyEl.querySelectorAll('[data-bot-ai]')];
+    aiBtns.forEach((btn, idx) => {
       btn.addEventListener('click', () => {
         const level = normalizeBotAi(btn.dataset.botAi);
         o.botAi = level;
         saveBotAi(level);
         this._renderLobby();
+      });
+      btn.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        const nextBtn = aiBtns[(idx + dir + aiBtns.length) % aiBtns.length];
+        if (!nextBtn) return;
+        const level = normalizeBotAi(nextBtn.dataset.botAi);
+        o.botAi = level;
+        saveBotAi(level);
+        this._renderLobby();
+        this.lobbyEl.querySelector(`[data-bot-ai="${level}"]`)?.focus();
       });
     });
     this.lobbyEl.querySelectorAll('[data-bot-reg]').forEach((btn) => {
@@ -1263,6 +1295,7 @@ export class BattleView {
     });
     this.lobbyEl.querySelector('#bt-lobby-bot-team')?.addEventListener('change', (e) => {
       o.botTeamId = e.target.value;
+      this._renderLobby();
     });
 
     this.lobbyEl.querySelectorAll('[data-onl-bo]').forEach((btn) => {
@@ -1381,13 +1414,16 @@ export class BattleView {
   _openOnlineModal() {
     if (!this.onlineModal) return;
     this.tooltip.hide();
+    this._captureModalFocus(this.onlineModal);
     this._renderOnlineModal();
     this.onlineModal.hidden = false;
+    this._focusFirstInModal(this.onlineModal);
   }
 
   _closeOnlineModal() {
     if (!this.onlineModal) return;
     this.onlineModal.hidden = true;
+    this._restoreModalFocus();
   }
 
   _setCopyFeedback(msg) {
@@ -1490,7 +1526,7 @@ export class BattleView {
           ${info.error ? `<div class="bt-online-err" role="alert">${esc(info.error)}</div>` : ''}
           ${valid.length ? `
             <p class="mu">Elige uno de tus equipos válidos para <b>${esc(fmtMeta.name)}</b> y únete a la sala <b>${esc(o.roomCode)}</b>.</p>
-            <select class="bt-online-input" id="bt-need-team-sel">${opts}</select>
+            <select class="bt-online-input" id="bt-need-team-sel" aria-label="Elegir equipo para entrar a la sala">${opts}</select>
             <div class="bt-code-actions">
               <button type="button" class="btn on" id="bt-need-team-send">Entrar con este equipo</button>
               <button type="button" class="btn bt-btn-ghost" id="bt-need-team-cancel">Cancelar</button>
@@ -1511,7 +1547,8 @@ export class BattleView {
         this.online.status = 'connecting';
         this.online.statusMessage = 'Validando equipo con el anfitrión…';
         this._renderOnlineModal();
-        this.transport?.submitTeam?.(packSets(picked.sets, picked.formatId));
+        const activeOnline = this._pendingOnlineTransport || this.transport;
+        activeOnline?.submitTeam?.(packSets(picked.sets, picked.formatId));
       });
       this.onlineBody.querySelector('#bt-need-team-tb')?.addEventListener('click', () => {
         this._leaveOnlineRoom({ startBot: false });
@@ -1569,7 +1606,11 @@ export class BattleView {
           </div>
         </div>
       `;
-      this.onlineBody.querySelector('#bt-online-newroom')?.addEventListener('click', () => this._createOnlineRoom(this.trainerName));
+      this.onlineBody.querySelector('#bt-online-newroom')?.addEventListener('click', () => {
+        const opts = this._buildOnlineCreateOpts();
+        if (!opts) return;
+        this._createOnlineRoom(this.trainerName || 'Anfitrión', opts);
+      });
       this.onlineBody.querySelector('#bt-online-retry-ui')?.addEventListener('click', () => {
         this.online = this._emptyOnlineState();
         this._syncToolbarUi();
@@ -1590,7 +1631,7 @@ export class BattleView {
         <button type="button" class="btn on bt-zen-onl-cta" id="bt-create-room">Crear sala privada</button>
         <div class="bt-zen-onl-or"><span>o únete con código</span></div>
         <form id="bt-join-form" class="bt-zen-onl-join">
-          <input type="text" class="bt-online-input bt-code-input" id="bt-join-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false">
+          <input type="text" class="bt-online-input bt-code-input" id="bt-join-code" value="${prefill}" placeholder="Ej: K7M9P2" autocomplete="off" spellcheck="false" aria-label="Código de sala">
           <button type="submit" class="btn bt-zen-onl-join-btn" id="bt-join-room">Unirse</button>
         </form>
       </div>
@@ -1609,7 +1650,9 @@ export class BattleView {
       this.trainerName = rawName;
       saveTrainerName(rawName);
       this._pendingJoinCode = '';
-      this._createOnlineRoom(name);
+      const opts = this._buildOnlineCreateOpts();
+      if (!opts) return;
+      this._createOnlineRoom(name, opts);
     });
 
     this.onlineBody.querySelector('#bt-join-form')?.addEventListener('submit', (e) => {
@@ -1640,8 +1683,7 @@ export class BattleView {
       if (!chunk) continue;
       this.state.applyLinesSilent(chunk.split('\n'));
     }
-    this._lastSeenEventCount = this._countEvents();
-    this._lastCalloutEventCount = this._lastSeenEventCount;
+    this._lastCalloutEventCount = this._countEvents();
     this.waitingChoice = Boolean(this.state.waiting || myChosen);
     this.busy = this.waitingChoice;
     this._cancellingChoice = false;
@@ -1790,8 +1832,10 @@ export class BattleView {
     this.online.opponentReady = false;
     this.online.hostName = hostName;
     this.online.guestName = guestName;
-    this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
+    this._logRenderedCount = 0;
+    this._logLastTurn = -1;
+    this._logNeedsRebuild = true;
     this.stage?.clearCallouts?.();
 
     this.state = new BattleState(side);
@@ -1799,8 +1843,6 @@ export class BattleView {
     this.state.sides.p2.name = guestName;
     this._unsubState = this.state.subscribe(() => {
       if (this._destroyed) return;
-      const totalEvents = this._countEvents();
-      this._lastSeenEventCount = totalEvents;
       this.busy = this.turnQueue.isPlaying();
       this._renderAll();
       const anims = this.state.consumeAnimEvents();
@@ -1830,10 +1872,164 @@ export class BattleView {
     }
   }
 
+  _buildOnlineCallbacks(role, getTransport, isResume) {
+    const isHost = role === 'host';
+    const active = () => !this._destroyed && (this.transport === getTransport() || this._pendingOnlineTransport === getTransport());
+    const promotePending = () => {
+      const tr = getTransport();
+      if (this._pendingOnlineTransport === tr) {
+        this._unsubState?.();
+        this.turnQueue?.clear();
+        this.transport?.destroy({ intentional: false });
+        this.transport = tr;
+        this._pendingOnlineTransport = null;
+        this.mode = 'online';
+      }
+    };
+    return {
+      onStatus: ({ status, roomCode, message }) => {
+        if (!active()) return;
+        this.online.status = status;
+        this.online.statusMessage = message || '';
+        if (roomCode) this.online.roomCode = roomCode;
+        if (status === 'error' && message) this.online.error = message;
+        if (status === 'connected' && this.screen === 'battle' && this.state) {
+          this.stage?.pushCallout?.(message || (isHost ? 'Rival reconectado.' : 'Reconectado.'), 'ev-tera');
+          this._renderDock();
+        }
+        this._syncToolbarUi();
+        if (!this.onlineModal.hidden) this._renderOnlineModal();
+      },
+      onReady: ({ side, hostName, guestName, roomCode, formatId: fId, teamMode: tm, bestOf: bo, series }) => {
+        if (!active()) return;
+        promotePending();
+        this.online.status = 'connected';
+        this.online.roomCode = roomCode;
+        this.online.error = '';
+        if (!isHost) this._needTeamInfo = null;
+        this._closeOnlineModal();
+        this._enterBattleScreen();
+        this._resetOnlineMatchState(side, hostName, guestName, { formatId: fId, teamMode: tm, bestOf: bo, series });
+        this.stage?.pushCallout?.(`¡Conectado con ${isHost ? guestName : hostName}!`, 'ev-tera');
+      },
+      onResume: (payload) => {
+        if (!active()) return;
+        promotePending();
+        this._closeOnlineModal();
+        this._enterBattleScreen();
+        this._applyResumedHistory(payload);
+      },
+      onReconnecting: (reason) => {
+        if (!active()) return;
+        this.online.status = 'reconnecting';
+        const fallback = isHost ? 'Esperando reconexión del rival…' : 'Intentando reconectar…';
+        this.online.statusMessage = reason || fallback;
+        this.stage?.pushCallout?.(reason || (isHost ? 'El rival se desconectó temporalmente.' : 'Reconectando…'), 'ev-faint');
+        this._syncToolbarUi();
+        if (this.state) this._renderDock();
+      },
+      onChunk: (chunk) => {
+        if (active()) this.turnQueue.enqueue(chunk);
+      },
+      onOpponentReady: () => {
+        if (!active() || !this.state || this.state.ended) return;
+        this.online.opponentReady = true;
+        this._renderDock();
+      },
+      onOpponentUndo: () => {
+        if (!active() || !this.state || this.state.ended) return;
+        this.online.opponentReady = false;
+        this._renderDock();
+      },
+      onCancelResult: ({ ok, stale, reason }) => {
+        if (!active() || !this.state) return;
+        this._cancellingChoice = false;
+        if (ok) {
+          this.waitingChoice = false;
+          this.busy = this.turnQueue.isPlaying();
+          this._resetDoublesTurn();
+          this._tpSelection = [];
+          this.stage?.setPreviewSelection?.([], 0);
+          this._renderDock();
+        } else if (!stale) {
+          if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
+          this._renderDock();
+        }
+      },
+      onSeriesUpdate: (series) => {
+        if (!active()) return;
+        this.online.series = { ...series };
+        this._syncToolbarUi();
+        if (this.state) this._renderDock();
+      },
+      onRematchRequest: () => {
+        if (!active()) return;
+        this.online.rematch = 'rival-requested';
+        this._renderDock();
+      },
+      onRematchStart: ({ hostName, guestName, series }) => {
+        if (!active()) return;
+        this._resetOnlineMatchState(isHost ? 'p1' : 'p2', hostName, guestName, { series });
+        const label = this.online.bestOf === 3 && series?.game > 1
+          ? `¡Comienza el Juego ${series.game}!`
+          : '¡Comienza la revancha!';
+        this.stage?.pushCallout?.(label, 'ev-tera');
+      },
+      onDisconnect: (reason) => {
+        if (!active()) return;
+        this._handleOnlineDisconnect(reason);
+      },
+      onError: (err) => {
+        if (!active()) return;
+        const tr = getTransport();
+        const wasPending = this._pendingOnlineTransport === tr;
+        this.online.status = 'error';
+        this.online.error = err?.message || (isHost ? 'Error al crear la sala online.' : 'No se pudo conectar a la sala.');
+        tr?.destroy({ intentional: isHost ? !isResume : false });
+        if (wasPending) {
+          this._pendingOnlineTransport = null;
+        } else {
+          this.transport = null;
+        }
+        this.mode = 'bot';
+        this._syncToolbarUi();
+        this._openOnlineModal();
+      },
+    };
+  }
+
+  _buildOnlineCreateOpts() {
+    const o = this._lobbyOpts;
+    const opts = {
+      bestOf: o.onlineBestOf === 3 ? 3 : 1,
+      teamMode: o.onlineTeamMode || 'random',
+      formatId: o.onlineTeamMode === 'custom'
+        ? o.onlineFormatId
+        : (o.onlineRegulation || CHAMPIONS_REG_MD_ID),
+      p1Team: null,
+    };
+    if (opts.teamMode === 'custom') {
+      const onlineValidTeams = this._validTeamsForFormat(opts.formatId);
+      const picked = onlineValidTeams.find((t) => t.id === o.onlineTeamId) || onlineValidTeams[0];
+      if (!picked) {
+        this.online.error = 'Crea o elige un equipo válido antes de abrir la sala.';
+        this._renderOnlineModal();
+        return null;
+      }
+      opts.p1Team = packSets(picked.sets, picked.formatId);
+    }
+    return opts;
+  }
+
   _createOnlineRoom(name, opts = {}) {
-    this._unsubState?.();
-    this.turnQueue?.clear();
-    this.transport?.destroy({ intentional: false });
+    const keepBotAlive = this.mode === 'bot' && Boolean(this.transport) && this.screen === 'battle';
+    this._pendingOnlineTransport?.destroy({ intentional: false });
+    this._pendingOnlineTransport = null;
+    if (!keepBotAlive) {
+      this._unsubState?.();
+      this.turnQueue?.clear();
+      this.transport?.destroy({ intentional: false });
+    }
     this.tooltip.hide();
 
     const bestOf = opts.bestOf === 3 ? 3 : 1;
@@ -1841,9 +2037,11 @@ export class BattleView {
     const formatId = opts.formatId || (teamMode === 'custom' ? 'gen9ou' : 'gen9randombattle');
     const isResume = Boolean(opts.resumeSnapshot);
 
-    this.mode = 'online';
-    this.waitingChoice = false;
-    this._cancellingChoice = false;
+    if (!keepBotAlive) {
+      this.mode = 'online';
+      this.waitingChoice = false;
+      this._cancellingChoice = false;
+    }
     this.online = {
       ...this._emptyOnlineState(),
       role: 'host',
@@ -1861,120 +2059,30 @@ export class BattleView {
     this._syncToolbarUi();
     if (!isResume) this._openOnlineModal();
 
-    const transport = new OnlineHostTransport({
+    let transport = null;
+    transport = new OnlineHostTransport({
       formatId,
       teamMode,
       bestOf,
       p1Team: opts.p1Team || null,
       playerName: name,
       resumeSnapshot: opts.resumeSnapshot || null,
-      onStatus: ({ status, roomCode, message }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = status;
-        this.online.statusMessage = message || '';
-        if (roomCode) this.online.roomCode = roomCode;
-        if (status === 'error' && message) this.online.error = message;
-        if (status === 'connected' && this.screen === 'battle' && this.state) {
-          this.stage?.pushCallout?.(message || 'Rival reconectado.', 'ev-tera');
-          this._renderDock();
-        }
-        this._syncToolbarUi();
-        if (!this.onlineModal.hidden) this._renderOnlineModal();
-      },
-      onReady: ({ side, hostName, guestName, roomCode, formatId: fId, teamMode: tm, bestOf: bo, series }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'connected';
-        this.online.roomCode = roomCode;
-        this.online.error = '';
-        this._closeOnlineModal();
-        this._enterBattleScreen();
-        this._resetOnlineMatchState(side, hostName, guestName, { formatId: fId, teamMode: tm, bestOf: bo, series });
-        this.stage?.pushCallout?.(`¡Conectado con ${guestName}!`, 'ev-tera');
-      },
-      onResume: (payload) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._closeOnlineModal();
-        this._enterBattleScreen();
-        this._applyResumedHistory(payload);
-      },
-      onReconnecting: (reason) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'reconnecting';
-        this.online.statusMessage = reason || 'Esperando reconexión del rival…';
-        this.stage?.pushCallout?.(reason || 'El rival se desconectó temporalmente.', 'ev-faint');
-        this._syncToolbarUi();
-        if (this.state) this._renderDock();
-      },
-      onChunk: (chunk) => {
-        if (!this._destroyed && this.transport === transport) this.turnQueue.enqueue(chunk);
-      },
-      onOpponentReady: () => {
-        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
-        this.online.opponentReady = true;
-        this._renderDock();
-      },
-      onOpponentUndo: () => {
-        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
-        this.online.opponentReady = false;
-        this._renderDock();
-      },
-      onCancelResult: ({ ok, stale, reason }) => {
-        if (this._destroyed || this.transport !== transport || !this.state) return;
-        this._cancellingChoice = false;
-        if (ok) {
-          this.waitingChoice = false;
-          this.busy = this.turnQueue.isPlaying();
-          this._resetDoublesTurn();
-          this._tpSelection = [];
-          this.stage?.setPreviewSelection?.([], 0);
-          this._renderDock();
-        } else if (!stale) {
-          if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
-          this._renderDock();
-        }
-      },
-      onSeriesUpdate: (series) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.series = { ...series };
-        this._syncToolbarUi();
-        if (this.state) this._renderDock();
-      },
-      onRematchRequest: () => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.rematch = 'rival-requested';
-        this._renderDock();
-      },
-      onRematchStart: ({ hostName, guestName, series }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._resetOnlineMatchState('p1', hostName, guestName, { series });
-        const label = this.online.bestOf === 3 && series?.game > 1
-          ? `¡Comienza el Juego ${series.game}!`
-          : '¡Comienza la revancha!';
-        this.stage?.pushCallout?.(label, 'ev-tera');
-      },
-      onDisconnect: (reason) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._handleOnlineDisconnect(reason);
-      },
-      onError: (err) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'error';
-        this.online.error = err?.message || 'Error al crear la sala online.';
-        this.mode = 'bot';
-        this.transport?.destroy({ intentional: !isResume });
-        this.transport = null;
-        this._syncToolbarUi();
-        this._openOnlineModal();
-      },
+      ...this._buildOnlineCallbacks('host', () => transport, isResume),
     });
-    this.transport = transport;
+    if (keepBotAlive) this._pendingOnlineTransport = transport;
+    else this.transport = transport;
     void transport.start();
   }
 
   _joinOnlineRoom(code, name, opts = {}) {
-    this._unsubState?.();
-    this.turnQueue?.clear();
-    this.transport?.destroy({ intentional: false });
+    const keepBotAlive = this.mode === 'bot' && Boolean(this.transport) && this.screen === 'battle';
+    this._pendingOnlineTransport?.destroy({ intentional: false });
+    this._pendingOnlineTransport = null;
+    if (!keepBotAlive) {
+      this._unsubState?.();
+      this.turnQueue?.clear();
+      this.transport?.destroy({ intentional: false });
+    }
     this.tooltip.hide();
 
     const isResume = Boolean(opts.resumeSnapshot);
@@ -1982,9 +2090,11 @@ export class BattleView {
     const savedGuestSecret = savedSession?.role === 'guest' && savedSession.roomCode === code && savedSession.guestSecret
       ? savedSession.guestSecret
       : '';
-    this.mode = 'online';
-    this.waitingChoice = false;
-    this._cancellingChoice = false;
+    if (!keepBotAlive) {
+      this.mode = 'online';
+      this.waitingChoice = false;
+      this._cancellingChoice = false;
+    }
     this._needTeamInfo = null;
     this.online = {
       ...this._emptyOnlineState(),
@@ -2003,26 +2113,15 @@ export class BattleView {
     this._syncToolbarUi();
     this._openOnlineModal();
 
-    const transport = new OnlineGuestTransport({
+    let transport = null;
+    transport = new OnlineGuestTransport({
       roomCode: code,
       playerName: name,
       guestSecret: savedGuestSecret,
       resumeSnapshot: opts.resumeSnapshot || null,
-      onStatus: ({ status, roomCode, message }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = status;
-        this.online.statusMessage = message || '';
-        if (roomCode) this.online.roomCode = roomCode;
-        if (status === 'error' && message) this.online.error = message;
-        if (status === 'connected' && this.screen === 'battle' && this.state) {
-          this.stage?.pushCallout?.(message || 'Reconectado.', 'ev-tera');
-          this._renderDock();
-        }
-        this._syncToolbarUi();
-        if (!this.onlineModal.hidden) this._renderOnlineModal();
-      },
+      ...this._buildOnlineCallbacks('guest', () => transport, isResume),
       onNeedTeam: (info) => {
-        if (this._destroyed || this.transport !== transport) return;
+        if (this._destroyed || (this.transport !== transport && this._pendingOnlineTransport !== transport)) return;
         this._needTeamInfo = info;
         this.online.status = 'need-team';
         this.online.formatId = info.formatId;
@@ -2030,59 +2129,6 @@ export class BattleView {
         this.online.bestOf = info.bestOf;
         this._syncToolbarUi();
         this._openOnlineModal();
-      },
-      onReady: ({ side, hostName, guestName, roomCode, formatId: fId, teamMode: tm, bestOf: bo, series }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'connected';
-        this.online.roomCode = roomCode;
-        this.online.error = '';
-        this._needTeamInfo = null;
-        this._closeOnlineModal();
-        this._enterBattleScreen();
-        this._resetOnlineMatchState(side, hostName, guestName, { formatId: fId, teamMode: tm, bestOf: bo, series });
-        this.stage?.pushCallout?.(`¡Conectado con ${hostName}!`, 'ev-tera');
-      },
-      onResume: (payload) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._closeOnlineModal();
-        this._enterBattleScreen();
-        this._applyResumedHistory(payload);
-      },
-      onReconnecting: (reason) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'reconnecting';
-        this.online.statusMessage = reason || 'Intentando reconectar…';
-        this.stage?.pushCallout?.(reason || 'Reconectando…', 'ev-faint');
-        this._syncToolbarUi();
-        if (this.state) this._renderDock();
-      },
-      onChunk: (chunk) => {
-        if (!this._destroyed && this.transport === transport) this.turnQueue.enqueue(chunk);
-      },
-      onOpponentReady: () => {
-        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
-        this.online.opponentReady = true;
-        this._renderDock();
-      },
-      onOpponentUndo: () => {
-        if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
-        this.online.opponentReady = false;
-        this._renderDock();
-      },
-      onCancelResult: ({ ok, stale, reason }) => {
-        if (this._destroyed || this.transport !== transport || !this.state) return;
-        this._cancellingChoice = false;
-        if (ok) {
-          this.waitingChoice = false;
-          this.busy = this.turnQueue.isPlaying();
-          this._resetDoublesTurn();
-          this._tpSelection = [];
-          this.stage?.setPreviewSelection?.([], 0);
-          this._renderDock();
-        } else if (!stale) {
-          if (reason) this.stage?.pushCallout?.(reason, 'ev-miss');
-          this._renderDock();
-        }
       },
       onSyncState: ({ opponentReady, myChosen, reqSeq, hasPendingChoice }) => {
         if (this._destroyed || this.transport !== transport || !this.state || this.state.ended) return;
@@ -2109,52 +2155,24 @@ export class BattleView {
         }
         if (oppChanged) this._renderDock();
       },
-      onSeriesUpdate: (series) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.series = { ...series };
-        this._syncToolbarUi();
-        if (this.state) this._renderDock();
-      },
-      onRematchRequest: () => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.rematch = 'rival-requested';
-        this._renderDock();
-      },
-      onRematchStart: ({ hostName, guestName, series }) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._resetOnlineMatchState('p2', hostName, guestName, { series });
-        const label = this.online.bestOf === 3 && series?.game > 1
-          ? `¡Comienza el Juego ${series.game}!`
-          : '¡Comienza la revancha!';
-        this.stage?.pushCallout?.(label, 'ev-tera');
-      },
-      onDisconnect: (reason) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this._handleOnlineDisconnect(reason);
-      },
-      onError: (err) => {
-        if (this._destroyed || this.transport !== transport) return;
-        this.online.status = 'error';
-        this.online.error = err?.message || 'No se pudo conectar a la sala.';
-        this.mode = 'bot';
-        this.transport?.destroy({ intentional: false });
-        this.transport = null;
-        this._syncToolbarUi();
-        this._openOnlineModal();
-      },
     });
-    this.transport = transport;
+    if (keepBotAlive) this._pendingOnlineTransport = transport;
+    else this.transport = transport;
     void transport.start();
   }
 
   _handleOnlineDisconnect(reason) {
+    const nextReason = reason || 'El otro jugador se desconectó.';
+    if (this.online.status === 'disconnected' && this.online.disconnectReason === nextReason) {
+      return;
+    }
     this.waitingChoice = false;
     this._cancellingChoice = false;
     this.busy = false;
     this.online.status = 'disconnected';
-    this.online.disconnectReason = reason || 'El otro jugador se desconectó.';
+    this.online.disconnectReason = nextReason;
     this.online.intentionalLeave = Boolean(
-      reason && (reason.includes('cerró la sala') || reason.includes('salió de la sala'))
+      nextReason.includes('cerró la sala') || nextReason.includes('salió de la sala')
     );
     this.online.opponentReady = false;
     this.turnQueue?.clear();
@@ -2168,6 +2186,16 @@ export class BattleView {
   }
 
   _leaveOnlineRoom({ startBot = false } = {}) {
+    if (this._pendingOnlineTransport) {
+      this._pendingOnlineTransport.destroy({ intentional: true });
+      this._pendingOnlineTransport = null;
+      this.online = this._emptyOnlineState();
+      this._needTeamInfo = null;
+      this._closeOnlineModal();
+      this._syncToolbarUi();
+      if (startBot) this._showLobby({ section: 'bot', intentional: true });
+      return;
+    }
     this.transport?.destroy({ intentional: true });
     this.transport = null;
     clearOnlineSession();
@@ -2191,6 +2219,8 @@ export class BattleView {
   startNewBattle({ keepOnlineState = false } = {}) {
     this._unsubState?.();
     this.turnQueue?.clear();
+    this._pendingOnlineTransport?.destroy({ intentional: false });
+    this._pendingOnlineTransport = null;
     this.transport?.destroy();
     this.tooltip.hide();
 
@@ -2221,14 +2251,14 @@ export class BattleView {
     this._dTeraSlot = null;
     this._dReqKey = '';
     this.busy = false;
-    this._lastSeenEventCount = 0;
     this._lastCalloutEventCount = 0;
+    this._logRenderedCount = 0;
+    this._logLastTurn = -1;
+    this._logNeedsRebuild = true;
     this.stage?.clearCallouts?.();
     this.state = new BattleState('p1');
     this._unsubState = this.state.subscribe(() => {
       if (this._destroyed) return;
-      const totalEvents = this._countEvents();
-      this._lastSeenEventCount = totalEvents;
       this.busy = this.turnQueue.isPlaying();
       this._renderAll();
       const anims = this.state.consumeAnimEvents();
@@ -2527,42 +2557,47 @@ export class BattleView {
 
   _renderActiveInfoStrip(slot = 0) {
     const selfAct = this.state.getMyActive(slot) || this.state.getMyActive(0);
-    const foeAct = this.state.getFoeActive(0);
+    const isDoubles = this.state.isDoubles();
+    const foes = isDoubles
+      ? [this.state.getFoeActive(0), this.state.getFoeActive(1)].filter((p) => p && !p.fainted)
+      : [this.state.getFoeActive(0)].filter(Boolean);
     const selfChips = [];
     const foeChips = [];
 
     if (selfAct) {
       if (selfAct.ability) {
         selfChips.push(
-          `<span class="bt-info-chip self" data-tip-kind="ability" data-tip-id="${esc(selfAct.abilityId)}">` +
+          `<span class="bt-info-chip self" tabindex="0" data-tip-kind="ability" data-tip-id="${esc(selfAct.abilityId)}">` +
           `<small>Tu habilidad</small><b>${esc(this.dex.abilityName(selfAct.ability))}</b></span>`
         );
       }
       if (selfAct.item) {
         selfChips.push(
-          `<span class="bt-info-chip self" data-tip-kind="item" data-tip-id="${esc(selfAct.itemId)}">` +
+          `<span class="bt-info-chip self" tabindex="0" data-tip-kind="item" data-tip-id="${esc(selfAct.itemId)}">` +
           `<small>Tu objeto</small><b>${esc(this.dex.itemName(selfAct.item))}</b></span>`
         );
       }
     }
 
-    if (foeAct) {
+    for (let i = 0; i < foes.length; i++) {
+      const foeAct = foes[i];
+      const prefix = isDoubles && foes.length > 1 ? `${this.dex.speciesName(foeAct.species)} · ` : '';
       foeChips.push(
         foeAct.ability
-          ? `<span class="bt-info-chip foe" data-tip-kind="ability" data-tip-id="${esc(foeAct.abilityId)}">` +
-            `<small>Hab. rival</small><b>${esc(this.dex.abilityName(foeAct.ability))}</b></span>`
-          : `<span class="bt-info-chip foe dim" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
-            `<small>Hab. rival</small><b>Sin revelar</b></span>`
+          ? `<span class="bt-info-chip foe" tabindex="0" data-tip-kind="ability" data-tip-id="${esc(foeAct.abilityId)}">` +
+            `<small>${esc(prefix)}Hab. rival</small><b>${esc(this.dex.abilityName(foeAct.ability))}</b></span>`
+          : `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
+            `<small>${esc(prefix)}Hab. rival</small><b>Sin revelar</b></span>`
       );
       foeChips.push(
         foeAct.item
-          ? `<span class="bt-info-chip foe" data-tip-kind="item" data-tip-id="${esc(foeAct.itemId)}">` +
-            `<small>Obj. rival</small><b>${esc(this.dex.itemName(foeAct.item))}</b></span>`
+          ? `<span class="bt-info-chip foe" tabindex="0" data-tip-kind="item" data-tip-id="${esc(foeAct.itemId)}">` +
+            `<small>${esc(prefix)}Obj. rival</small><b>${esc(this.dex.itemName(foeAct.item))}</b></span>`
           : foeAct.itemConsumed && foeAct.lastItemAction
-            ? `<span class="bt-info-chip foe dim" data-tip-kind="item" data-tip-id="${esc(foeAct.lastItemAction.toLowerCase().replace(/[^a-z0-9]/g, ''))}">` +
-              `<small>Obj. rival</small><b>Usó ${esc(this.dex.itemName(foeAct.lastItemAction))}</b></span>`
-            : `<span class="bt-info-chip foe dim" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
-              `<small>Obj. rival</small><b>Sin revelar</b></span>`
+            ? `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="item" data-tip-id="${esc(foeAct.lastItemAction.toLowerCase().replace(/[^a-z0-9]/g, ''))}">` +
+              `<small>${esc(prefix)}Obj. rival</small><b>Usó ${esc(this.dex.itemName(foeAct.lastItemAction))}</b></span>`
+            : `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
+              `<small>${esc(prefix)}Obj. rival</small><b>Sin revelar</b></span>`
       );
     }
 
@@ -2595,7 +2630,7 @@ export class BattleView {
                 class="bt-sw-btn${p.active ? ' active' : ''}${p.fainted ? ' fnt' : ''}"
                 data-switch-slot="${idx + 1}"
                 data-tip-kind="pokemon"
-                data-tip-side="${p.side}"
+                data-tip-side="${esc(p.side)}"
                 data-tip-slot="${idx}"
                 ${canSwitch ? '' : 'disabled'}>
           ${imgHtml}
@@ -2621,6 +2656,7 @@ export class BattleView {
   }
 
   _renderDock() {
+    if (!this.state) return;
     this._clearTouchArmed();
     const s = this.state;
     const req = s.request;
@@ -2628,6 +2664,7 @@ export class BattleView {
     const myPokeList = s.getMySide()?.pokemon || [];
 
     if (this.mode === 'online' && this.online.status === 'reconnecting' && !s.ended) {
+      this._lastWaitDockKey = '';
       const reconnBtn = this.online.role === 'guest'
         ? '<button type="button" class="btn on" id="bt-reconn-now">Reconectar ahora</button>'
         : '<button type="button" class="btn on" id="bt-reopen-room">Reabrir conexión</button>';
@@ -2650,10 +2687,12 @@ export class BattleView {
       this.dockEl.querySelector('#bt-reconn-now')?.addEventListener('click', () => this.transport?.reconnectNow?.());
       this.dockEl.querySelector('#bt-reopen-room')?.addEventListener('click', () => this.transport?.reopenRoom?.());
       this.dockEl.querySelector('#bt-reconn-leave')?.addEventListener('click', () => this._leaveOnlineRoom({ startBot: false }));
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
     if (this.mode === 'online' && this.online.status === 'disconnected' && !s.ended) {
+      this._lastWaitDockKey = '';
       const retryBtn = !this.online.intentionalLeave
         ? '<button type="button" class="btn on" id="bt-disc-retry">Reintentar reconectar</button>'
         : '';
@@ -2683,10 +2722,12 @@ export class BattleView {
       });
       this.dockEl.querySelector('#bt-disc-lobby')?.addEventListener('click', () => this._showLobby({ section: 'online', intentional: true }));
       this.dockEl.querySelector('#bt-disc-bot')?.addEventListener('click', () => this._leaveOnlineRoom({ startBot: true }));
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
     if (s.ended) {
+      this._lastWaitDockKey = '';
       const isWin = s.winnerSide === s.mySide;
       const isTie = s.winnerSide == null;
       const foeName = this._foeDisplayName();
@@ -2807,8 +2848,11 @@ export class BattleView {
       const cancelBtnHtml = canCancel
         ? `<button type="button" class="bt-cancel-btn" id="bt-cancel-choice" ${this._cancellingChoice ? 'disabled' : ''}>${this._cancellingChoice ? 'Cancelando…' : 'Cancelar'}</button>`
         : '';
+      const waitDockKey = `${waitMsg}|${canCancel ? 1 : 0}|${this._cancellingChoice ? 1 : 0}|${infoStrip}|${myPokeList.map((p) => `${p.species}:${Math.round(p.hpPercent)}:${p.fainted ? 1 : 0}:${p.status || ''}`).join(',')}`;
+      if (this._lastWaitDockKey === waitDockKey) return;
+      this._lastWaitDockKey = waitDockKey;
       const primaryWaitHtml = this._lastMovesHtml
-        ? `<div class="bt-moves-dimmed" aria-hidden="true">${this._lastMovesHtml}</div><div class="bt-wait-pill"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`
+        ? `<div class="bt-moves-dimmed" aria-hidden="true" inert>${this._lastMovesHtml}</div><div class="bt-wait-pill"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`
         : `<div class="bt-wait"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`;
       this.dockEl.innerHTML = `
         ${infoStrip}
@@ -2824,6 +2868,7 @@ export class BattleView {
       bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
+    this._lastWaitDockKey = '';
 
     if (req.teamPreview) {
       const pickCount = req.maxChosenTeamSize || s.pickedTeamSize || 0;
@@ -2852,7 +2897,7 @@ export class BattleView {
                     class="bt-tp-card bt-tp-pick${isPicked ? ' picked' : ''}${fullAndUnpicked ? ' dimmed' : ''}"
                     data-pick-slot="${slot}"
                     data-tip-kind="pokemon"
-                    data-tip-side="${p.side}"
+                    data-tip-side="${esc(p.side)}"
                     data-tip-slot="${idx}">
               ${isPicked ? `<span class="bt-tp-order">${orderIdx + 1}</span>` : ''}
               ${this._uiSpriteImgHtml(p.species, p.shiny, name)}
@@ -2969,7 +3014,7 @@ export class BattleView {
     const curSlot = isDoubles ? this._dSlot : 0;
     const forceSwitch = isDoubles ? Boolean(req.forceSwitch?.[curSlot]) : Boolean(req.forceSwitch?.[0]);
     const activeReq = req.active?.[curSlot] || null;
-    const trapped = Boolean(activeReq?.trapped || activeReq?.maybeTrapped);
+    const trapped = Boolean(activeReq?.trapped);
     const selfAct = s.getMyActive(curSlot) || myPokeList[curSlot] || null;
     const isReviving = Boolean(forceSwitch && (req.side?.pokemon?.[curSlot]?.reviving || selfAct?.reviving));
     const foeAct = s.getFoeActive(0);
@@ -3135,7 +3180,8 @@ export class BattleView {
             return `
               <button type="button"
                       id="bt-mega-btn"
-                      class="bt-mega-btn${this.megaArmed ? ' on' : ''}">
+                      class="bt-mega-btn${this.megaArmed ? ' on' : ''}"
+                      aria-pressed="${this.megaArmed ? 'true' : 'false'}">
                 <span>✦ Megaevolucionar</span>
                 <b>${esc(label)}</b>
               </button>
@@ -3151,6 +3197,7 @@ export class BattleView {
               <button type="button"
                       id="bt-tera-btn"
                       class="bt-tera-btn${this.teraArmed ? ' on' : ''}"
+                      aria-pressed="${this.teraArmed ? 'true' : 'false'}"
                       style="--tc:${tc}">
                 <span>✦ Teracristalizar</span>
                 <b>${esc(tn)}</b>
@@ -3163,6 +3210,10 @@ export class BattleView {
         ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió jugada</span>`
         : '';
 
+      const gimmicksHtml = (megaBtn && teraBtn)
+        ? `<div class="bt-gimmick-btns">${megaBtn}${teraBtn}</div>`
+        : (megaBtn || teraBtn);
+
       movesHtml = `
         <div class="bt-dock-sec">
           <div class="bt-dock-hd">
@@ -3170,13 +3221,14 @@ export class BattleView {
               ${dblBackBtn}
               <span class="eyb">Elige un movimiento ${dblStepHtml} ${rivalReadyBadge}</span>
             </div>
-            ${megaBtn || teraBtn}
+            ${gimmicksHtml}
           </div>
           <div class="bt-mv-grid-btn">${moveBtns}</div>
         </div>
       `;
       this._lastMovesHtml = movesHtml;
     } else if (forceSwitch) {
+      this._lastMovesHtml = '';
       const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
         ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió jugada</span>`
         : '';
@@ -3211,31 +3263,87 @@ export class BattleView {
   }
 
   _renderLog() {
-    if (!this.state) return;
-    const htmlParts = [];
-    let eventCount = 0;
+    if (!this.state || !this.logBody) return;
+    let totalEvents = 0;
+    for (const bucket of this.state.turns) totalEvents += bucket.events.length;
 
-    for (const bucket of this.state.turns) {
-      if (!bucket.events.length) continue;
-      if (bucket.turn > 0) {
-        htmlParts.push(`<div class="bt-turn-sep"><span>Turno ${bucket.turn}</span></div>`);
-      } else {
-        htmlParts.push('<div class="bt-turn-sep start"><span>Inicio del combate</span></div>');
-      }
-      for (const ev of bucket.events) {
-        const formatted = formatEvent(ev, this.dex, this.state.mySide);
-        if (!formatted) continue;
-        eventCount += 1;
-        htmlParts.push(`<div class="bt-log-line ${formatted.cls}">${formatted.html}</div>`);
-      }
+    if (!this._logNeedsRebuild && totalEvents === this._logRenderedCount) {
+      if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
+      return;
     }
 
     const wasNearBottom =
       this.logBody.scrollHeight - this.logBody.scrollTop - this.logBody.clientHeight < 90;
 
+    if (!this._logNeedsRebuild && totalEvents > this._logRenderedCount && this._logRenderedCount > 0) {
+      const htmlParts = [];
+      let seen = 0;
+      let lastTurn = this._logLastTurn;
+      for (const bucket of this.state.turns) {
+        if (!bucket.events.length) continue;
+        if (seen + bucket.events.length <= this._logRenderedCount) {
+          seen += bucket.events.length;
+          continue;
+        }
+        const startIdx = Math.max(0, this._logRenderedCount - seen);
+        const turnParts = [];
+        for (let i = startIdx; i < bucket.events.length; i++) {
+          const formatted = formatEvent(bucket.events[i], this.dex, this.state.mySide);
+          if (formatted) turnParts.push(`<div class="bt-log-line ${formatted.cls}">${formatted.html}</div>`);
+        }
+        seen += bucket.events.length;
+        if (turnParts.length) {
+          if (bucket.turn !== lastTurn) {
+            htmlParts.push(bucket.turn > 0
+              ? `<div class="bt-turn-sep"><span>Turno ${bucket.turn}</span></div>`
+              : '<div class="bt-turn-sep start"><span>Inicio del combate</span></div>');
+            lastTurn = bucket.turn;
+          }
+          htmlParts.push(...turnParts);
+        }
+      }
+      if (htmlParts.length) {
+        this.logBody.querySelector('.bt-log-empty')?.remove();
+        this.logBody.insertAdjacentHTML('beforeend', htmlParts.join(''));
+      }
+      this._logRenderedCount = totalEvents;
+      this._logLastTurn = lastTurn;
+      if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
+      if (wasNearBottom || totalEvents < 6) {
+        this.logBody.scrollTop = this.logBody.scrollHeight;
+      }
+      return;
+    }
+
+    const htmlParts = [];
+    let lastTurn = -1;
+    let eventCount = 0;
+
+    for (const bucket of this.state.turns) {
+      if (!bucket.events.length) continue;
+      const turnParts = [];
+      for (const ev of bucket.events) {
+        const formatted = formatEvent(ev, this.dex, this.state.mySide);
+        if (!formatted) continue;
+        eventCount += 1;
+        turnParts.push(`<div class="bt-log-line ${formatted.cls}">${formatted.html}</div>`);
+      }
+      if (turnParts.length) {
+        htmlParts.push(bucket.turn > 0
+          ? `<div class="bt-turn-sep"><span>Turno ${bucket.turn}</span></div>`
+          : '<div class="bt-turn-sep start"><span>Inicio del combate</span></div>');
+        htmlParts.push(...turnParts);
+        lastTurn = bucket.turn;
+      }
+    }
+
     this.logBody.innerHTML = htmlParts.length
       ? htmlParts.join('')
       : '<p class="mu bt-log-empty">Aquí aparecerá todo lo que ocurra en cada turno.</p>';
+
+    this._logRenderedCount = totalEvents;
+    this._logLastTurn = lastTurn;
+    this._logNeedsRebuild = false;
 
     if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
 
@@ -3276,6 +3384,8 @@ export class BattleView {
     if (this._onEscSettings) document.removeEventListener('keydown', this._onEscSettings);
     this.turnQueue?.clear();
 
+    this._pendingOnlineTransport?.destroy({ intentional: false });
+    this._pendingOnlineTransport = null;
     this.transport?.destroy({ intentional: false });
     this._tbView?.destroy();
     this.music?.destroy();

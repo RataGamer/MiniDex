@@ -67,6 +67,7 @@ export class TurnQueue {
     this._queue = [];
     this._timer = null;
     this._playing = false;
+    this._gen = 0;
   }
 
   setSpeed(multiplier) {
@@ -150,7 +151,13 @@ export class TurnQueue {
       }
     }
 
-    this.onBeat(batchLines, delay > 0);
+    const gen = this._gen;
+    try {
+      this.onBeat(batchLines, delay > 0);
+    } catch (err) {
+      console.error('TurnQueue onBeat error:', err);
+    }
+    if (gen !== this._gen) return;
 
     if (!this._queue.length && delay === 0) {
       this._playing = false;
@@ -161,12 +168,14 @@ export class TurnQueue {
 
     const scaledDelay = delay > 0 ? Math.round(delay * this._speed) : 0;
     this._timer = setTimeout(() => {
+      if (gen !== this._gen) return;
       this._timer = null;
       this._pump();
     }, scaledDelay);
   }
 
   clear() {
+    this._gen += 1;
     if (this._timer != null) {
       clearTimeout(this._timer);
       this._timer = null;

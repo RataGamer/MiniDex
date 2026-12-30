@@ -11,12 +11,7 @@ import {
 } from '../i18n/SpanishDex.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
 import { CHAMPIONS_MOVE_OVERRIDES, CHAMPIONS_ABILITY_OVERRIDES } from '../engine/ChampionsFormat.js';
-
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
+import { esc } from './utils.js';
 
 function typePill(typeName, dex) {
   const [label, color] = dex.typeInfo(typeName);
@@ -27,6 +22,56 @@ function statusPill(status) {
   if (!status || !STATUS_ES[status]) return '';
   const st = STATUS_ES[status];
   return `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>`;
+}
+
+const ALLOWED_PILL_TAGS = new Set(['LI', 'SPAN', 'B', 'I', 'BR']);
+const SAFE_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.,\s%]+\)|var\(--[a-zA-Z0-9-]+\))$/;
+
+function sanitizePillsHtml(html) {
+  if (typeof html !== 'string' || !html) return '';
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const cleanNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent || '');
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    if (!ALLOWED_PILL_TAGS.has(node.tagName)) {
+      const frag = document.createDocumentFragment();
+      for (const child of node.childNodes) {
+        const cleaned = cleanNode(child);
+        if (cleaned) frag.appendChild(cleaned);
+      }
+      return frag;
+    }
+    const el = document.createElement(node.tagName.toLowerCase());
+    if (node.hasAttribute('class')) {
+      const cls = node.getAttribute('class').replace(/[^a-zA-Z0-9_\-\s]/g, '').trim();
+      if (cls) el.setAttribute('class', cls);
+    }
+    if (node.hasAttribute('style')) {
+      const safeProps = [];
+      for (const part of node.getAttribute('style').split(';')) {
+        const colon = part.indexOf(':');
+        if (colon < 0) continue;
+        const prop = part.slice(0, colon).trim().toLowerCase();
+        const val = part.slice(colon + 1).trim();
+        if ((prop === '--c' || prop === 'color' || prop === 'background') && SAFE_COLOR_RE.test(val)) {
+          safeProps.push(`${prop}:${val}`);
+        }
+      }
+      if (safeProps.length) el.setAttribute('style', safeProps.join(';'));
+    }
+    for (const child of node.childNodes) {
+      const cleaned = cleanNode(child);
+      if (cleaned) el.appendChild(cleaned);
+    }
+    return el;
+  };
+  const out = document.createElement('div');
+  for (const child of tpl.content.childNodes) {
+    const cleaned = cleanNode(child);
+    if (cleaned) out.appendChild(cleaned);
+  }
+  return out.innerHTML;
 }
 
 export class TooltipCard {
@@ -42,6 +87,8 @@ export class TooltipCard {
 
     this._activeEl = null;
     this._longPressTimer = null;
+    this._longPressResetTimer = null;
+    this._rafId = 0;
     this._longPressFired = false;
     this._touchDownInfo = null;
     this._onHide = null;
@@ -49,9 +96,31 @@ export class TooltipCard {
     this._pinned = false;
     this._lastX = null;
     this._lastY = null;
+    this._moveBound = false;
+    this._onDocPointerDown = (e) => {
+      if (!this._pinned || this.el.hidden) return;
+      if (this.el.contains(e.target)) return;
+      if (e.target.closest?.('[data-tip-kind]')) return;
+      this.hide();
+    };
 
     this._onOver = this._handlePointerOver.bind(this);
     this._onOut = this._handlePointerOut.bind(this);
+    this._onFocusIn = (e) => {
+      const target = e.target?.closest?.('[data-tip-kind]');
+      if (!target) return;
+      if (target === this._activeEl && !this.el.hidden) return;
+      this._pinned = false;
+      this.showFor(target, false);
+    };
+    this._onFocusOut = (e) => {
+      if (this._pinned) return;
+      const target = e.target?.closest?.('[data-tip-kind]');
+      if (!target) return;
+      const rel = e.relatedTarget;
+      if (rel && target.contains(rel)) return;
+      this.hide();
+    };
     this._onMove = (e) => {
       if (e.pointerType !== 'touch') {
         this._lastX = e.clientX;
@@ -89,11 +158,45 @@ export class TooltipCard {
     this._onHide = typeof fn === 'function' ? fn : null;
   }
 
+  _detachRoot() {
+    if (!this.root) return;
+    this.root.removeEventListener('pointerover', this._onOver);
+    this.root.removeEventListener('pointerout', this._onOut);
+    this.root.removeEventListener('focusin', this._onFocusIn);
+    this.root.removeEventListener('focusout', this._onFocusOut);
+    this.root.removeEventListener('pointerdown', this._onDown);
+    this.root.removeEventListener('pointerup', this._onUp);
+    this.root.removeEventListener('pointercancel', this._onUp);
+    this.root.removeEventListener('contextmenu', this._onContextMenu);
+    this.root.removeEventListener('click', this._onClickCapture, true);
+    this.root = null;
+  }
+
+  _bindMove() {
+    if (this._moveBound) return;
+    this._moveBound = true;
+    document.addEventListener('pointermove', this._onMove, { passive: true });
+  }
+
+  _unbindMove() {
+    if (!this._moveBound) return;
+    this._moveBound = false;
+    document.removeEventListener('pointermove', this._onMove);
+  }
+
   attach(root) {
+    this._detachRoot();
+    this._unbindMove();
+    document.removeEventListener('pointerdown', this._onDocPointerDown, true);
+    document.removeEventListener('keydown', this._onKey);
+    window.removeEventListener('scroll', this._onScroll, { capture: true });
+
     this.root = root;
     root.addEventListener('pointerover', this._onOver);
     root.addEventListener('pointerout', this._onOut);
-    document.addEventListener('pointermove', this._onMove, { passive: true });
+    root.addEventListener('focusin', this._onFocusIn);
+    root.addEventListener('focusout', this._onFocusOut);
+    document.addEventListener('pointerdown', this._onDocPointerDown, true);
     root.addEventListener('pointerdown', this._onDown, { passive: true });
     root.addEventListener('pointerup', this._onUp);
     root.addEventListener('pointercancel', this._onUp);
@@ -104,19 +207,21 @@ export class TooltipCard {
   }
 
   destroy() {
+    this._reqToken += 1;
     clearTimeout(this._longPressTimer);
-    if (this.root) {
-      this.root.removeEventListener('pointerover', this._onOver);
-      this.root.removeEventListener('pointerout', this._onOut);
-      this.root.removeEventListener('pointerdown', this._onDown);
-      this.root.removeEventListener('pointerup', this._onUp);
-      this.root.removeEventListener('pointercancel', this._onUp);
-      this.root.removeEventListener('contextmenu', this._onContextMenu);
-      this.root.removeEventListener('click', this._onClickCapture, true);
+    clearTimeout(this._longPressResetTimer);
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
     }
-    document.removeEventListener('pointermove', this._onMove);
+    this._detachRoot();
+    this._unbindMove();
+    document.removeEventListener('pointerdown', this._onDocPointerDown, true);
     document.removeEventListener('keydown', this._onKey);
     window.removeEventListener('scroll', this._onScroll, { capture: true });
+    this._activeEl = null;
+    this._touchDownInfo = null;
+    this._onHide = null;
     this.el.remove();
   }
 
@@ -161,13 +266,15 @@ export class TooltipCard {
     this._longPressFired = false;
     clearTimeout(this._longPressTimer);
     this._touchDownInfo = { x: e.clientX, y: e.clientY, target, moved: false };
+    this._bindMove();
 
     const isActionMove = target.matches('button[data-move-slot]') && !target.disabled;
     const isActionSwitch = target.matches('button[data-switch-slot]') && !target.disabled;
     if (isActionMove || isActionSwitch) return;
 
-    if (target.hasAttribute('data-pick-slot')) {
+    if (target.hasAttribute('data-pick-slot') || target.hasAttribute('data-lead-slot')) {
       this._longPressTimer = setTimeout(() => {
+        if (!target.isConnected) return;
         this._longPressFired = true;
         this._pinned = true;
         this.showFor(target, true);
@@ -180,15 +287,17 @@ export class TooltipCard {
     if (e.pointerType !== 'touch') return;
     const info = this._touchDownInfo;
     this._touchDownInfo = null;
+    if (this.el.hidden) this._unbindMove();
     if (this._longPressFired) {
-      setTimeout(() => { this._longPressFired = false; }, 120);
+      clearTimeout(this._longPressResetTimer);
+      this._longPressResetTimer = setTimeout(() => { this._longPressFired = false; }, 120);
       return;
     }
     if (!info || info.moved || e.type === 'pointercancel') return;
     const target = info.target;
     if (!target || !target.isConnected) return;
 
-    if (target.hasAttribute('data-pick-slot')) return;
+    if (target.hasAttribute('data-pick-slot') || target.hasAttribute('data-lead-slot')) return;
     if (target.matches('button[data-move-slot]') && !target.disabled) return;
     if (target.matches('button[data-switch-slot]') && !target.disabled) return;
 
@@ -214,6 +323,7 @@ export class TooltipCard {
     this.el.classList.remove('on', 'pinned');
     this.el.hidden = true;
     this.el.style.maxHeight = '';
+    if (!this._touchDownInfo) this._unbindMove();
     if (wasVisible && this._onHide) this._onHide();
   }
 
@@ -238,8 +348,11 @@ export class TooltipCard {
     this.el.innerHTML = (pinned ? '<button type="button" class="bt-tip-close" aria-label="Cerrar">×</button>' : '') + html;
     this.el.classList.toggle('pinned', pinned);
     this.el.hidden = false;
+    this._bindMove();
     this._position(anchor);
-    requestAnimationFrame(() => {
+    if (this._rafId) cancelAnimationFrame(this._rafId);
+    this._rafId = requestAnimationFrame(() => {
+      this._rafId = 0;
       if (this._activeEl === anchor) this.el.classList.add('on');
     });
   }
@@ -334,6 +447,16 @@ export class TooltipCard {
     if (!state) {
       this.hide();
       return;
+    }
+    if (this._activeEl && !this._activeEl.isConnected && this._pinned && this.root) {
+      const ds = this._activeEl.dataset;
+      const parts = [`[data-tip-kind="${CSS.escape(ds.tipKind || '')}"]`];
+      if (ds.tipSide) parts.push(`[data-tip-side="${CSS.escape(ds.tipSide)}"]`);
+      if (ds.tipSlot != null && ds.tipSlot !== '') parts.push(`[data-tip-slot="${CSS.escape(ds.tipSlot)}"]`);
+      if (ds.tipActive != null && ds.tipActive !== '') parts.push(`[data-tip-active="${CSS.escape(ds.tipActive)}"]`);
+      if (ds.tipId) parts.push(`[data-tip-id="${CSS.escape(ds.tipId)}"]`);
+      const rebound = this.root.querySelector(parts.join(''));
+      if (rebound) this._activeEl = rebound;
     }
     if (this._activeEl && this._activeEl.isConnected) {
       const anchor = this._activeEl;
@@ -509,7 +632,11 @@ export class TooltipCard {
     }
 
     let movesHtml = '';
-    const foeAct = isSelf ? state.getFoeActive(0) : null;
+    const foeAct = isSelf
+      ? (state.isDoubles()
+        ? ([state.getFoeActive(0), state.getFoeActive(1)].find((f) => f && !f.fainted && !f.commanding) || state.getFoeActive(0))
+        : state.getFoeActive(0))
+      : null;
     const foeTypes = foeAct && !foeAct.fainted ? state.getEffectiveTypes(foeAct) : [];
     if (poke.moves.length) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
@@ -590,7 +717,7 @@ export class TooltipCard {
         const parts = [];
         for (const sl of [0, 1]) {
           const f = state.getFoeActive(sl);
-          if (!f || f.fainted) continue;
+          if (!f || f.fainted || f.commanding) continue;
           const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(f));
           const badge = this.dex.effectivenessBadge(mult);
           const fName = this.dex.speciesName(f.species);
@@ -639,9 +766,9 @@ export class TooltipCard {
         if (rich.desc) dEl.textContent = rich.desc;
         else if (rich.pillsHtml) dEl.hidden = true;
       }
-      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (pEl && rich.pillsHtml) pEl.innerHTML = sanitizePillsHtml(rich.pillsHtml);
       if (this._activeEl) this._position(this._activeEl);
-    });
+    }).catch(() => {});
 
     return `
       <div class="bt-tip-hd">
@@ -685,9 +812,9 @@ export class TooltipCard {
         if (rich.desc) dEl.textContent = rich.desc;
         else if (rich.pillsHtml) dEl.hidden = true;
       }
-      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (pEl && rich.pillsHtml) pEl.innerHTML = sanitizePillsHtml(rich.pillsHtml);
       if (this._activeEl) this._position(this._activeEl);
-    });
+    }).catch(() => {});
 
     return `
       <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Habilidad</span></div>
@@ -712,9 +839,9 @@ export class TooltipCard {
         if (rich.desc) dEl.textContent = rich.desc;
         else if (rich.pillsHtml) dEl.hidden = true;
       }
-      if (pEl && rich.pillsHtml) pEl.innerHTML = rich.pillsHtml;
+      if (pEl && rich.pillsHtml) pEl.innerHTML = sanitizePillsHtml(rich.pillsHtml);
       if (this._activeEl) this._position(this._activeEl);
-    });
+    }).catch(() => {});
 
     return `
       <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Objeto</span></div>

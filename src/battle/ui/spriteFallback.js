@@ -31,8 +31,7 @@ export function bindSpriteFallbacks(root, cache, { onLoad } = {}) {
       onLoad?.(img, url);
     };
 
-    img.addEventListener('load', handleLoaded);
-    img.addEventListener('error', () => {
+    const onError = () => {
       const rem = img.dataset.sfb ? img.dataset.sfb.split('|').filter(Boolean) : [];
       const cur = img.currentSrc || img.src || '';
       let next = '';
@@ -49,10 +48,15 @@ export function bindSpriteFallbacks(root, cache, { onLoad } = {}) {
       } else {
         img.style.opacity = '0.25';
       }
-    });
+    };
+
+    img.addEventListener('load', handleLoaded);
+    img.addEventListener('error', onError);
 
     if (img.complete && img.naturalWidth > 0) {
       handleLoaded();
+    } else if (img.complete && img.naturalWidth === 0) {
+      onError();
     }
   });
 }

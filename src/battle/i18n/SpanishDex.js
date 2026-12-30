@@ -27,7 +27,7 @@ export const STATUS_ES = {
   brn: { short: 'QUE', name: 'Quemado', color: '#ff8a4c' },
   par: { short: 'PAR', name: 'Paralizado', color: '#f2d14b' },
   psn: { short: 'ENV', name: 'Envenenado', color: '#c27ee0' },
-  tox: { short: 'GRAV', name: 'Grav. envenenado', color: '#a84fd4' },
+  tox: { short: 'GRAV', name: 'Grav. envenenado', color: '#c884f5' },
   slp: { short: 'DOR', name: 'Dormido', color: '#9aa8d8' },
   frz: { short: 'CON', name: 'Congelado', color: '#7fd6f0' },
 };
@@ -193,6 +193,8 @@ const FORM_ES = {
   crowned: 'Espada Suprema',
   male: '♂',
   female: '♀',
+  m: '♂',
+  f: '♀',
 };
 
 export function stageMultiplier(stage) {
@@ -263,14 +265,21 @@ export class SpanishDex {
       console.warn('SpanishDex no pudo leer nombres de MiniDex:', err);
     } finally {
       this.ready = true;
-      for (const fn of this._listeners) fn();
+      const listeners = [...this._listeners];
       this._listeners.clear();
+      for (const fn of listeners) {
+        try {
+          fn();
+        } catch (err) {
+          console.warn('SpanishDex onReady error:', err);
+        }
+      }
     }
   }
 
   typeInfo(typeName) {
     const key = String(typeName || 'normal').toLowerCase();
-    return TYPE_ES[key] || [typeName || 'Normal', '#888'];
+    return Object.hasOwn(TYPE_ES, key) ? TYPE_ES[key] : [typeName || 'Normal', '#888'];
   }
 
   typeName(typeName) {
@@ -299,7 +308,7 @@ export class SpanishDex {
     if (!sp.forme) return baseEs;
 
     const formeId = toID(sp.forme);
-    if (REGION_ES[formeId]) return `${baseEs} de ${REGION_ES[formeId]}`;
+    if (Object.hasOwn(REGION_ES, formeId)) return `${baseEs} de ${REGION_ES[formeId]}`;
     if (isMegaSpecies(sp) || formeId.includes('mega')) {
       if (formeId.endsWith('megax')) return `Mega-${baseEs} X`;
       if (formeId.endsWith('megay')) return `Mega-${baseEs} Y`;
@@ -307,7 +316,12 @@ export class SpanishDex {
       return `Mega-${baseEs}`;
     }
     if (formeId === 'gmax') return `${baseEs} Gigamax`;
-    const mapped = FORM_ES[formeId];
+    if (formeId === 'crowned' && baseId === 'zamazenta') return `${baseEs} (Escudo Supremo)`;
+    if ((formeId === 'ice' || formeId === 'shadow') && baseId !== 'calyrex') {
+      const tLabel = Object.hasOwn(TYPE_ES, formeId) ? TYPE_ES[formeId][0] : sp.forme;
+      return `${baseEs} (${tLabel})`;
+    }
+    const mapped = Object.hasOwn(FORM_ES, formeId) ? FORM_ES[formeId] : null;
     if (mapped) return `${baseEs} (${mapped})`;
     return `${baseEs} (${sp.forme})`;
   }
@@ -350,9 +364,9 @@ export class SpanishDex {
     if (!raw) return '';
     const clean = String(raw).replace(/^(move|ability|item):\s*/i, '').trim();
     const id = toID(clean);
-    if (CONDITION_ES[id]) return CONDITION_ES[id];
-    if (WEATHER_ES[id]) return WEATHER_ES[id].name;
-    if (TERRAIN_ES[id]) return TERRAIN_ES[id].name;
+    if (Object.hasOwn(CONDITION_ES, id)) return CONDITION_ES[id];
+    if (Object.hasOwn(WEATHER_ES, id)) return WEATHER_ES[id].name;
+    if (Object.hasOwn(TERRAIN_ES, id)) return TERRAIN_ES[id].name;
     if (Dex.moves.get(id).exists) return this.moveName(id);
     if (Dex.abilities.get(id).exists) return this.abilityName(id);
     if (Dex.items.get(id).exists) return this.itemName(id);
@@ -415,12 +429,14 @@ export class SpanishDex {
     const fullId = toID(sp.name || speciesName);
     const direct = this.maps.pokemon.get(fullId);
     const entry = direct || this.speciesEntry(speciesName);
-    const isNewMega = isMegaSpecies(sp) && !direct;
+    const hasForme = Boolean(sp.forme);
+    const isUnmappedForme = hasForme && !direct;
+    const isNewMega = isUnmappedForme || (isMegaSpecies(sp) && !direct);
     const sid = sp.spriteid || fullId;
     const baseSp = Dex.species.get(sp.baseSpecies || sp.name || speciesName);
     const baseSid = baseSp.spriteid || toID(sp.baseSpecies || speciesName);
     const baseEntry = this.maps.pokemon.get(toID(sp.baseSpecies || speciesName));
-    const apiId = isNewMega ? 0 : (entry?.id || num);
+    const apiId = isUnmappedForme ? 0 : (direct?.id || (!hasForme ? (entry?.id || num) : 0));
     const baseApiId = baseEntry?.id || num;
     return { sp, num, fullId, direct, entry, isNewMega, sid, baseSid, apiId, baseApiId };
   }
@@ -570,7 +586,15 @@ export class SpanishDex {
   }
 
   async fetchRichInfo(kind, nameOrId) {
-    const idKey = `${kind}:${toID(nameOrId)}`;
+    const rawId = toID(nameOrId);
+    const normKey = kind === 'move'
+      ? (/^return\d+$/.test(rawId) ? 'return' : /^frustration\d+$/.test(rawId) ? 'frustration' : (Dex.moves.get(rawId).id || rawId))
+      : kind === 'ability'
+        ? (Dex.abilities.get(rawId).id || rawId)
+        : kind === 'item'
+          ? (Dex.items.get(rawId).id || rawId)
+          : rawId;
+    const idKey = `${kind}:${normKey}`;
     if (this._richCache.has(idKey)) return this._richCache.get(idKey);
 
     const p = (async () => {
@@ -581,13 +605,13 @@ export class SpanishDex {
       let entry = null;
       let endpoint = null;
       if (kind === 'move') {
-        entry = this.maps.movimiento.get(toID(nameOrId));
+        entry = this.maps.movimiento.get(normKey);
         endpoint = entry ? `move/${entry.id}` : null;
       } else if (kind === 'ability') {
-        entry = this.maps.habilidad.get(toID(nameOrId));
+        entry = this.maps.habilidad.get(normKey);
         endpoint = entry ? `ability/${entry.id}` : null;
       } else if (kind === 'item') {
-        entry = this.maps.objeto.get(toID(nameOrId));
+        entry = this.maps.objeto.get(normKey);
         endpoint = entry ? `item/${entry.id}` : null;
       }
       if (!endpoint) return null;
@@ -612,7 +636,10 @@ export class SpanishDex {
         return { desc: desc.trim(), pillsHtml };
       }
       return { desc: desc.trim(), pillsHtml };
-    })().catch(() => null);
+    })().catch(() => {
+      this._richCache.delete(idKey);
+      return null;
+    });
 
     this._richCache.set(idKey, p);
     return p;

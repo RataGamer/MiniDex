@@ -1,6 +1,7 @@
 import { Dex, toID } from '@pkmn/sim';
 import { CAT_ES, STAT_NAME_ES, TYPE_ES } from '../i18n/SpanishDex.js';
 import { bindSpriteFallbacks, resolveChainStart } from '../ui/spriteFallback.js';
+import { esc } from '../ui/utils.js';
 import {
   getCompatibleMegaStones,
   getMegaTargetForSet,
@@ -24,15 +25,10 @@ import {
   makeId,
   normalizeSet,
   saveTeams,
+  subscribeTeamsStorage,
   totalEvs,
   validateTeamForFormat,
 } from './TeamStorage.js';
-
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
 
 function normSearch(str) {
   return String(str || '')
@@ -42,7 +38,7 @@ function normSearch(str) {
     .trim();
 }
 
-const TERA_TYPES = Object.keys(TYPE_ES).filter((t) => t !== 'stellar');
+const TERA_TYPES = Object.keys(TYPE_ES);
 
 export class TeamBuilderView {
   constructor(container, dex, bridge, { onBack, onPlayBot, onTeamsChanged, initialTeamId = null } = {}) {
@@ -71,6 +67,8 @@ export class TeamBuilderView {
     this._copyTimer = null;
     this._modalMode = null;
     this._modalError = '';
+    this._ioDraft = '';
+    this._valCache = new Map();
     this._pendingAddFocus = false;
     this._dragSlot = null;
     this._destroyed = false;
@@ -80,7 +78,27 @@ export class TeamBuilderView {
         this.container.querySelectorAll('.bt-tb-ac-list').forEach((el) => { el.hidden = true; });
       }
     };
+    this._onDocKeyDown = (e) => {
+      if (e.key === 'Escape' && this._modalMode === 'io') {
+        e.preventDefault();
+        this._modalMode = null;
+        this._modalError = '';
+        this._ioDraft = '';
+        this._render();
+        this.container.querySelector('#bt-tb-io')?.focus();
+      }
+    };
     document.addEventListener('click', this._onDocClick);
+    document.addEventListener('keydown', this._onDocKeyDown);
+    this._unsubStorage = subscribeTeamsStorage((updated) => {
+      if (this._destroyed || !Array.isArray(updated) || !updated.length) return;
+      this.teams = updated;
+      if (!this.teams.some((t) => t.id === this.activeTeamId)) {
+        this.activeTeamId = this.teams[0].id;
+        this.activeSlot = 0;
+      }
+      this._render();
+    });
 
     this._render();
   }
@@ -97,7 +115,13 @@ export class TeamBuilderView {
   _persist() {
     const team = this._activeTeam();
     if (team) team.updatedAt = Date.now();
-    saveTeams(this.teams);
+    const res = saveTeams(this.teams);
+    if (res && res.ok === false && !this._saveWarned) {
+      this._saveWarned = true;
+      alert(res.error || 'No se pudieron guardar los equipos.');
+    } else if (res?.ok) {
+      this._saveWarned = false;
+    }
     this.onTeamsChanged(this.teams);
   }
 
@@ -110,6 +134,10 @@ export class TeamBuilderView {
     void getLearnsetMoves(set.species, team.formatId).then((moves) => {
       if (this._destroyed || this._learnsetKey !== key) return;
       this._learnset = moves;
+      const active = document.activeElement;
+      if (active && this.container.contains(active) && active.matches?.('[data-move-in]')) {
+        active.dispatchEvent(new Event('input'));
+      }
     });
   }
 
@@ -124,6 +152,17 @@ export class TeamBuilderView {
     bindSpriteFallbacks(root, this._spriteCache);
   }
 
+  _getValidation(t) {
+    const key = `${t.id}|${t.formatId}|${JSON.stringify(t.sets)}`;
+    let v = this._valCache.get(key);
+    if (!v) {
+      v = validateTeamForFormat(t.sets, t.formatId);
+      if (this._valCache.size > 60) this._valCache.clear();
+      this._valCache.set(key, v);
+    }
+    return v;
+  }
+
   _render() {
     const team = this._activeTeam();
     if (!team) return;
@@ -133,15 +172,15 @@ export class TeamBuilderView {
     const activeSet = team.sets[this.activeSlot] || null;
     if (activeSet) this._ensureLearnset(team, activeSet);
 
-    const validation = validateTeamForFormat(team.sets, team.formatId);
+    const validation = this._getValidation(team);
 
     const sidebarItems = this.teams.map((t) => {
-      const v = validateTeamForFormat(t.sets, t.formatId);
+      const v = this._getValidation(t);
       const isOn = t.id === team.id;
       const fmt = getFormatMeta(t.formatId);
       const miniSprites = t.sets.slice(0, 6).map((s) => this._spriteHtml(s.species, s.shiny, 'bt-tb-mini')).join('');
       return `
-        <div class="bt-tb-tcard${isOn ? ' on' : ''}" data-team-id="${esc(t.id)}">
+        <div class="bt-tb-tcard${isOn ? ' on' : ''}" data-team-id="${esc(t.id)}" tabindex="0" role="button">
           <div class="bt-tb-tcard-top">
             <b>${esc(t.name)}</b>
             <span class="bt-tb-vbadge ${v.valid ? 'ok' : 'warn'}">${v.valid ? '✓' : `⚠ ${v.errors.length}`}</span>
@@ -172,7 +211,7 @@ export class TeamBuilderView {
         }).join('');
         const isSel = i === this.activeSlot;
         slotCards.push(`
-          <div class="bt-tb-slot${isSel ? ' on' : ''}" data-slot="${i}" draggable="true">
+          <div class="bt-tb-slot${isSel ? ' on' : ''}" data-slot="${i}" draggable="true" tabindex="0" role="button">
             <div class="bt-tb-slot-acts">
               <button type="button" data-mv-slot="${i}" data-dir="-1" title="Mover izquierda" ${i === 0 ? 'disabled' : ''}>←</button>
               <button type="button" data-mv-slot="${i}" data-dir="1" title="Mover derecha" ${i === team.sets.length - 1 ? 'disabled' : ''}>→</button>
@@ -300,7 +339,7 @@ export class TeamBuilderView {
     )).join('');
 
     const evSum = totalEvs(set.evs);
-    const evRem = Math.max(0, 508 - evSum);
+    const evRem = Math.max(0, 510 - evSum);
     const natureObj = Dex.natures.get(set.nature || 'Hardy');
 
     const statRows = STAT_KEYS.map((k) => {
@@ -410,7 +449,7 @@ export class TeamBuilderView {
           <div class="bt-tb-row3">
             <div class="bt-tb-field">
               <label class="eyb" for="bt-tb-lvl">Nivel</label>
-              <input type="number" class="bt-online-input" id="bt-tb-lvl" min="1" max="100" value="${set.level}">
+              <input type="number" class="bt-online-input" id="bt-tb-lvl" min="1" max="100" value="${isChamp ? 50 : set.level}" ${isChamp ? 'disabled title="Fijo a nivel 50 en formato Champions"' : ''}>
             </div>
             <div class="bt-tb-field">
               <label class="eyb" for="bt-tb-gender">Género</label>
@@ -464,7 +503,7 @@ export class TeamBuilderView {
           </div>
 
           <div class="bt-tb-ev-hd">
-            <span class="bt-tb-ev-pill${evRem === 0 ? ' full' : ''}" id="bt-tb-ev-rem">EVs restantes: ${evRem} / 508</span>
+            <span class="bt-tb-ev-pill${evRem === 0 ? ' full' : ''}" id="bt-tb-ev-rem">EVs restantes: ${evRem} / 510</span>
             <button type="button" class="bt-tb-icon-btn" id="bt-tb-ev-reset">0 EVs</button>
           </div>
 
@@ -497,7 +536,7 @@ export class TeamBuilderView {
   }
 
   _renderIoModalHtml(team) {
-    const exported = exportShowdownText(team.sets);
+    const val = this._ioDraft !== '' ? this._ioDraft : exportShowdownText(team.sets);
     return `
       <div class="bt-settings-backdrop" id="bt-tb-io-modal">
         <div class="bt-settings-card cr bt-tb-io-card" role="dialog" aria-modal="true" aria-labelledby="bt-tb-io-title">
@@ -508,7 +547,7 @@ export class TeamBuilderView {
           <div class="bt-settings-body">
             <p class="mu bt-tb-io-desc">Pega un equipo en formato de texto de Pokémon Showdown o copia el actual para compartirlo.</p>
             ${this._modalError ? `<div class="bt-online-err" role="alert">${esc(this._modalError)}</div>` : ''}
-            <textarea class="bt-online-input bt-tb-textarea" id="bt-tb-io-text" rows="13" spellcheck="false" placeholder="Garchomp @ Rocky Helmet&#10;Ability: Rough Skin&#10;...">${esc(exported)}</textarea>
+            <textarea class="bt-online-input bt-tb-textarea" id="bt-tb-io-text" rows="13" spellcheck="false" placeholder="Garchomp @ Rocky Helmet&#10;Ability: Rough Skin&#10;...">${esc(val)}</textarea>
             <div class="bt-code-actions">
               <button type="button" class="btn bt-btn-ghost" id="bt-tb-io-copy">Copiar texto</button>
               <button type="button" class="btn" id="bt-tb-io-replace">Reemplazar equipo actual</button>
@@ -526,28 +565,49 @@ export class TeamBuilderView {
     let items = [];
     let activeIdx = 0;
 
+    if (!listEl.id) listEl.id = `bt-tb-ac-${Math.random().toString(36).slice(2, 8)}`;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', listEl.id);
+    input.setAttribute('aria-expanded', 'false');
+    listEl.setAttribute('role', 'listbox');
+
     const close = () => {
       listEl.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+    };
+
+    const pickItem = (idx) => {
+      const chosen = items[idx];
+      if (chosen) {
+        close();
+        onPick(chosen);
+      }
     };
 
     const draw = () => {
       if (!items.length) {
-        listEl.innerHTML = '<div class="bt-tb-ac-empty">Sin resultados</div>';
+        listEl.innerHTML = '<div class="bt-tb-ac-empty" role="status">Sin resultados</div>';
         listEl.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
         return;
       }
       listEl.innerHTML = items.map((it, i) => (
-        `<button type="button" class="bt-tb-ac-item${i === activeIdx ? ' on' : ''}" data-ac-idx="${i}">${renderItem(it)}</button>`
+        `<button type="button" role="option" aria-selected="${i === activeIdx}" class="bt-tb-ac-item${i === activeIdx ? ' on' : ''}" data-ac-idx="${i}">${renderItem(it)}</button>`
       )).join('');
       listEl.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      this._bindSpriteFallbacks(listEl);
       listEl.querySelectorAll('[data-ac-idx]').forEach((btn) => {
+        let picked = false;
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
-          const chosen = items[Number(btn.dataset.acIdx)];
-          if (chosen) {
-            close();
-            onPick(chosen);
-          }
+          picked = true;
+          pickItem(Number(btn.dataset.acIdx));
+        });
+        btn.addEventListener('click', () => {
+          if (picked) return;
+          pickItem(Number(btn.dataset.acIdx));
         });
       });
     };
@@ -607,6 +667,7 @@ export class TeamBuilderView {
     const openIo = () => {
       this._modalMode = 'io';
       this._modalError = '';
+      this._ioDraft = exportShowdownText(team.sets);
       this._render();
       this.container.querySelector('#bt-tb-io-text')?.focus();
     };
@@ -615,12 +676,22 @@ export class TeamBuilderView {
     this.container.querySelector('#bt-tb-empty-io')?.addEventListener('click', openIo);
 
     this.container.querySelectorAll('[data-team-id]').forEach((card) => {
-      card.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
+      const selectTeam = () => {
         this.activeTeamId = card.dataset.teamId;
         this.activeSlot = 0;
         this.showValidationDetails = false;
         this._render();
+      };
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        selectTeam();
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.target !== card) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectTeam();
+        }
       });
     });
 
@@ -645,6 +716,9 @@ export class TeamBuilderView {
     this.container.querySelectorAll('[data-del-team]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.delTeam;
+        const target = this.teams.find((t) => t.id === id);
+        if (!target) return;
+        if (!window.confirm(`¿Eliminar el equipo «${target.name}»?`)) return;
         this.teams = this.teams.filter((t) => t.id !== id);
         if (!this.teams.length) {
           this.teams = [createEmptyTeam('gen9ou', 'Nuevo equipo')];
@@ -662,7 +736,7 @@ export class TeamBuilderView {
     nameIn?.addEventListener('change', () => {
       team.name = nameIn.value.trim().slice(0, 32) || 'Equipo';
       this._persist();
-      const cardTitle = this.container.querySelector(`[data-team-id="${team.id}"] b`);
+      const cardTitle = this.container.querySelector(`[data-team-id="${CSS.escape(team.id)}"] b`);
       if (cardTitle) cardTitle.textContent = team.name;
     });
 
@@ -712,6 +786,14 @@ export class TeamBuilderView {
         if (e.target.closest('button')) return;
         this.activeSlot = Number(el.dataset.slot) || 0;
         this._render();
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.target !== el) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.activeSlot = Number(el.dataset.slot) || 0;
+          this._render();
+        }
       });
 
       const idx = Number(el.dataset.slot);
@@ -782,10 +864,16 @@ export class TeamBuilderView {
 
     if (this._modalMode === 'io') {
       const modal = this.container.querySelector('#bt-tb-io-modal');
+      const ioText = this.container.querySelector('#bt-tb-io-text');
+      ioText?.addEventListener('input', (e) => {
+        this._ioDraft = e.target.value;
+      });
       const closeModal = () => {
         this._modalMode = null;
         this._modalError = '';
+        this._ioDraft = '';
         this._render();
+        this.container.querySelector('#bt-tb-io')?.focus();
       };
       this.container.querySelector('#bt-tb-io-close')?.addEventListener('click', closeModal);
       modal?.addEventListener('click', (e) => {
@@ -793,12 +881,14 @@ export class TeamBuilderView {
       });
       this.container.querySelector('#bt-tb-io-copy')?.addEventListener('click', async () => {
         const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
+        this._ioDraft = txt;
         try {
           await navigator.clipboard.writeText(txt);
           this._copyFeedback = 'Equipo copiado al portapapeles';
         } catch {
           this._copyFeedback = 'No se pudo copiar automáticamente';
         }
+        if (this._destroyed || this._modalMode !== 'io') return;
         if (this._copyTimer) clearTimeout(this._copyTimer);
         this._copyTimer = setTimeout(() => {
           this._copyFeedback = '';
@@ -808,7 +898,11 @@ export class TeamBuilderView {
       });
       this.container.querySelector('#bt-tb-io-replace')?.addEventListener('click', () => {
         const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
-        const sets = importShowdownText(txt);
+        this._ioDraft = txt;
+        const imported = importShowdownText(txt);
+        const sets = isChampionsFormat(team.formatId)
+          ? imported.map((s) => ({ ...s, level: 50 }))
+          : imported;
         if (!sets.length) {
           this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
           this._render();
@@ -819,12 +913,17 @@ export class TeamBuilderView {
         this._learnsetKey = '';
         this._modalMode = null;
         this._modalError = '';
+        this._ioDraft = '';
         this._persist();
         this._render();
       });
       this.container.querySelector('#bt-tb-io-new')?.addEventListener('click', () => {
         const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
-        const sets = importShowdownText(txt);
+        this._ioDraft = txt;
+        const imported = importShowdownText(txt);
+        const sets = isChampionsFormat(team.formatId)
+          ? imported.map((s) => ({ ...s, level: 50 }))
+          : imported;
         if (!sets.length) {
           this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
           this._render();
@@ -843,6 +942,7 @@ export class TeamBuilderView {
         this._learnsetKey = '';
         this._modalMode = null;
         this._modalError = '';
+        this._ioDraft = '';
         this._persist();
         this._render();
       });
@@ -900,7 +1000,13 @@ export class TeamBuilderView {
       this._persist();
     });
     this.container.querySelector('#bt-tb-lvl')?.addEventListener('change', (e) => {
-      set.level = Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 100)));
+      if (isChampionsFormat(team.formatId)) {
+        set.level = 50;
+        e.target.value = '50';
+      } else {
+        set.level = Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 100)));
+        e.target.value = String(set.level);
+      }
       this._persist();
       this._updateStatsDom(set);
     });
@@ -1057,7 +1163,7 @@ export class TeamBuilderView {
     const applyEv = (k, rawVal) => {
       let val = Math.max(0, Math.min(252, Math.round(Number(rawVal) || 0)));
       const otherSum = STAT_KEYS.reduce((acc, sk) => acc + (sk === k ? 0 : (set.evs[sk] || 0)), 0);
-      const maxAllowed = Math.max(0, 508 - otherSum);
+      const maxAllowed = Math.max(0, 510 - otherSum);
       if (val > maxAllowed) val = maxAllowed;
       set.evs[k] = val;
       const range = this.container.querySelector(`[data-ev-range="${k}"]`);
@@ -1076,7 +1182,9 @@ export class TeamBuilderView {
       num?.addEventListener('input', (e) => applyEv(k, e.target.value));
       num?.addEventListener('change', () => this._persist());
       ivIn?.addEventListener('input', (e) => {
-        set.ivs[k] = Math.max(0, Math.min(31, Math.round(Number(e.target.value) || 0)));
+        const clamped = Math.max(0, Math.min(31, Math.round(Number(e.target.value) || 0)));
+        set.ivs[k] = clamped;
+        e.target.value = String(clamped);
         this._updateStatsDom(set);
       });
       ivIn?.addEventListener('change', () => {
@@ -1087,10 +1195,10 @@ export class TeamBuilderView {
 
   _updateStatsDom(set) {
     const sp = Dex.species.get(set.species);
-    const evRem = Math.max(0, 508 - totalEvs(set.evs));
+    const evRem = Math.max(0, 510 - totalEvs(set.evs));
     const pill = this.container.querySelector('#bt-tb-ev-rem');
     if (pill) {
-      pill.textContent = `EVs restantes: ${evRem} / 508`;
+      pill.textContent = `EVs restantes: ${evRem} / 510`;
       pill.classList.toggle('full', evRem === 0);
     }
     for (const k of STAT_KEYS) {
@@ -1107,5 +1215,7 @@ export class TeamBuilderView {
     this._destroyed = true;
     if (this._copyTimer) clearTimeout(this._copyTimer);
     document.removeEventListener('click', this._onDocClick);
+    document.removeEventListener('keydown', this._onDocKeyDown);
+    this._unsubStorage?.();
   }
 }

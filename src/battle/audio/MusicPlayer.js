@@ -2,7 +2,7 @@ const SHOWDOWN_AUDIO_BASE = 'https://play.pokemonshowdown.com/audio/';
 const AUDIO_DB_NAME = 'minidex_battle_audio';
 const AUDIO_STORE = 'tracks';
 const AUDIO_CACHE_NAME = 'minidex-audio-v2';
-const MAX_CACHED_BUFFERS = 12;
+const MAX_CACHED_BUFFERS = 3;
 
 export const MUSIC_TRACKS = [
   {
@@ -18,6 +18,8 @@ export const MUSIC_TRACKS = [
     sub: 'Rojo / Azul / Amarillo (HGSS)',
     icon: '🔴',
     file: 'hgss-kanto-trainer',
+    loopStart: 14.0,
+    loopEnd: 95.6532,
     builtIn: true,
   },
   {
@@ -26,6 +28,8 @@ export const MUSIC_TRACKS = [
     sub: 'Oro / Plata / Cristal (HGSS)',
     icon: '🟡',
     file: 'hgss-johto-trainer',
+    loopStart: 24.7,
+    loopEnd: 126.0554,
     builtIn: true,
   },
   {
@@ -34,6 +38,8 @@ export const MUSIC_TRACKS = [
     sub: 'Rubí / Zafiro / Esmeralda (ROZA)',
     icon: '🟢',
     file: 'oras-trainer',
+    loopStart: 14.1,
+    loopEnd: 92.0694,
     builtIn: true,
   },
   {
@@ -42,6 +48,8 @@ export const MUSIC_TRACKS = [
     sub: 'Diamante / Perla / Platino',
     icon: '💎',
     file: 'dpp-trainer',
+    loopStart: 14.4,
+    loopEnd: 97.9191,
     builtIn: true,
   },
   {
@@ -50,6 +58,8 @@ export const MUSIC_TRACKS = [
     sub: 'Negro / Blanco',
     icon: '⚫',
     file: 'bw-trainer',
+    loopStart: 14.7,
+    loopEnd: 110.1808,
     builtIn: true,
   },
   {
@@ -58,6 +68,8 @@ export const MUSIC_TRACKS = [
     sub: 'X / Y',
     icon: '🔵',
     file: 'xy-trainer',
+    loopStart: 8.6,
+    loopEnd: 83.2672,
     builtIn: true,
   },
   {
@@ -66,6 +78,8 @@ export const MUSIC_TRACKS = [
     sub: 'Sol / Luna',
     icon: '🟠',
     file: 'sm-trainer',
+    loopStart: 9.1,
+    loopEnd: 90.0073,
     builtIn: true,
   },
   {
@@ -106,6 +120,8 @@ export const MUSIC_TRACKS = [
     label: 'Gen I · Líder Kanto',
     icon: '🏟️',
     file: 'bw2-kanto-gym-leader',
+    loopStart: 15.5,
+    loopEnd: 59.8574,
     builtIn: true,
   },
   {
@@ -227,8 +243,11 @@ export function getTrackMeta(id) {
   return MUSIC_TRACKS.find((t) => t.id === id) || MUSIC_TRACKS[0];
 }
 
+let _audioDbPromise = null;
+
 function openAudioDb() {
-  return new Promise((resolve) => {
+  if (_audioDbPromise) return _audioDbPromise;
+  _audioDbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(AUDIO_DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -236,12 +255,29 @@ function openAudioDb() {
           req.result.createObjectStore(AUDIO_STORE);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { _audioDbPromise = null; };
+        db.onversionchange = () => {
+          try { db.close(); } catch {  }
+          _audioDbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        _audioDbPromise = null;
+        resolve(null);
+      };
+      req.onblocked = () => {
+        _audioDbPromise = null;
+        resolve(null);
+      };
     } catch {
+      _audioDbPromise = null;
       resolve(null);
     }
   });
+  return _audioDbPromise;
 }
 
 async function idbGet(key) {
@@ -335,6 +371,7 @@ export class MusicPlayer {
     this._fadingStems = new Set();
     this._fadeTimer = null;
     this._fadeInterval = null;
+    this._fadingOut = false;
     this._stemBuffers = null;
     this._mood = 'normal';
     this._bufferCache = new Map();
@@ -351,6 +388,7 @@ export class MusicPlayer {
     this.audio.volume = this._volume;
     this.audio.muted = this._muted;
     this._htmlLoopBounds = null;
+    this._htmlLoopTimer = null;
 
     this.activeTrackId = null;
     this.awaitingGesture = false;
@@ -368,25 +406,30 @@ export class MusicPlayer {
       this.playing = true;
       this.awaitingGesture = false;
       this._removeGestureUnlock();
+      this._scheduleHtmlLoop();
       this.onStateChange();
     };
     this._onPause = () => {
       if (this._destroyed || this._engine !== 'html5') return;
+      this._clearHtmlLoopTimer();
       this.playing = false;
       this.onStateChange();
     };
     this._onTimeUpdate = () => {
       if (this._destroyed || this._engine !== 'html5' || !this._htmlLoopBounds) return;
-      const { loopStart, loopEnd } = this._htmlLoopBounds;
-      if (this.audio.currentTime >= loopEnd - 0.05) {
-        this.audio.currentTime = loopStart;
-      }
+      if (!this._checkHtmlLoop()) this._scheduleHtmlLoop();
+    };
+    this._onEnded = () => {
+      if (this._destroyed || this._muted || this._engine !== 'html5' || !this._htmlLoopBounds) return;
+      this.audio.currentTime = this._htmlLoopBounds.loopStart;
+      void this._attemptHtmlPlay();
     };
 
     this.audio.addEventListener('error', this._onError);
     this.audio.addEventListener('playing', this._onPlaying);
     this.audio.addEventListener('pause', this._onPause);
     this.audio.addEventListener('timeupdate', this._onTimeUpdate);
+    this.audio.addEventListener('ended', this._onEnded);
 
     this.ready = this._initSources();
   }
@@ -408,7 +451,48 @@ export class MusicPlayer {
     }
   }
 
+  _clearHtmlLoopTimer() {
+    if (this._htmlLoopTimer) {
+      clearTimeout(this._htmlLoopTimer);
+      this._htmlLoopTimer = null;
+    }
+  }
+
+  _checkHtmlLoop() {
+    if (this._destroyed || this._engine !== 'html5' || !this._htmlLoopBounds || this.audio.paused) {
+      return false;
+    }
+    const { loopStart, loopEnd, maxOvershoot } = this._htmlLoopBounds;
+    const cur = this.audio.currentTime;
+    if (cur >= loopEnd) {
+      const loopLen = loopEnd - loopStart;
+      const overshoot = Math.max(0, cur - loopEnd);
+      const phaseOffset = overshoot > 0 ? Math.min(overshoot % loopLen, maxOvershoot) : 0;
+      this.audio.currentTime = loopStart + phaseOffset;
+      this._scheduleHtmlLoop();
+      return true;
+    }
+    return false;
+  }
+
+  _scheduleHtmlLoop() {
+    this._clearHtmlLoopTimer();
+    if (this._destroyed || this._muted || this._engine !== 'html5' || !this._htmlLoopBounds || this.audio.paused) {
+      return;
+    }
+    const remaining = this._htmlLoopBounds.loopEnd - this.audio.currentTime;
+    if (remaining <= 0.015) {
+      this._checkHtmlLoop();
+      return;
+    }
+    this._htmlLoopTimer = setTimeout(() => {
+      this._htmlLoopTimer = null;
+      if (!this._checkHtmlLoop()) this._scheduleHtmlLoop();
+    }, Math.max(15, Math.min(1000, Math.round(remaining * 1000))));
+  }
+
   _clearFadeOut() {
+    this._fadingOut = false;
     if (this._fadeTimer) {
       clearTimeout(this._fadeTimer);
       this._fadeTimer = null;
@@ -452,11 +536,51 @@ export class MusicPlayer {
     return buf;
   }
 
+  _rawCacheSet(url, arr) {
+    if (this._rawCache.has(url)) this._rawCache.delete(url);
+    this._rawCache.set(url, arr);
+    while (this._rawCache.size > MAX_CACHED_BUFFERS) {
+      const oldestKey = this._rawCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this._rawCache.delete(oldestKey);
+    }
+  }
+
+  async _deleteCachedUrl(url) {
+    if (!this._isCacheableLocalUrl(url) || typeof window === 'undefined' || !('caches' in window)) return;
+    try {
+      const cache = await window.caches.open(AUDIO_CACHE_NAME);
+      await cache.delete(url);
+    } catch {
+    }
+  }
+
   _cancelPendingStem() {
     if (!this._pendingStem) return;
     const p = this._pendingStem;
     this._pendingStem = null;
     if (p.timer) clearTimeout(p.timer);
+    if (this._ctx && Number.isFinite(p.switchAt) && this._ctx.currentTime >= p.switchAt) {
+      const oldStem = this._activeStem;
+      this._activeStem = {
+        key: p.key,
+        source: p.source,
+        gain: p.gain,
+        startedAt: p.switchAt,
+        startOffset: p.startOffset || 0,
+        loopStart: p.loopStart || 0,
+        loopEnd: p.loopEnd || 0,
+        phaseOffset: p.phaseOffset || 0,
+        phraseSec: p.phraseSec || 6.0,
+      };
+      this._source = p.source;
+      if (oldStem) {
+        try { oldStem.source.onended = null; oldStem.source.stop(); } catch {}
+        try { oldStem.source.disconnect(); } catch {}
+        try { oldStem.gain.disconnect(); } catch {}
+      }
+      return;
+    }
     if (this._activeStem?.gain && this._ctx) {
       try {
         this._activeStem.gain.gain.cancelScheduledValues(this._ctx.currentTime);
@@ -556,7 +680,7 @@ export class MusicPlayer {
     const customIds = MUSIC_TRACKS.filter((t) => t.id !== 'random').map((t) => t.id);
     await Promise.all(customIds.map(async (id) => {
       const rec = await idbGet(id);
-      if (rec?.blob && !this._destroyed) {
+      if (rec?.blob && !this._destroyed && !this.customTracks.has(id)) {
         const url = URL.createObjectURL(rec.blob);
         this.customTracks.set(id, { name: rec.name || 'Audio personalizado', url });
       }
@@ -582,14 +706,6 @@ export class MusicPlayer {
     const meta = getTrackMeta(trackId);
     if (!meta || meta.id === 'random') return false;
     return Boolean(this.customTracks.has(trackId) || this.localAvailable.has(trackId) || meta.builtIn);
-  }
-
-  hasCustom(trackId) {
-    return this.customTracks.has(trackId);
-  }
-
-  customName(trackId) {
-    return this.customTracks.get(trackId)?.name || '';
   }
 
   getAvailableTrackIds() {
@@ -629,15 +745,16 @@ export class MusicPlayer {
         if (hit) return await hit.arrayBuffer();
         const res = await fetch(url, { signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        try {
-          await cache.put(url, res.clone());
-        } catch {
-
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('text/html')) {
+          try {
+            await cache.put(url, res.clone());
+          } catch {
+          }
         }
         return await res.arrayBuffer();
       } catch (err) {
-        if (err?.name === 'AbortError') throw err;
-
+        if (err?.name === 'AbortError' || /^HTTP /.test(err?.message || '')) throw err;
       }
     }
     const res = await fetch(url, { signal });
@@ -662,10 +779,10 @@ export class MusicPlayer {
             const buf = await this._ctx.decodeAudioData(arr.slice(0));
             if (!this._destroyed) this._cacheSet(url, buf);
           } catch {
-            this._rawCache.set(url, arr);
+            this._rawCacheSet(url, arr);
           }
         } else {
-          this._rawCache.set(url, arr);
+          this._rawCacheSet(url, arr);
         }
         const meta = getTrackMeta(trackId);
         if (meta?.stems && !this._destroyed) {
@@ -684,7 +801,7 @@ export class MusicPlayer {
 
                   }
                 }
-                this._rawCache.set(st.localFile, sArr);
+                this._rawCacheSet(st.localFile, sArr);
               } catch {
 
               }
@@ -706,7 +823,7 @@ export class MusicPlayer {
   async attachCustomFile(trackId, file) {
     if (!file || this._destroyed) return false;
     const ok = await idbSet(trackId, { name: file.name, blob: file });
-    if (!ok) return false;
+    if (!ok || this._destroyed) return false;
     const prev = this.customTracks.get(trackId);
     if (prev?.url) {
       this._bufferCache.delete(prev.url);
@@ -727,6 +844,7 @@ export class MusicPlayer {
     }
     this.customTracks.delete(trackId);
     await idbDelete(trackId);
+    if (this._destroyed) return;
     if (this.activeTrackId === trackId && !this.hasSource(trackId)) {
       this.stop();
     }
@@ -759,10 +877,11 @@ export class MusicPlayer {
       Number.isFinite(meta?.loopEnd) &&
       meta.loopStart >= 0 &&
       meta.loopEnd > meta.loopStart &&
-      meta.loopEnd <= dur
+      meta.loopEnd <= dur + 0.5 &&
+      dur > meta.loopStart + 1
     ) {
-
-      return { startOffset: 0, loopStart: meta.loopStart, loopEnd: meta.loopEnd };
+      const clampedEnd = Math.min(meta.loopEnd, Math.max(meta.loopStart + 0.5, dur - 0.02));
+      return { startOffset: 0, loopStart: meta.loopStart, loopEnd: clampedEnd };
     }
     const trimmed = detectTrimmedBounds(buffer);
     return { startOffset: trimmed.start, loopStart: trimmed.start, loopEnd: trimmed.end };
@@ -785,23 +904,23 @@ export class MusicPlayer {
   }
 
   _attachGestureUnlock() {
-    if (this._gestureHandler || this._destroyed) return;
+    if (this._gestureHandler || this._destroyed || this._muted) return;
     this._gestureHandler = () => {
-      if (this._destroyed || !this.activeTrackId) {
-        this._removeGestureUnlock();
+      this._removeGestureUnlock();
+      if (this._destroyed || !this.activeTrackId || this._muted) {
+        this.awaitingGesture = false;
+        this.onStateChange();
         return;
       }
-      if (this._pendingStart && !this._muted) {
+      if (this._pendingStart) {
         const pending = this._pendingStart;
         this._pendingStart = null;
         void this._startBufferNode(pending, this._playToken);
         return;
       }
-      if (this._engine === 'html5' && !this._muted && this.audio.paused) {
+      if (this._engine === 'html5' && this.audio.paused) {
         void this._attemptHtmlPlay();
-        return;
       }
-      this._removeGestureUnlock();
     };
     window.addEventListener('pointerdown', this._gestureHandler, { once: true, capture: true });
     window.addEventListener('keydown', this._gestureHandler, { once: true, capture: true });
@@ -829,7 +948,6 @@ export class MusicPlayer {
 
     if (ctx.state === 'suspended') {
       this._pendingStart = params;
-      this.awaitingGesture = true;
       this.playing = false;
       this._engine = 'webaudio';
       this.loopInfo = {
@@ -838,7 +956,12 @@ export class MusicPlayer {
         loopEnd: params.loopEnd,
         duration: params.buffer.duration,
       };
-      this._attachGestureUnlock();
+      if (this._muted) {
+        this.awaitingGesture = false;
+      } else {
+        this.awaitingGesture = true;
+        this._attachGestureUnlock();
+      }
       this.onStateChange();
       return;
     }
@@ -931,8 +1054,8 @@ export class MusicPlayer {
   setBattleMood(mood) {
     const next = mood === 'quiet' || mood === 'chant' ? mood : 'normal';
     this._mood = next;
-    if (this._fadeTimer || this._fadeInterval) return;
-    if (!this._ctx || !this._activeStem || !this._stemBuffers || this._engine !== 'webaudio') return;
+    if (this._fadeTimer || this._fadeInterval || this._fadingOut) return;
+    if (!this._ctx || this._ctx.state !== 'running' || !this._activeStem || !this._stemBuffers || this._engine !== 'webaudio') return;
     const targetKey = next === 'quiet' && this._stemBuffers.quiet
       ? 'quiet'
       : next === 'chant' && this._stemBuffers.chant
@@ -1021,7 +1144,18 @@ export class MusicPlayer {
       this._fadingStems.add(fadingEntry);
     }, waitMs + 20);
 
-    this._pendingStem = { key: targetKey, source: newSrc, gain: newGain, switchAt, timer };
+    this._pendingStem = {
+      key: targetKey,
+      source: newSrc,
+      gain: newGain,
+      switchAt,
+      startOffset: target.entryOffset,
+      loopStart: target.loopStart,
+      loopEnd: target.loopEnd,
+      phaseOffset: target.phaseOffset || 0,
+      phraseSec: target.phraseSec || 6.0,
+      timer,
+    };
   }
 
   async _loadStemBuffer(url, signal) {
@@ -1038,6 +1172,8 @@ export class MusicPlayer {
     try {
       buffer = await this._ctx.decodeAudioData(arr);
     } catch {
+      await this._deleteCachedUrl(url);
+      if (this._destroyed || !this._ctx) return null;
       const res = await fetch(url, { signal });
       if (!res.ok || this._destroyed || !this._ctx) return null;
       buffer = await this._ctx.decodeAudioData(await res.arrayBuffer());
@@ -1052,8 +1188,9 @@ export class MusicPlayer {
     if (!ctx) return false;
 
     let buffer = this._cacheGet(url);
+    let ctrl = null;
     if (!buffer) {
-      const ctrl = new AbortController();
+      ctrl = new AbortController();
       this._abortCtrl = ctrl;
       try {
         let arr = this._rawCache.get(url) || null;
@@ -1064,22 +1201,33 @@ export class MusicPlayer {
           arr = await this._fetchCachedArrayBuffer(url, ctrl.signal);
         }
         if (this._destroyed || token !== this._playToken) return true;
-        buffer = await ctx.decodeAudioData(arr);
+        try {
+          buffer = await ctx.decodeAudioData(arr);
+        } catch (decodeErr) {
+          await this._deleteCachedUrl(url);
+          throw decodeErr;
+        }
         if (this._destroyed || token !== this._playToken) return true;
         this._cacheSet(url, buffer);
       } catch (err) {
+        if (this._abortCtrl === ctrl) this._abortCtrl = null;
         if (err?.name === 'AbortError' || this._destroyed || token !== this._playToken) return true;
         return false;
-      } finally {
-        if (this._abortCtrl === ctrl) this._abortCtrl = null;
       }
     }
 
-    if (this._destroyed || token !== this._playToken) return true;
+    if (this._destroyed || token !== this._playToken) {
+      if (ctrl && this._abortCtrl === ctrl) this._abortCtrl = null;
+      return true;
+    }
     const { startOffset, loopStart, loopEnd } = this._computeLoopParams(id, buffer, useExplicitLoop);
     let stems = null;
     const meta = getTrackMeta(id);
     if (useExplicitLoop && meta?.stems) {
+      if (!ctrl) {
+        ctrl = new AbortController();
+        this._abortCtrl = ctrl;
+      }
       const phraseSec = meta.phraseSec || 6.0;
       stems = {
         base: {
@@ -1091,28 +1239,33 @@ export class MusicPlayer {
           phraseSec,
         },
       };
-      await Promise.all(
-        Object.entries(meta.stems).map(async ([key, cfg]) => {
-          if (!cfg?.localFile) return;
-          try {
-            const sBuf = await this._loadStemBuffer(cfg.localFile);
-            if (sBuf && !this._destroyed && token === this._playToken) {
-              stems[key] = {
-                buffer: sBuf,
-                loopStart: cfg.loopStart,
-                loopEnd: cfg.loopEnd,
-                entryOffset: Number.isFinite(cfg.entryOffset) ? cfg.entryOffset : cfg.loopStart,
-                phaseOffset: cfg.phaseOffset || 0,
-                phraseSec: cfg.phraseSec || phraseSec,
-              };
+      try {
+        await Promise.all(
+          Object.entries(meta.stems).map(async ([key, cfg]) => {
+            if (!cfg?.localFile) return;
+            try {
+              const sBuf = await this._loadStemBuffer(cfg.localFile, ctrl.signal);
+              if (sBuf && !this._destroyed && token === this._playToken) {
+                stems[key] = {
+                  buffer: sBuf,
+                  loopStart: cfg.loopStart,
+                  loopEnd: cfg.loopEnd,
+                  entryOffset: Number.isFinite(cfg.entryOffset) ? cfg.entryOffset : cfg.loopStart,
+                  phaseOffset: cfg.phaseOffset || 0,
+                  phraseSec: cfg.phraseSec || phraseSec,
+                };
+              }
+            } catch {
             }
-          } catch {
-
-          }
-        })
-      );
+          })
+        );
+      } finally {
+        if (ctrl && this._abortCtrl === ctrl) this._abortCtrl = null;
+      }
       if (this._destroyed || token !== this._playToken) return true;
       if (Object.keys(stems).length <= 1) stems = null;
+    } else if (ctrl && this._abortCtrl === ctrl) {
+      this._abortCtrl = null;
     }
     await this._startBufferNode({ id, buffer, startOffset, loopStart, loopEnd, stems }, token);
     return true;
@@ -1152,17 +1305,23 @@ export class MusicPlayer {
       Number.isFinite(meta?.loopEnd) &&
       meta.loopEnd > meta.loopStart
     ) {
-      this._htmlLoopBounds = { loopStart: meta.loopStart, loopEnd: meta.loopEnd };
+      this._htmlLoopBounds = {
+        loopStart: meta.loopStart,
+        loopEnd: meta.loopEnd,
+        maxOvershoot: meta.localFile ? 0.35 : 20,
+      };
+      this.audio.loop = false;
       this.loopInfo = { engine: 'html5', loopStart: meta.loopStart, loopEnd: meta.loopEnd, duration: null };
     } else {
       this._htmlLoopBounds = null;
+      this.audio.loop = true;
       this.loopInfo = { engine: 'html5', loopStart: 0, loopEnd: null, duration: null };
     }
 
     if (this.audio.src !== new URL(url, window.location.href).href) {
       this.audio.src = url;
-      this.audio.currentTime = 0;
     }
+    this.audio.currentTime = 0;
     this._applyGain();
     if (!this._muted) {
       void this._attemptHtmlPlay();
@@ -1178,6 +1337,7 @@ export class MusicPlayer {
     if (!resolved?.url) return;
 
     this._clearFadeOut();
+    this._clearHtmlLoopTimer();
     this._abortFetch();
     this._stopSourceNode();
     this._removeGestureUnlock();
@@ -1191,11 +1351,11 @@ export class MusicPlayer {
     this.loopInfo = null;
     this.onStateChange();
 
-    const useExplicitLoop = Boolean(resolved.isLocal && !resolved.isCustom);
+    const useExplicitLoop = !resolved.isCustom;
     const canWebAudioFetch = Boolean(resolved.isLocal || resolved.isCustom);
 
     if (!canWebAudioFetch) {
-      this._playHtmlFallback(id, resolved.url, token, false);
+      this._playHtmlFallback(id, resolved.url, token, useExplicitLoop);
       return;
     }
 
@@ -1206,24 +1366,33 @@ export class MusicPlayer {
   }
 
   setVolume(vol) {
-    this._clearFadeOut();
     const v = Math.max(0, Math.min(1, Number(vol)));
     this._volume = Number.isFinite(v) ? v : 0.1;
     if (this._volume > 0 && this._muted) {
       this.setMuted(false);
       return;
     }
+    if (this._fadingOut) return;
     this._applyGain();
     this.onStateChange();
   }
 
   setMuted(muted) {
+    const nextMuted = Boolean(muted);
+    if (this._fadingOut) {
+      this._muted = nextMuted;
+      if (this._muted) this.stop();
+      else this.onStateChange();
+      return;
+    }
     this._clearFadeOut();
-    this._muted = Boolean(muted);
+    this._muted = nextMuted;
     this._applyGain();
     if (this._muted) {
+      this._clearHtmlLoopTimer();
       if (this._engine === 'html5') this.audio.pause();
       this._removeGestureUnlock();
+      this.awaitingGesture = false;
       this.playing = false;
     } else if (this.activeTrackId) {
       if (this._pendingStart) {
@@ -1257,6 +1426,7 @@ export class MusicPlayer {
     const dur = Math.max(0.2, Number(durationSec) || 2.2);
     const token = this._playToken;
     if (this._engine === 'webaudio' && this._gain && this._ctx) {
+      this._fadingOut = true;
       this._cancelPendingStem();
       try {
         const now = this._ctx.currentTime;
@@ -1275,6 +1445,7 @@ export class MusicPlayer {
       return;
     }
     if (this._engine === 'html5') {
+      this._fadingOut = true;
       const startVol = this.audio.volume;
       const startTime = performance.now();
       const durMs = dur * 1000;
@@ -1293,6 +1464,7 @@ export class MusicPlayer {
 
   stop() {
     this._clearFadeOut();
+    this._clearHtmlLoopTimer();
     this._playToken += 1;
     this._abortFetch();
     this._removeGestureUnlock();
@@ -1332,6 +1504,7 @@ export class MusicPlayer {
     this.audio.removeEventListener('playing', this._onPlaying);
     this.audio.removeEventListener('pause', this._onPause);
     this.audio.removeEventListener('timeupdate', this._onTimeUpdate);
+    this.audio.removeEventListener('ended', this._onEnded);
     this.audio.removeAttribute('src');
     this.audio.load();
     for (const rec of this.customTracks.values()) {

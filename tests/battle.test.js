@@ -1,0 +1,401 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Battle, Teams, TeamValidator, Dex } from '@pkmn/sim';
+import { BattleState } from '../src/battle/engine/BattleState.js';
+import { TurnQueue } from '../src/battle/engine/TurnQueue.js';
+import { OnlineHostTransport, isValidChoice } from '../src/battle/engine/OnlineTransport.js';
+import { SmartBotAI } from '../src/battle/engine/SmartBotAI.js';
+import {
+  buildBotOpponentTeam,
+  getLearnsetMoves,
+  importShowdownText,
+  loadTeams,
+  normalizeSet,
+  translateValidationError,
+} from '../src/battle/teambuilder/TeamStorage.js';
+import { SpanishDex } from '../src/battle/i18n/SpanishDex.js';
+import { MUSIC_TRACKS } from '../src/battle/audio/MusicPlayer.js';
+import {
+  CHAMPIONS_VGC_ID,
+  CHAMPIONS_REG_MD_ID,
+  ensureChampionsFormats,
+  buildChampionsTeam,
+} from '../src/battle/engine/ChampionsFormat.js';
+
+ensureChampionsFormats();
+
+test('BattleState sanitizes invalid side id and non-numeric stats from request', () => {
+  const state = new BattleState();
+  state._syncFromRequest({
+    side: {
+      id: 'p1" onmouseover="alert(1)',
+      name: 'Jugador',
+      pokemon: [
+        {
+          ident: 'p1: Pikachu',
+          details: 'Pikachu, L50',
+          condition: '100/100',
+          active: true,
+          stats: { atk: '90<img src=x>', def: 50, spa: 80, spd: -5, spe: 110 },
+          moves: ['thunderbolt'],
+          baseAbility: 'static',
+          item: 'lightball',
+        },
+      ],
+    },
+  });
+  assert.equal(state.mySide, 'p1');
+  assert.equal(state.sides.p1.pokemon[0].side, 'p1');
+  assert.equal(state.sides.p1.pokemon[0].stats.atk, 0);
+  assert.equal(state.sides.p1.pokemon[0].stats.def, 50);
+  assert.equal(state.sides.p1.pokemon[0].stats.spd, 0);
+});
+
+test('BattleState bench heal does not overwrite active Pokemon', () => {
+  const state = new BattleState();
+  state.applyChunk('|switch|p2a: Snorlax|Snorlax, L50|100/100');
+  state.applyChunk('|switch|p2b: Rabsca|Rabsca, L50|0 fnt');
+  state.applyChunk('|faint|p2b: Rabsca');
+  state.applyChunk('|-heal|p2: Rabsca|50/100|[from] move: Revival Blessing');
+
+  const snorlax = state.sides.p2.pokemon.find((p) => p.name === 'Snorlax');
+  const rabsca = state.sides.p2.pokemon.find((p) => p.name === 'Rabsca');
+  assert.equal(snorlax.hpPercent, 100);
+  assert.equal(rabsca.hpPercent, 50);
+  assert.equal(rabsca.fainted, false);
+});
+
+test('BattleState handles -swapsideconditions and Baton Pass boosts', () => {
+  const state = new BattleState();
+  state.applyChunk('|switch|p1a: Scizor|Scizor, L50|100/100');
+  state.applyChunk('|switch|p2a: Garchomp|Garchomp, L50|100/100');
+  state.applyChunk('|-sidestart|p1: Jugador|Stealth Rock');
+  state.applyChunk('|-sidestart|p2: Rival|Spikes');
+  state.applyChunk('|-swapsideconditions|');
+
+  assert.ok(state.sides.p1.conditions.spikes);
+  assert.ok(!state.sides.p1.conditions.stealthrock);
+  assert.ok(state.sides.p2.conditions.stealthrock);
+  assert.ok(!state.sides.p2.conditions.spikes);
+
+  state.applyChunk('|-boost|p1a: Scizor|atk|2');
+  state.applyChunk('|move|p1a: Scizor|Baton Pass|p1a: Scizor');
+  state.applyChunk('|switch|p1a: Gholdengo|Gholdengo, L50|100/100');
+  assert.equal(state.sides.p1.active[0].name, 'Gholdengo');
+  assert.equal(state.sides.p1.active[0].boosts.atk, 2);
+});
+
+test('OnlineHostTransport rejects reconnect with wrong guestSecret even while disconnected', async () => {
+  const host = new OnlineHostTransport({ formatId: CHAMPIONS_VGC_ID, playerName: 'Host' });
+  try {
+    host._p2History = ['|start|'];
+    host.guestSecret = 'real-secret-123';
+    host._guestDisconnected = true;
+
+    const sent = [];
+    let closed = false;
+    const fakeConn = {
+      open: true,
+      send(payload) { sent.push(payload); },
+      close() { closed = true; },
+      on(ev, cb) {
+        if (ev === 'data') this._onData = cb;
+      },
+    };
+    host.conn = fakeConn;
+    host._bindGuestConnEvents(fakeConn, { type: 'hello', name: 'Attacker', guestSecret: 'wrong-secret' });
+
+    assert.equal(sent.some((m) => m.type === 'reject'), true);
+    assert.equal(sent.some((m) => m.type === 'resume-start'), false);
+    assert.equal(host._guestDisconnected, true);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(closed, true);
+  } finally {
+    host.destroy({ intentional: true });
+  }
+});
+
+test('Champions VGC 4v4 and Singles 3v3 teams validate cleanly', () => {
+  const vgcVal = new TeamValidator(Dex.formats.get(CHAMPIONS_VGC_ID));
+  const sinVal = new TeamValidator(Dex.formats.get(CHAMPIONS_REG_MD_ID));
+  for (let i = 0; i < 40; i++) {
+    const vTeam = Teams.unpack(buildChampionsTeam(CHAMPIONS_VGC_ID));
+    assert.equal(vgcVal.validateTeam(vTeam), null);
+    const sTeam = Teams.unpack(buildChampionsTeam(CHAMPIONS_REG_MD_ID));
+    assert.equal(sinVal.validateTeam(sTeam), null);
+  }
+});
+
+test('Flash Fire boost persists after Mega Evolution in Champions', () => {
+  const b = new Battle({ formatid: CHAMPIONS_REG_MD_ID });
+  b.setPlayer('p1', {
+    name: 'A',
+    team: Teams.pack([
+      { name: '', species: 'Houndoom', item: 'Houndoominite', ability: 'Flash Fire', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252, hp: 0, atk: 0, def: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Flamethrower', 'Dark Pulse', 'Protect', 'Nasty Plot'], level: 50 },
+      { name: '', species: 'Bulbasaur', item: 'Leftovers', ability: 'Overgrow', nature: 'Bold', evs: { hp: 252, def: 252, spd: 4, atk: 0, spa: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Tackle'], level: 50 },
+      { name: '', species: 'Squirtle', item: 'Sitrus Berry', ability: 'Torrent', nature: 'Bold', evs: { hp: 252, def: 252, spd: 4, atk: 0, spa: 0, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Tackle'], level: 50 },
+    ]),
+  });
+  b.setPlayer('p2', {
+    name: 'B',
+    team: Teams.pack([
+      { name: '', species: 'Charmander', item: 'Charcoal', ability: 'Blaze', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252, hp: 0, atk: 0, def: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Ember'], level: 50 },
+      { name: '', species: 'Caterpie', item: 'Focus Sash', ability: 'Shield Dust', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252, hp: 0, atk: 0, def: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Tackle'], level: 50 },
+      { name: '', species: 'Weedle', item: 'Life Orb', ability: 'Shield Dust', nature: 'Timid', evs: { spa: 252, spd: 4, spe: 252, hp: 0, atk: 0, def: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: ['Poison Sting'], level: 50 },
+    ]),
+  });
+  b.choose('p1', 'team 123');
+  b.choose('p2', 'team 123');
+  b.choose('p1', 'move 4');
+  b.choose('p2', 'move 1');
+  assert.equal(Boolean(b.p1.active[0].volatiles.flashfire), true);
+  b.choose('p1', 'move 4 mega');
+  b.choose('p2', 'move 1');
+  assert.equal(b.p1.active[0].species.name, 'Houndoom-Mega');
+  assert.equal(Boolean(b.p1.active[0].volatiles.flashfire), true);
+});
+
+test('isValidChoice rejects newlines and malformed choices', () => {
+  assert.equal(isValidChoice('move 1'), true);
+  assert.equal(isValidChoice('move 1 +2 mega, switch 4'), true);
+  assert.equal(isValidChoice('team 1234'), true);
+  assert.equal(isValidChoice('move 1\nundo\nmove 2'), false);
+  assert.equal(isValidChoice('move 1; >forcelose p1'), false);
+  assert.equal(isValidChoice('switch 3\r\npass'), false);
+});
+
+test('OnlineHostTransport ignores unauthenticated leave and does not evict silent guest', () => {
+  const host = new OnlineHostTransport({ formatId: CHAMPIONS_VGC_ID, playerName: 'Host' });
+  host._p2History = ['|start|'];
+  host.guestSecret = 'real-secret-123';
+  host._guestWelcomed = true;
+  host._guestDisconnected = false;
+  host._lastSeen = Date.now() - 10_000;
+
+  let legitClosed = false;
+  const legitConn = {
+    open: true,
+    send() {},
+    close() { legitClosed = true; },
+    on() {},
+  };
+  host.conn = legitConn;
+
+  const intruderSent = [];
+  let intruderClosed = false;
+  const intruderConn = {
+    open: true,
+    _handlers: {},
+    send(payload) { intruderSent.push(payload); },
+    close() { intruderClosed = true; },
+    on(ev, cb) { this._handlers[ev] = cb; },
+  };
+
+  try {
+    host._attachGuestConnection(intruderConn);
+    intruderConn._handlers.data({ type: 'leave' });
+    assert.equal(host._disconnected, false);
+    assert.equal(host.conn, legitConn);
+    assert.equal(legitClosed, false);
+    assert.equal(intruderSent.some((m) => m.type === 'reject'), true);
+  } finally {
+    host.destroy({ intentional: true });
+  }
+});
+
+test('SmartBotAI picks 4 Pokemon in VGC team preview and targets slot 2 ally in doubles', () => {
+  const bot = new SmartBotAI(null, { difficulty: 'smart', sideId: 'p2' });
+  const previewChoice = bot._chooseTeamPreview({
+    teamPreview: true,
+    maxChosenTeamSize: 4,
+    side: {
+      pokemon: [
+        { details: 'Incineroar, L50', moves: ['fakeout', 'flareblitz', 'knockoff', 'partingshot'], baseAbility: 'intimidate' },
+        { details: 'Rillaboom, L50', moves: ['fakeout', 'grassyglide', 'woodhammer', 'uturn'], baseAbility: 'grassysurge' },
+        { details: 'Dondozo, L50', moves: ['wavecrash', 'orderup', 'protect', 'earthquake'], baseAbility: 'unaware' },
+        { details: 'Tatsugiri, L50', moves: ['dracometeor', 'muddywater', 'icywind', 'protect'], baseAbility: 'commander' },
+        { details: 'Flutter Mane, L50', moves: ['moonblast', 'shadowball', 'icywind', 'protect'], baseAbility: 'protosynthesis' },
+        { details: 'Magikarp, L50', moves: ['splash'], baseAbility: 'swiftswim' },
+      ],
+    },
+  });
+  assert.match(previewChoice, /^team [1-6]{4}$/);
+
+  bot.state.applyChunk('|gametype|doubles\n|switch|p2a: Clefairy|Clefairy, L50|100/100\n|switch|p2b: Rillaboom|Rillaboom, L50|100/100');
+  const allyTarget = bot._pickStatusTarget(
+    Dex.moves.get('helpinghand'),
+    'adjacentAlly',
+    0,
+    [],
+    [bot.state.getMyActive(1)],
+    true,
+  );
+  assert.equal(allyTarget, -2);
+});
+
+test('TeamStorage normalizeSet handles null/NaN and getLearnsetMoves filters regional & Gen 9 transfers', async () => {
+  const badSet = normalizeSet(null);
+  assert.equal(badSet.species, 'Pikachu');
+  const nanIv = normalizeSet({ species: 'Pikachu', ivs: { atk: 'nope', spe: 0 } });
+  assert.equal(nanIv.ivs.atk, 31);
+  assert.equal(nanIv.ivs.spe, 0);
+
+  const alolaMoves = await getLearnsetMoves('Ninetales-Alola', 'gen9ou');
+  assert.equal(alolaMoves.some((m) => m.id === 'flamethrower'), false);
+  const garchompMoves = await getLearnsetMoves('Garchomp', 'gen9ou');
+  assert.equal(garchompMoves.some((m) => m.id === 'toxic'), false);
+  const tatsugiriMoves = await getLearnsetMoves('Tatsugiri-Droopy', 'gen9ou');
+  assert.equal(tatsugiriMoves.some((m) => m.id === 'dracometeor'), true);
+  const rotomWashMoves = await getLearnsetMoves('Rotom-Wash', 'gen9ou');
+  assert.equal(rotomWashMoves.some((m) => m.id === 'hydropump'), true);
+});
+
+test('SpanishDex avoids base-species PokeAPI sprite as primary for unmapped alt formes', () => {
+  const dex = new SpanishDex({});
+  const indeedeeF = dex.spriteUrl('Indeedee-F', { side: 'front' });
+  assert.equal(indeedeeF.primary.includes('/876.gif'), false);
+  assert.equal(indeedeeF.primary.includes('indeedeef') || indeedeeF.primary.includes('indeedee-f'), true);
+
+  const ogerponW = dex.spriteUrl('Ogerpon-Wellspring', { side: 'front' });
+  assert.equal(ogerponW.primary.includes('/1017.gif'), false);
+  assert.equal(ogerponW.primary.includes('ogerpon-wellspring'), true);
+});
+
+test('BattleState replace preserves boosts/volatiles, failed Baton Pass does not leak, truncated lines do not throw', () => {
+  const state = new BattleState();
+  state.applyChunk('|switch|p1a: Zoroark|Zoroark, L50|100/100');
+  state.applyChunk('|-boost|p1a: Zoroark|spa|2');
+  state.applyChunk('|-start|p1a: Zoroark|Substitute');
+  state.applyChunk('|replace|p1a: Zoroark|Zoroark, L50|100/100');
+  assert.equal(state.sides.p1.active[0].boosts.spa, 2);
+  assert.equal(state.sides.p1.active[0].volatiles.has('substitute'), true);
+
+  state.applyChunk('|move|p1a: Zoroark|Baton Pass|p1a: Zoroark');
+  state.applyChunk('|-fail|p1a: Zoroark');
+  state.applyChunk('|switch|p1a: Garchomp|Garchomp, L50|100/100');
+  assert.equal(state.sides.p1.active[0].boosts.spa || 0, 0);
+
+  assert.doesNotThrow(() => {
+    state.applyChunk('|-cureteam|\n|-sidestart|\n|-sideend|\n|-start|p1a: Garchomp|typechange|');
+  });
+});
+
+test('TurnQueue clear() inside onBeat stops scheduling further beats', () => {
+  let count = 0;
+  const q = new TurnQueue({
+    speed: 0.01,
+    onBeat: () => {
+      count += 1;
+      q.clear();
+    },
+  });
+  q.enqueue('|turn|1\n|switch|p1a: Pikachu|Pikachu, L50|100/100\n|turn|2');
+  assert.equal(count, 1);
+  assert.equal(q.isPlaying(), false);
+});
+
+test('TeamStorage clamps level 0, sanitizes invalid teraType, drops invalid imports, validates bot OU team', () => {
+  const lvl0 = normalizeSet({ species: 'Pikachu', level: 0, teraType: 'NotAType' });
+  assert.equal(lvl0.level, 1);
+  assert.equal(lvl0.teraType, 'Electric');
+
+  const imported = importShowdownText('FakeMonThatDoesNotExist @ Leftovers\n- Tackle\n\nGarchomp @ Rocky Helmet\n- Earthquake');
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0].species, 'Garchomp');
+
+  const botPacked = buildBotOpponentTeam('gen9ou');
+  const botTeam = Teams.unpack(botPacked);
+  assert.equal(botTeam.length, 6);
+  const val = new TeamValidator('gen9ou');
+  assert.equal(val.validateTeam(botTeam), null);
+});
+
+test('SpanishDex avoids prototype pollution and fixes Arceus/Zamazenta/Indeedee forme names', () => {
+  const dex = new SpanishDex({});
+  assert.deepEqual(dex.typeInfo('constructor'), ['constructor', '#888']);
+  assert.equal(dex.conditionName('constructor'), 'constructor');
+  assert.equal(dex.speciesName('Arceus-Ice'), 'Arceus (Hielo)');
+  assert.equal(dex.speciesName('Zamazenta-Crowned'), 'Zamazenta (Escudo Supremo)');
+  assert.equal(dex.speciesName('Indeedee-F'), 'Indeedee (♀)');
+});
+
+test('TeamStorage translates 510 EV limit error and falls back to starter teams on SecurityError', () => {
+  const translated = translateValidationError("Garchomp has 512 total EVs, which is more than this format's limit of 510.");
+  assert.equal(translated, 'Garchomp tiene 512 EVs en total, superando el límite de 510 de este formato.');
+
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem() { throw new DOMException('Blocked', 'SecurityError'); },
+      setItem() { throw new DOMException('Blocked', 'SecurityError'); },
+      removeItem() {},
+    },
+  });
+  try {
+    const teams = loadTeams();
+    assert.equal(teams.length, 3);
+  } finally {
+    if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('SpanishDex onReady runs remaining listeners and clears set even if one throws', async () => {
+  const dex = new SpanishDex({});
+  let secondCalled = false;
+  dex.onReady(() => { throw new Error('boom'); });
+  dex.onReady(() => { secondCalled = true; });
+  await dex.initPromise;
+  assert.equal(secondCalled, true);
+  assert.equal(dex._listeners.size, 0);
+});
+
+test('BattleState handles silent detailschange on fainted Mega in doubles without corrupting ally', () => {
+  const state = new BattleState('p1');
+  state.applyChunk([
+    '|gametype|doubles',
+    '|switch|p1a: Incineroar|Incineroar, L50, F|170/170',
+    '|switch|p1b: Venusaur|Venusaur, L50, M|155/155',
+    '|switch|p2a: Flutter Mane|Flutter Mane, L50|100/100',
+    '|switch|p2b: Tatsugiri|Tatsugiri, L50, M|100/100',
+    '|turn|1',
+    '|detailschange|p1b: Venusaur|Venusaur-Mega, L50, M',
+    '|-mega|p1b: Venusaur|Venusaur|Venusaurite',
+    '|move|p2b: Tatsugiri|Draco Meteor|p1b: Venusaur',
+    '|-damage|p1b: Venusaur|0 fnt',
+    '|faint|p1b: Venusaur',
+    '|detailschange|p1: Venusaur|Venusaur, L50, M|[silent]',
+    '|-damage|p2b: Tatsugiri|91/100|[from] item: Life Orb',
+    '|move|p1a: Incineroar|Knock Off|p2a: Flutter Mane',
+  ].join('\n'));
+
+  assert.equal(state.sides.p1.active[0].species, 'Incineroar');
+  assert.equal(state.sides.p1.active[0].fainted, false);
+  assert.equal(state.sides.p1.active[1].species, 'Venusaur');
+  assert.equal(state.sides.p1.active[1].fainted, true);
+  assert.equal(state.sides.p1.active[1].isMega, false);
+
+  const events = state.turns.flatMap((t) => t.events);
+  assert.equal(events.some((e) => e.type === 'forme'), false);
+  const knockOff = events.find((e) => e.type === 'move' && e.moveId === 'knockoff');
+  assert.ok(knockOff);
+  assert.equal(knockOff.pokemon.species, 'Incineroar');
+
+  const wrongLookup = state._findPokemon('p1a: Venusaur');
+  assert.notEqual(wrongLookup.name, 'Incineroar');
+});
+
+test('All MUSIC_TRACKS define valid explicit loopStart and loopEnd points', () => {
+  const playable = MUSIC_TRACKS.filter((t) => t.id !== 'random');
+  assert.ok(playable.length >= 15);
+  for (const track of playable) {
+    assert.equal(Number.isFinite(track.loopStart), true, `Missing loopStart for ${track.id}`);
+    assert.equal(Number.isFinite(track.loopEnd), true, `Missing loopEnd for ${track.id}`);
+    assert.ok(track.loopStart >= 0, `Negative loopStart for ${track.id}`);
+    assert.ok(track.loopEnd > track.loopStart, `Invalid loopEnd for ${track.id}`);
+  }
+  const gen3 = playable.find((t) => t.id === 'gen3');
+  assert.equal(gen3.loopStart, 14.1);
+  assert.equal(gen3.loopEnd, 92.0694);
+});

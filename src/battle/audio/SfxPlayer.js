@@ -30,8 +30,10 @@ export class SfxPlayer {
     this.volume = Math.max(0, Math.min(1, Number.isFinite(Number(volume)) ? Number(volume) : 0.1));
     this.muted = Boolean(muted);
     this._ctx = null;
+    this._masterGain = null;
     this._destroyed = false;
     this._activeAudio = new Set();
+    this._audioCleanups = new Map();
     this._timers = new Set();
     this._cryCache = new Map();
   }
@@ -39,6 +41,13 @@ export class SfxPlayer {
   setVolume(vol) {
     const v = Math.max(0, Math.min(1, Number(vol)));
     this.volume = Number.isFinite(v) ? v : 0.1;
+    if (this._masterGain && this._ctx) {
+      try {
+        this._masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this._ctx.currentTime);
+      } catch {
+        this._masterGain.gain.value = this.muted ? 0 : this.volume;
+      }
+    }
     for (const a of this._activeAudio) {
       a.volume = this.muted ? 0 : this.volume;
     }
@@ -46,9 +55,21 @@ export class SfxPlayer {
 
   setMuted(muted) {
     this.muted = Boolean(muted);
-    for (const a of this._activeAudio) {
+    if (this._masterGain && this._ctx) {
+      try {
+        this._masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this._ctx.currentTime);
+      } catch {
+        this._masterGain.gain.value = this.muted ? 0 : this.volume;
+      }
+    }
+    for (const a of [...this._activeAudio]) {
       a.muted = this.muted;
-      if (this.muted) a.pause();
+      if (this.muted) {
+        a.pause();
+        const cleanup = this._audioCleanups.get(a);
+        if (cleanup) cleanup();
+        else this._activeAudio.delete(a);
+      }
     }
   }
 
@@ -63,14 +84,16 @@ export class SfxPlayer {
     if (!this._ctx) {
       try {
         this._ctx = new AudioCtx();
+        this._masterGain = this._ctx.createGain();
+        this._masterGain.gain.value = this.muted ? 0 : this.volume;
+        this._masterGain.connect(this._ctx.destination);
       } catch {
+        this._ctx = null;
+        this._masterGain = null;
         return null;
       }
     }
-    if (this._ctx.state === 'suspended') {
-      void this._ctx.resume().catch(() => {});
-    }
-    return this._ctx.state === 'running' ? this._ctx : null;
+    return this._ctx;
   }
 
   _schedule(fn, delayMs) {
@@ -90,25 +113,40 @@ export class SfxPlayer {
     const ctx = this._getCtx();
     if (!ctx) return;
 
-    const now = ctx.currentTime + startOffset;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const peak = Math.max(0.0001, this.volume * gainScale);
+    const startNode = () => {
+      if (!this._canPlay() || !this._ctx || !this._masterGain) return;
+      const now = ctx.currentTime + startOffset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const peak = Math.max(0.0001, gainScale);
 
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (endFreq != null) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq != null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.015, duration * 0.2));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this._masterGain);
+      osc.onended = () => {
+        try { osc.disconnect(); } catch {}
+        try { gain.disconnect(); } catch {}
+      };
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    };
+
+    if (ctx.state === 'suspended') {
+      void ctx.resume().then(() => {
+        if (ctx.state === 'running') startNode();
+      }).catch(() => {});
+      return;
     }
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.015, duration * 0.2));
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
+    if (ctx.state === 'running') startNode();
   }
 
   playBallPop(delayMs = 0) {
@@ -123,16 +161,21 @@ export class SfxPlayer {
       if (!this._canPlay()) return;
       const spId = toID(speciesName);
       const cached = this._cryCache.get(spId);
-      const urls = cached === ''
-        ? []
-        : cached
-          ? [cached]
-          : buildCryCandidates(speciesName, dex);
+      let urls;
+      if (typeof cached === 'string' && cached) {
+        urls = [cached];
+      } else if (cached && typeof cached === 'object' && cached.url === '' && (Date.now() - cached.failedAt) < 60_000) {
+        return;
+      } else {
+        urls = buildCryCandidates(speciesName, dex);
+      }
       if (!urls.length) return;
 
       const tryUrl = (idx) => {
         if (this._destroyed || !this._canPlay() || idx >= urls.length) {
-          if (idx >= urls.length && !cached) this._cryCache.set(spId, '');
+          if (idx >= urls.length && typeof cached !== 'string') {
+            this._cryCache.set(spId, { url: '', failedAt: Date.now() });
+          }
           return;
         }
         const audio = new Audio(urls[idx]);
@@ -140,26 +183,33 @@ export class SfxPlayer {
         audio.muted = this.muted;
         this._activeAudio.add(audio);
 
+        let settled = false;
         const cleanup = () => {
           this._activeAudio.delete(audio);
+          this._audioCleanups.delete(audio);
           audio.removeEventListener('ended', cleanup);
           audio.removeEventListener('error', onError);
         };
-        const onError = () => {
+        this._audioCleanups.set(audio, cleanup);
+        const fail = (retry = true) => {
+          if (settled) return;
+          settled = true;
           cleanup();
-          tryUrl(idx + 1);
+          if (retry) tryUrl(idx + 1);
+        };
+        const onError = () => {
+          fail(true);
         };
 
         audio.addEventListener('ended', cleanup);
         audio.addEventListener('error', onError);
         void audio.play()
           .then(() => {
+            settled = true;
             this._cryCache.set(spId, urls[idx]);
           })
           .catch((err) => {
-            cleanup();
-            if (err?.name === 'NotAllowedError') return;
-            tryUrl(idx + 1);
+            fail(err?.name !== 'NotAllowedError');
           });
       };
 
@@ -214,13 +264,17 @@ export class SfxPlayer {
     for (const id of this._timers) clearTimeout(id);
     this._timers.clear();
     for (const a of this._activeAudio) {
+      const cleanup = this._audioCleanups.get(a);
+      if (cleanup) cleanup();
       a.pause();
       a.removeAttribute('src');
     }
     this._activeAudio.clear();
+    this._audioCleanups.clear();
     if (this._ctx) {
       void this._ctx.close().catch(() => {});
       this._ctx = null;
+      this._masterGain = null;
     }
   }
 }

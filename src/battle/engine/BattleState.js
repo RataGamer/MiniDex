@@ -248,10 +248,11 @@ export function parseDetails(details = '') {
 
 export function parseIdent(ident = '') {
   const m = /^(p[1-4])([a-z]?):\s*(.+)$/.exec(ident.trim());
-  if (!m) return { side: null, pos: null, name: ident.trim() };
+  if (!m) return { side: null, pos: null, hasPos: false, slotIndex: 0, name: ident.trim() };
   return {
     side: m[1],
     pos: m[2] || 'a',
+    hasPos: Boolean(m[2]),
     slotIndex: m[2] ? m[2].charCodeAt(0) - 97 : 0,
     name: m[3].trim(),
   };
@@ -395,9 +396,14 @@ export class BattleState {
     const side = this._getSide(parsed.side);
     const det = detailsStr ? parseDetails(detailsStr) : null;
 
-    const activeAtSlot = side.active[parsed.slotIndex];
-    if (activeAtSlot && (!det || activeAtSlot.speciesId === det.speciesId || activeAtSlot.name === parsed.name)) {
-      return activeAtSlot;
+    if (parsed.hasPos) {
+      const activeAtSlot = side.active[parsed.slotIndex];
+      if (
+        activeAtSlot &&
+        (activeAtSlot.name === parsed.name || (det && activeAtSlot.speciesId === det.speciesId))
+      ) {
+        return activeAtSlot;
+      }
     }
 
     if (det) {
@@ -433,15 +439,18 @@ export class BattleState {
     this.waiting = Boolean(req?.wait);
 
     if (req?.side) {
-      const sideId = req.side.id || this.mySide;
+      const rawSideId = req.side.id;
+      const sideId = (rawSideId === 'p1' || rawSideId === 'p2') ? rawSideId : this.mySide;
       this.mySide = sideId;
       this.foeSide = sideId === 'p1' ? 'p2' : 'p1';
       const side = this._getSide(sideId);
-      if (req.side.name) side.name = req.side.name;
+      if (req.side.name) side.name = String(req.side.name).slice(0, 40);
 
       const existingByKey = new Map();
+      const existingByName = new Map();
       for (const ep of side.pokemon) {
         existingByKey.set(`${ep.name}|${ep.speciesId}`, ep);
+        if (ep.name && !existingByName.has(ep.name)) existingByName.set(ep.name, ep);
       }
 
       const nextList = req.side.pokemon.map((rp, idx) => {
@@ -450,7 +459,7 @@ export class BattleState {
         const key = `${ident.name}|${det.speciesId}`;
         const prev = side.pokemon[idx]?.speciesId === det.speciesId
           ? side.pokemon[idx]
-          : existingByKey.get(key) || createPokemonState(sideId);
+          : existingByKey.get(key) || existingByName.get(ident.name) || createPokemonState(sideId);
 
         const cond = parseCondition(rp.condition);
         prev.side = sideId;
@@ -486,7 +495,14 @@ export class BattleState {
         prev.hpExact = true;
         prev.fainted = cond.fainted;
         prev.status = cond.status;
-        prev.stats = rp.stats || prev.stats;
+        if (rp.stats && typeof rp.stats === 'object') {
+          const cleanStats = {};
+          for (const k of ['atk', 'def', 'spa', 'spd', 'spe']) {
+            const n = Number(rp.stats[k]);
+            cleanStats[k] = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+          }
+          prev.stats = cleanStats;
+        }
         prev.active = Boolean(rp.active);
         prev.reviving = Boolean(rp.reviving);
         const nowCmd = Boolean(rp.commanding);
@@ -810,6 +826,7 @@ export class BattleState {
       }
 
       case 'turn': {
+        this._pendingBatonPass = null;
         this.started = true;
         this.turn = parseInt(args[0], 10) || this.turn + 1;
         this._ensureTurnBucket(this.turn);
@@ -847,6 +864,14 @@ export class BattleState {
         const side = this._getSide(parsedIdent.side);
 
         const prev = side.active[parsedIdent.slotIndex];
+        const bpMatch = this._pendingBatonPass &&
+          this._pendingBatonPass.side === parsedIdent.side &&
+          this._pendingBatonPass.slot === (parsedIdent.slotIndex || 0);
+        const fromBatonPass = cmd === 'switch' && (
+          bpMatch || args.some((a) => /baton\s*pass/i.test(String(a)))
+        );
+        const passedBoosts = (fromBatonPass && prev) ? { ...prev.boosts } : null;
+        if (bpMatch) this._pendingBatonPass = null;
         if (prev && cmd !== 'replace') {
           this._clearCommanderLink(side, prev);
           prev.active = false;
@@ -869,10 +894,12 @@ export class BattleState {
         p.isMega = isMegaSpecies(det.species);
         p.revealed = true;
         p.active = true;
-        p.boosts = createEmptyBoosts();
-        p.volatiles.clear();
-        p.transformedSpecies = null;
-        p.typesOverride = null;
+        if (cmd !== 'replace') {
+          p.boosts = passedBoosts || createEmptyBoosts();
+          p.volatiles.clear();
+          p.transformedSpecies = null;
+          p.typesOverride = null;
+        }
 
         if (condStr) {
           const cond = parseCondition(condStr);
@@ -930,6 +957,15 @@ export class BattleState {
           this._revealFoeMove(p, moveName);
         }
         const moveId = mv.id || toID(moveName);
+        if (moveId === 'batonpass') {
+          this._pendingBatonPass = { side: p.side, slot: parsedAtt.slotIndex || 0 };
+        } else if (
+          this._pendingBatonPass &&
+          this._pendingBatonPass.side === p.side &&
+          this._pendingBatonPass.slot === (parsedAtt.slotIndex || 0)
+        ) {
+          this._pendingBatonPass = null;
+        }
         const moveTarget = mv.target || 'normal';
         const isSelfOrField = moveTarget === 'self' || moveTarget === 'allySide' || moveTarget === 'allyTeam' || moveTarget === 'all';
         const isHeal = Boolean(mv.flags?.heal || mv.heal || ['rest', 'wish', 'roost', 'recover', 'slackoff', 'softboiled', 'milkdrink', 'moonlight', 'morningsun', 'synthesis', 'shoreup', 'healorder', 'lifedew', 'junglehealing', 'lunarblessing', 'revivalblessing', 'swallow'].includes(moveId));
@@ -1027,6 +1063,9 @@ export class BattleState {
       case 'faint': {
         const p = this._findPokemon(args[0]);
         if (!p) break;
+        if (this._pendingBatonPass && this._pendingBatonPass.side === p.side) {
+          this._pendingBatonPass = null;
+        }
         this._clearCommanderLink(this._getSide(p.side), p);
         p.hp = 0;
         p.hpPercent = 0;
@@ -1081,7 +1120,9 @@ export class BattleState {
       }
 
       case '-cureteam': {
-        const side = this._getSide(parseIdent(args[0]).side || args[0].slice(0, 2));
+        const raw = String(args[0] || '');
+        if (!raw) break;
+        const side = this._getSide(parseIdent(raw).side || raw.slice(0, 2));
         for (const p of side.pokemon) p.status = '';
         this._pushEvent({ type: 'cureteam', side: side.id, from: tags.from || null });
         break;
@@ -1228,7 +1269,8 @@ export class BattleState {
 
       case '-sidestart': {
         const [sideRaw, condRaw] = args;
-        const sideId = sideRaw.slice(0, 2);
+        if (!sideRaw || !condRaw) break;
+        const sideId = String(sideRaw).slice(0, 2);
         const side = this._getSide(sideId);
         const clean = (condRaw || '').replace(/^move:\s*/i, '').trim();
         const id = toID(clean);
@@ -1244,12 +1286,21 @@ export class BattleState {
 
       case '-sideend': {
         const [sideRaw, condRaw] = args;
-        const sideId = sideRaw.slice(0, 2);
+        if (!sideRaw || !condRaw) break;
+        const sideId = String(sideRaw).slice(0, 2);
         const side = this._getSide(sideId);
         const clean = (condRaw || '').replace(/^move:\s*/i, '').trim();
         const id = toID(clean);
         delete side.conditions[id];
         this._pushEvent({ type: 'sideend', side: sideId, id, name: clean });
+        break;
+      }
+
+      case '-swapsideconditions': {
+        const tmp = this.sides.p1.conditions;
+        this.sides.p1.conditions = this.sides.p2.conditions;
+        this.sides.p2.conditions = tmp;
+        this._pushEvent({ type: 'swapsideconditions' });
         break;
       }
 
@@ -1368,8 +1419,8 @@ export class BattleState {
         p.speciesId = det.speciesId;
         if (det.level) p.level = det.level;
         if (det.gender) p.gender = det.gender;
-        if (megaNow) p.isMega = true;
-        if (!megaNow || cmd === '-formechange') {
+        p.isMega = megaNow;
+        if (!tags.silent && (!megaNow || cmd === '-formechange')) {
           this._pushEvent({
             type: 'forme',
             side: p.side,
@@ -1422,7 +1473,7 @@ export class BattleState {
             ...this._calcVolatileDuration(id, tags),
           });
         }
-        if (effectRaw.startsWith('typechange') && extra && !extra.startsWith('[')) {
+        if (String(effectRaw || '').startsWith('typechange') && extra && !extra.startsWith('[')) {
           p.typesOverride = extra.split('/');
         }
         this._recordFromTag(p, tags);
@@ -1495,6 +1546,9 @@ export class BattleState {
       }
       case '-fail': {
         const p = this._findPokemon(args[0]);
+        if (this._pendingBatonPass && p && this._pendingBatonPass.side === p.side) {
+          this._pendingBatonPass = null;
+        }
         this._pushEvent({ type: 'fail', side: p?.side, pokemon: p ? this._ref(p) : null });
         break;
       }
@@ -1506,6 +1560,9 @@ export class BattleState {
         const [ident, reason, moveName] = args;
         const p = this._findPokemon(ident);
         if (!p) break;
+        if (this._pendingBatonPass && this._pendingBatonPass.side === p.side) {
+          this._pendingBatonPass = null;
+        }
         this._pushEvent({
           type: 'cant',
           side: p.side,

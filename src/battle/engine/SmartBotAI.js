@@ -327,7 +327,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
   _buildSafeFallbackChoice(req) {
     if (!req || req.wait) return null;
     if (req.teamPreview) {
-      const n = Math.min(req.maxTeamSize || req.side?.pokemon?.length || 6, req.side?.pokemon?.length || 6);
+      const pickSize = req.maxChosenTeamSize || req.maxTeamSize || this.state.pickedTeamSize || req.side?.pokemon?.length || 6;
+      const n = Math.min(pickSize, req.side?.pokemon?.length || 6);
       return `team ${Array.from({ length: n }, (_, i) => i + 1).join('')}`;
     }
     const pokemon = req.side?.pokemon || [];
@@ -368,15 +369,20 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
           usable.push({ idx: m + 1, mv });
         }
         if (!usable.length) return 'move 1';
-        const pick = usable[0];
-        if (isDoubles && this._moveNeedsTarget(pick.mv.target)) {
-          if (pick.mv.target === 'adjacentAlly' || pick.mv.target === 'adjacentAllyOrSelf') {
-            return `move ${pick.idx} -${i + 1}`;
+        if (isDoubles) {
+          for (const pick of usable) {
+            if (!this._moveNeedsTarget(pick.mv.target)) return `move ${pick.idx}`;
+            if (pick.mv.target === 'adjacentAlly' || pick.mv.target === 'adjacentAllyOrSelf') {
+              const allySlot = this._firstLegalAllyTarget(i, pick.mv.target === 'adjacentAllyOrSelf');
+              if (allySlot !== null) return `move ${pick.idx} ${allySlot}`;
+              continue;
+            }
+            const t = this._firstLegalFoeTarget(foeActive);
+            return t ? `move ${pick.idx} ${t}` : `move ${pick.idx}`;
           }
-          const t = this._firstLegalFoeTarget(foeActive);
-          return t ? `move ${pick.idx} ${t}` : `move ${pick.idx}`;
+          return `move ${usable[0].idx}`;
         }
-        return `move ${pick.idx}`;
+        return `move ${usable[0].idx}`;
       });
       return parts.join(', ');
     }
@@ -389,6 +395,16 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       if (fp && !fp.fainted && !fp.commanding) return j + 1;
     }
     return 1;
+  }
+
+  _firstLegalAllyTarget(mySlot, allowSelf = false) {
+    const myActive = this.state.getMySide().active;
+    for (let j = 0; j < myActive.length; j++) {
+      if (j === mySlot) continue;
+      const ap = myActive[j];
+      if (ap && !ap.fainted && !ap.commanding) return -(j + 1);
+    }
+    return allowSelf ? -(mySlot + 1) : null;
   }
 
   _moveNeedsTarget(target) {
@@ -1222,11 +1238,12 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
   _pickStatusTarget(mv, reqTarget, mySlot, foes, allies, isDoubles) {
     if (!isDoubles || !this._moveNeedsTarget(reqTarget)) return null;
     if (reqTarget === 'adjacentAlly' || reqTarget === 'adjacentAllyOrSelf') {
+      const myActive = this.state.getMySide().active;
       let best = null;
       let bestScore = -999;
-      for (let j = 0; j < allies.length; j++) {
+      for (let j = 0; j < myActive.length; j++) {
         if (j === mySlot && reqTarget === 'adjacentAlly') continue;
-        const p = j === mySlot ? this.state.getMySide().active[mySlot] : allies[j];
+        const p = myActive[j];
         if (!p || p.fainted || p.commanding) continue;
         const sc = mv.id === 'healpulse' ? (100 - (p.hpPercent ?? 100)) : (p.hpPercent ?? 50);
         if (sc > bestScore) {
@@ -1262,7 +1279,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     const myList = this.state.getMySide().pokemon.length ? this.state.getMySide().pokemon : (req.side?.pokemon || []);
     const foePreview = this.state.getFoeSide().preview || [];
     const total = myList.length;
-    const maxPick = Math.min(req.maxTeamSize || total, total);
+    const pickSize = req.maxChosenTeamSize || req.maxTeamSize || this.state.pickedTeamSize || total;
+    const maxPick = Math.min(pickSize, total);
     const isDoubles = this.state.isDoubles() || maxPick === 4;
 
     if (this.difficulty === 'normal' || !foePreview.length || maxPick >= total) {

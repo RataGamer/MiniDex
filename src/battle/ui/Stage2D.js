@@ -9,21 +9,10 @@ import { CalloutStack } from './CalloutStack.js';
 import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
 import { bindSpriteFallbacks, isBackSpriteUrl, resolveChainStart } from './spriteFallback.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
+import { esc, hpColor } from './utils.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
-
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-}
-
-function hpColor(pct) {
-  if (pct > 50) return '#4fd17a';
-  if (pct > 20) return '#f2c94c';
-  return '#ff6b5e';
-}
 
 function formatTurns(eff) {
   if (!eff || eff.minLeft == null) return '';
@@ -49,9 +38,17 @@ export class Stage2D {
     this.effects2d = effects2d === 'simple' ? 'simple' : 'full';
     this._spriteCache = new Map();
     this._spriteSizeCache = new Map();
+    this._fxTimers = new Set();
     this.callouts = null;
     this._previewSelection = [];
     this._previewMaxPick = 0;
+    this._onBgError = (e) => {
+      const img = e.target;
+      if (img && img.tagName === 'IMG' && img.dataset.bgHide === '1') {
+        img.style.display = 'none';
+      }
+    };
+    this.container?.addEventListener('error', this._onBgError, true);
   }
 
   _computeSpriteDims(img, species, minBase = 38) {
@@ -72,28 +69,6 @@ export class Stage2D {
     const w = nw * scale;
     const h = nh * scale;
     return { w: Math.round(w), h: Math.round(h), padded: isPadded };
-  }
-
-  _bindProportionalSprite(img, species, key, minBase = 38) {
-    if (!img) return;
-    const cached = key ? this._spriteSizeCache.get(key) : null;
-    if (cached) {
-      img.style.setProperty('--nat-w', String(cached.w));
-      img.style.setProperty('--nat-h', String(cached.h));
-      img.classList.add('is-sized');
-      img.classList.toggle('is-padded-sprite', Boolean(cached.padded));
-    }
-    const apply = () => {
-      const dims = this._computeSpriteDims(img, species, minBase);
-      if (!dims) return;
-      if (key) this._spriteSizeCache.set(key, dims);
-      img.style.setProperty('--nat-w', String(dims.w));
-      img.style.setProperty('--nat-h', String(dims.h));
-      img.classList.add('is-sized');
-      img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
-    };
-    img.addEventListener('load', apply);
-    if (img.complete && img.naturalWidth > 0) apply();
   }
 
   setPreviewSelection(slots = [], maxPick = 0) {
@@ -161,7 +136,7 @@ export class Stage2D {
       const cachedDims = this._spriteSizeCache.get(key);
       const sizeStyle = cachedDims ? `--nat-w:${cachedDims.w};--nat-h:${cachedDims.h};` : '';
       return `
-        <div class="bt-tpa-mon ${isSelf ? 'self' : 'foe'}" ${pickAttr} data-tip-kind="pokemon" data-tip-side="${side.id}" ${tipAttr}>
+        <div class="bt-tpa-mon ${isSelf ? 'self' : 'foe'}" ${pickAttr} tabindex="0" data-tip-kind="pokemon" data-tip-side="${side.id}" ${tipAttr}>
           <div class="bt-tpa-spr">
             <img src="${esc(src)}"
                  alt="${esc(name)}"
@@ -228,7 +203,7 @@ export class Stage2D {
     for (let i = 0; i < total; i++) {
       const p = side.pokemon[i];
       if (!p) {
-        icons.push(`<span class="bt-ticon unknown" aria-label="Sin revelar" title="Pokémon sin revelar">${POKEBALL_SVG}</span>`);
+        icons.push(`<span class="bt-ticon unknown" role="img" aria-label="Sin revelar" title="Pokémon sin revelar">${POKEBALL_SVG}</span>`);
       } else {
         const cls = p.fainted ? 'fnt' : p.status ? 'sts' : p.active ? 'act' : 'ok';
         const title = this.dex.speciesName(p.species);
@@ -237,7 +212,7 @@ export class Stage2D {
         const urls = this.dex.miniIconUrl(p.species);
         const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
         icons.push(
-          `<span class="bt-ticon ${cls}" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
+          `<span class="bt-ticon ${cls}" tabindex="0" data-tip-kind="pokemon" data-tip-side="${side.id}" data-tip-slot="${i}" title="${esc(title)}">` +
           `<img src="${esc(src)}" alt="${esc(title)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" loading="lazy">` +
           `${p.fainted ? '<em class="bt-ticon-x" aria-hidden="true">×</em>' : ''}` +
           `${!p.fainted && st ? `<i class="bt-ticon-st" style="background:${st.color}" aria-hidden="true"></i>` : ''}` +
@@ -385,11 +360,13 @@ export class Stage2D {
 
   _buildSprite(poke, isSelf, slot = 0) {
     if (!poke) return '';
+    const displaySpecies = poke.transformedSpecies || poke.species;
+    const displayId = (poke.transformedSpecies ? Dex.species.get(poke.transformedSpecies).id : null) || poke.speciesId;
     const side = isSelf ? 'back' : 'front';
-    const key = `${poke.speciesId}|${side}|${poke.shiny ? 1 : 0}`;
-    const urls = this.dex.spriteUrl(poke.species, { side, shiny: poke.shiny });
+    const key = `${displayId}|${side}|${poke.shiny ? 1 : 0}`;
+    const urls = this.dex.spriteUrl(displaySpecies, { side, shiny: poke.shiny });
     const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
-    const alt = esc(this.dex.speciesName(poke.species));
+    const alt = esc(this.dex.speciesName(displaySpecies));
     const frontFallback = isSelf && !isBackSpriteUrl(src);
 
     const cachedDims = this._spriteSizeCache.get(key);
@@ -398,13 +375,13 @@ export class Stage2D {
     if (cachedDims) styles.push(`--nat-w:${cachedDims.w}`, `--nat-h:${cachedDims.h}`);
 
     return `
-      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
+      <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" tabindex="0" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
           <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${cachedDims?.padded ? ' is-padded-sprite' : ''}${frontFallback ? ' is-front-fallback' : ''}"
                src="${esc(src)}"
                alt="${alt}"
-               data-species="${esc(poke.species)}"
+               data-species="${esc(displaySpecies)}"
                data-skey="${esc(key)}"
                data-sfb="${esc(rest)}"
                style="${styles.join(';')}">
@@ -503,15 +480,24 @@ export class Stage2D {
     shell.querySelector('.bt-team-strip.self .bt-side-nm').textContent = mySide.name || 'Tú';
     const selfCntEl = shell.querySelector('.bt-team-strip.self .bt-side-cnt');
     if (selfCntEl) selfCntEl.textContent = aliveText(mySide);
+    const ballsKey = (side) => `${side.totalPokemon || 6}|${(side.pokemon || []).map((p) => (p ? `${p.speciesId}:${p.fainted ? 1 : 0}:${p.status || ''}:${p.active ? 1 : 0}` : '_')).join(',')}`;
     const selfBallsEl = shell.querySelector('.bt-team-strip.self .bt-balls');
-    selfBallsEl.innerHTML = this._buildTeamBalls(mySide);
-    this._bindMiniIconFallbacks(selfBallsEl);
+    const selfBkey = ballsKey(mySide);
+    if (selfBallsEl && selfBallsEl.dataset.bkey !== selfBkey) {
+      selfBallsEl.dataset.bkey = selfBkey;
+      selfBallsEl.innerHTML = this._buildTeamBalls(mySide);
+      this._bindMiniIconFallbacks(selfBallsEl);
+    }
     shell.querySelector('.bt-team-strip.foe .bt-side-nm').textContent = foeSide.name || 'Rival';
     const foeCntEl = shell.querySelector('.bt-team-strip.foe .bt-side-cnt');
     if (foeCntEl) foeCntEl.textContent = aliveText(foeSide);
     const foeBallsEl = shell.querySelector('.bt-team-strip.foe .bt-balls');
-    foeBallsEl.innerHTML = this._buildTeamBalls(foeSide);
-    this._bindMiniIconFallbacks(foeBallsEl);
+    const foeBkey = ballsKey(foeSide);
+    if (foeBallsEl && foeBallsEl.dataset.bkey !== foeBkey) {
+      foeBallsEl.dataset.bkey = foeBkey;
+      foeBallsEl.innerHTML = this._buildTeamBalls(foeSide);
+      this._bindMiniIconFallbacks(foeBallsEl);
+    }
     const inTeamPreview = Boolean(
       !state.started && (state.request?.teamPreview || (mySide.preview.length > 0 && foeSide.preview.length > 0))
     );
@@ -608,7 +594,21 @@ export class Stage2D {
   }
 
   _patchSprite(slotEl, poke, isSelf, slot = 0) {
-    const nextKey = poke ? `${poke.speciesId}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}|${poke.isMega ? 1 : 0}` : '';
+    const nextKey = poke
+      ? `${poke.speciesId}|${poke.transformedSpecies || ''}|${poke.shiny ? 1 : 0}|${poke.terastallized ? 1 : 0}|${poke.teraType || ''}|${poke.isMega ? 1 : 0}`
+      : '';
+    if (poke?.fainted) {
+      const existing = slotEl.querySelector('.bt-unit');
+      if (existing) {
+        existing.classList.add('fnt');
+        existing.classList.toggle('commanding', Boolean(poke.commanding));
+        slotEl.dataset.key = nextKey;
+        return;
+      }
+      slotEl.dataset.key = nextKey;
+      slotEl.innerHTML = '';
+      return;
+    }
     if (slotEl.dataset.key === nextKey) {
       const existing = slotEl.querySelector('.bt-unit');
       if (existing && poke) {
@@ -645,9 +645,13 @@ export class Stage2D {
     this.callouts?.clear();
   }
 
-  setCallout(text) {
-    if (!text) this.callouts?.clear();
-    else this.callouts?.push(text);
+  _fxTimeout(fn, ms) {
+    const id = setTimeout(() => {
+      this._fxTimers.delete(id);
+      fn();
+    }, ms);
+    this._fxTimers.add(id);
+    return id;
   }
 
   _spawnAttackFx(ev, mySide) {
@@ -675,7 +679,7 @@ export class Stage2D {
       el.style.cssText = styleVars;
       if (innerHtml) el.innerHTML = innerHtml;
       fxLayer.appendChild(el);
-      setTimeout(() => el.remove(), ttl);
+      this._fxTimeout(() => el.remove(), ttl);
     };
 
     if (ev.kind === 'switch') {
@@ -757,7 +761,7 @@ export class Stage2D {
 
     if (DRAIN_MOVES.has(id)) {
       for (let i = 0; i < 6; i++) {
-        setTimeout(() => {
+        this._fxTimeout(() => {
           if (!fxLayer.isConnected) return;
           spawn(
             'bt-fx-orb',
@@ -778,7 +782,7 @@ export class Stage2D {
 
     if (type === 'fire' && cat !== 'status') {
       for (let i = 0; i < 8; i++) {
-        setTimeout(() => {
+        this._fxTimeout(() => {
           if (!fxLayer.isConnected) return;
           const jx = (Math.random() - 0.5) * 28;
           const jy = (Math.random() - 0.5) * 24;
@@ -789,7 +793,7 @@ export class Stage2D {
           );
         }, i * 40);
       }
-      setTimeout(() => {
+      this._fxTimeout(() => {
         if (fxLayer.isConnected) spawn('bt-fx-impact special', `--x:${to.x}px;--y:${to.y}px;--fc:#ff6a1a;`, 520);
       }, 280);
       return;
@@ -798,7 +802,7 @@ export class Stage2D {
     if (type === 'water' && cat !== 'status') {
       spawn('bt-fx-beam', `--x1:${from.x}px;--y1:${from.y}px;--len:${len}px;--ang:${ang}deg;--fc:#4aa8ff;`, 540);
       for (let i = 0; i < 6; i++) {
-        setTimeout(() => {
+        this._fxTimeout(() => {
           if (!fxLayer.isConnected) return;
           spawn(
             'bt-fx-orb',
@@ -807,7 +811,7 @@ export class Stage2D {
           );
         }, i * 42);
       }
-      setTimeout(() => {
+      this._fxTimeout(() => {
         if (fxLayer.isConnected) spawn('bt-fx-impact special', `--x:${to.x}px;--y:${to.y}px;--fc:#5cc2ff;`, 520);
       }, 280);
       return;
@@ -823,7 +827,7 @@ export class Stage2D {
 
     if (MULTI_PUNCH_MOVES.has(id) || (cat === 'physical' && type === 'fighting')) {
       for (let i = 0; i < 4; i++) {
-        setTimeout(() => {
+        this._fxTimeout(() => {
           if (!fxLayer.isConnected) return;
           spawn(
             'bt-fx-impact physical',
@@ -841,7 +845,7 @@ export class Stage2D {
         `--x1:${from.x}px;--y1:${from.y}px;--dx:${dx}px;--dy:${dy}px;--ang:${ang}deg;--fc:${color};--dur:380ms;`,
         480
       );
-      setTimeout(() => {
+      this._fxTimeout(() => {
         if (!fxLayer.isConnected) return;
         spawn('bt-fx-slash', `--x:${to.x}px;--y:${to.y}px;--fc:${color};`, 420);
       }, 210);
@@ -858,7 +862,7 @@ export class Stage2D {
     if (isSpecial) {
       spawn('bt-fx-beam', `--x1:${from.x}px;--y1:${from.y}px;--len:${len}px;--ang:${ang}deg;--fc:${color};`, 540);
     }
-    setTimeout(() => {
+    this._fxTimeout(() => {
       if (fxLayer.isConnected) {
         spawn(`bt-fx-impact ${isSpecial ? 'special' : 'status'}`, `--x:${to.x}px;--y:${to.y}px;--fc:${color};`, 540);
       }
@@ -866,27 +870,38 @@ export class Stage2D {
   }
 
   triggerAnimations(events, mySide) {
-    for (const ev of events || []) {
+    const list = events || [];
+    if (!list.length) return;
+    const targets = list.map((ev) => {
       const slot = ev.slot || 0;
       const cls = ev.side === mySide
         ? `.bt-slot-self-sprite[data-slot="${slot}"] .bt-unit`
         : `.bt-slot-foe-sprite[data-slot="${slot}"] .bt-unit`;
       const el = this.container.querySelector(cls);
-      if (el) {
-        const isStatusAttack = ev.kind === 'attack' && String(ev.category || '').toLowerCase() === 'status';
-        const animCls = ev.kind === 'attack' ? (isStatusAttack ? '' : 'anim-atk')
-          : ev.kind === 'damage' ? 'anim-hit'
-            : ev.kind === 'switch' ? 'anim-in'
-              : ev.kind === 'faint' ? 'anim-fnt'
-                : ev.kind === 'mega' ? 'anim-mega'
-                  : ev.kind === 'tera' ? 'anim-tera' : '';
-        if (animCls) {
-          if (el.classList.contains('fnt') && animCls !== 'anim-in' && animCls !== 'anim-fnt') continue;
-          el.classList.remove('anim-atk', 'anim-hit', 'anim-in', 'anim-fnt', 'anim-mega', 'anim-tera');
-          void el.offsetWidth;
-          el.classList.add(animCls);
-        }
-      }
+      const isStatusAttack = ev.kind === 'attack' && String(ev.category || '').toLowerCase() === 'status';
+      const animCls = ev.kind === 'attack' ? (isStatusAttack ? '' : 'anim-atk')
+        : ev.kind === 'damage' ? 'anim-hit'
+          : ev.kind === 'switch' ? 'anim-in'
+            : ev.kind === 'faint' ? 'anim-fnt'
+              : ev.kind === 'mega' ? 'anim-mega'
+                : ev.kind === 'tera' ? 'anim-tera' : '';
+      return { ev, el, animCls };
+    });
+
+    for (const { el, animCls } of targets) {
+      if (!el || !animCls) continue;
+      if (el.classList.contains('fnt') && animCls !== 'anim-in' && animCls !== 'anim-fnt') continue;
+      el.classList.remove('anim-atk', 'anim-hit', 'anim-in', 'anim-fnt', 'anim-mega', 'anim-tera');
+    }
+    if (targets.some((t) => t.el && t.animCls)) {
+      void this.container.offsetWidth;
+    }
+    for (const { el, animCls } of targets) {
+      if (!el || !animCls) continue;
+      if (el.classList.contains('fnt') && animCls !== 'anim-in' && animCls !== 'anim-fnt') continue;
+      el.classList.add(animCls);
+    }
+    for (const { ev } of targets) {
       if (['attack', 'heal', 'switch', 'boost', 'unboost', 'mega', 'tera'].includes(ev.kind)) {
         this._spawnAttackFx(ev, mySide);
       }
@@ -894,8 +909,15 @@ export class Stage2D {
   }
 
   destroy() {
+    for (const id of this._fxTimers) clearTimeout(id);
+    this._fxTimers.clear();
+    if (this._onBgError) {
+      this.container?.removeEventListener('error', this._onBgError, true);
+      this._onBgError = null;
+    }
     this.callouts?.destroy();
     this._spriteCache.clear();
+    this._spriteSizeCache.clear();
     const fxLayer = this.container.querySelector('.bt-fx-layer');
     if (fxLayer) fxLayer.innerHTML = '';
     this.container.innerHTML = '';

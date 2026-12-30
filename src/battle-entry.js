@@ -10,23 +10,33 @@ function renderLoading(container) {
         <div class="ldg" role="status">
           <p><b>Preparando arena de combate…</b></p>
           <p class="mu">Cargando el simulador Pokémon (solo la primera vez).</p>
-          <span class="bar" aria-hidden="true"><i style="width:65%;animation:sk 1.2s infinite;background-size:200%"></i></span>
+          <span class="bar" aria-hidden="true"><i style="width:65%;background:linear-gradient(90deg,var(--p2),var(--p),var(--p2));background-size:200% 100%;animation:sk 1.2s infinite"></i></span>
         </div>
       </div>
     </div>
   `;
 }
 
+function fallbackEsc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[c]));
+}
+
 function renderError(container, err) {
   if (!container) return;
-  const esc = window.__MINIDEX__?.esc ?? ((s) => String(s));
+  const esc = window.__MINIDEX__?.esc ?? fallbackEsc;
   container.innerHTML = `
     <div class="card">
       <div class="cr">
         <div class="ldg">
           <p><b>No se pudo cargar el combate</b></p>
           <p class="mu">${esc(err?.message || 'Error desconocido al cargar el simulador.')}</p>
-          <button class="btn" id="bt-retry">Reintentar</button>
+          <button type="button" class="btn" id="bt-retry">Reintentar</button>
         </div>
       </div>
     </div>
@@ -52,6 +62,8 @@ async function mount(routeToken) {
   const bridge = window.__MINIDEX__;
   const container = bridge?.V || document.querySelector('#v');
   if (!container) return;
+  if (bridge?.isCur && !bridge.isCur(routeToken)) return;
+  if (!document.body.classList.contains('battle-mode')) return;
 
   unmount();
   if (!battleModule) renderLoading(container);
@@ -63,6 +75,7 @@ async function mount(routeToken) {
     }
     if (bridge?.isCur && !bridge.isCur(routeToken)) return;
     if (!document.body.classList.contains('battle-mode')) return;
+    unmount();
     activeCleanup = battleModule.mountBattle(container, bridge) || null;
   } catch (err) {
     loadingPromise = null;
@@ -78,6 +91,6 @@ if (window.__MINIDEX_PENDING_BATTLE__ != null) {
   const token = window.__MINIDEX_PENDING_BATTLE__;
   delete window.__MINIDEX_PENDING_BATTLE__;
   mount(token);
-} else if (location.hash.startsWith('#/combate')) {
+} else if (/^#\/combate(?:\/|$)/.test(location.hash)) {
   mount(window.__MINIDEX_LAST_TOKEN__ ?? 0);
 }

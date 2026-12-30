@@ -1,5 +1,6 @@
-import { BattleStreams, Teams, TeamValidator } from '@pkmn/sim';
+import { BattleStreams, Teams } from '@pkmn/sim';
 import { TeamGenerators } from '@pkmn/randoms';
+import { validateTeamForFormat } from '../teambuilder/TeamStorage.js';
 import {
   RANDOM_DOUBLES_ID,
   RANDOM_SINGLES_ID,
@@ -40,7 +41,7 @@ const PEER_CONFIG = {
   iceCandidatePoolSize: 4,
 };
 
-const CHOICE_RE = /^(move|switch|team|pass|default)(\s|$)/;
+const STRICT_CHOICE_PART_RE = /^(move\s+\d+(?:\s+[+-]?\d+)?(?:\s+(?:mega|terastallize))?|switch\s+\d+|team\s+\d{1,6}|pass|default)$/;
 
 export function generateSeed() {
   const buf = new Uint16Array(4);
@@ -177,11 +178,12 @@ export function formatPeerError(err) {
   }
 }
 
-function isValidChoice(choice) {
+export function isValidChoice(choice) {
   if (typeof choice !== 'string') return false;
+  if (/[\r\n\u0000-\u001f]/.test(choice)) return false;
   const trimmed = choice.trim();
   if (!trimmed || trimmed.length > 128) return false;
-  return trimmed.split(',').every((part) => CHOICE_RE.test(part.trim()));
+  return trimmed.split(',').every((part) => STRICT_CHOICE_PART_RE.test(part.trim()));
 }
 
 function validatePackedTeam(packedTeam, formatId) {
@@ -196,9 +198,9 @@ function validatePackedTeam(packedTeam, formatId) {
     }
     const clamp50 = isChampionsFormat(formatId);
     const prepared = clamp50 ? unpacked.map((s) => ({ ...s, level: 50 })) : unpacked;
-    const problems = new TeamValidator(formatId).validateTeam(prepared);
-    if (!problems || !problems.length) return { valid: true, error: '' };
-    return { valid: false, error: problems.slice(0, 3).join(' · ') };
+    const res = validateTeamForFormat(prepared, formatId);
+    if (res.valid) return { valid: true, error: '' };
+    return { valid: false, error: (res.errors || []).slice(0, 3).join(' · ') || 'Equipo no válido.' };
   } catch (err) {
     return { valid: false, error: err?.message || 'Equipo no válido.' };
   }
@@ -258,12 +260,6 @@ class BasePeerTransport {
       return true;
     } catch {
       return false;
-    }
-  }
-
-  _sendChunkWithType(type, data) {
-    for (const part of splitLongString(data, 9000)) {
-      this._send({ type, data: part });
     }
   }
 
@@ -454,6 +450,7 @@ export class OnlineHostTransport extends BasePeerTransport {
     this._guestWelcomed = false;
     this._guestDisconnected = false;
     this._reconnectTimer = null;
+    this._lastSyncMissingAt = 0;
   }
 
   _getSyncMeta() {
@@ -668,25 +665,37 @@ export class OnlineHostTransport extends BasePeerTransport {
   }
 
   _attachGuestConnection(conn) {
-
-    const recentlyAlive = Date.now() - this._lastSeen <= 6000;
-    if (this.conn && this.conn !== conn && this._guestWelcomed && !this._guestDisconnected && this.conn.open && recentlyAlive) {
+    const hasAssignedGuest = this._p2History.length > 0 && Boolean(this.guestSecret);
+    const hasActiveGuest = Boolean(this.conn && this.conn !== conn && this._guestWelcomed && !this._guestDisconnected && this.conn.open);
+    if (hasAssignedGuest || hasActiveGuest) {
       let checked = false;
-      conn.on('data', (msg) => {
+      const timer = setTimeout(() => {
         if (checked) return;
         checked = true;
-        if (msg?.type === 'hello' && msg.guestSecret && this.guestSecret && msg.guestSecret === this.guestSecret) {
-
-          this._replaceAndHandleGuest(conn, msg);
-          return;
-        }
+        try { conn.close(); } catch {  }
+      }, 5000);
+      const rejectAndClose = (reason) => {
         try {
-          conn.send({ type: 'reject', reason: 'La sala ya está llena.' });
+          conn.send({ type: 'reject', reason });
         } catch {
 
         }
         setTimeout(() => { try { conn.close(); } catch {  } }, 200);
+      };
+      conn.on('data', (msg) => {
+        if (checked) return;
+        checked = true;
+        clearTimeout(timer);
+        if (msg?.type === 'hello' && msg.guestSecret && this.guestSecret && msg.guestSecret === this.guestSecret) {
+          this._replaceAndHandleGuest(conn, msg);
+          return;
+        }
+        rejectAndClose(hasAssignedGuest
+          ? 'Esta sala ya tiene un jugador asignado. Solo puede reconectar desde el mismo navegador.'
+          : 'La sala ya está llena.');
       });
+      conn.on?.('close', () => clearTimeout(timer));
+      conn.on?.('error', () => clearTimeout(timer));
       return;
     }
 
@@ -721,9 +730,13 @@ export class OnlineHostTransport extends BasePeerTransport {
       if (welcomed) return;
 
       const hasHistory = this._p2History.length > 0;
-      if (hasHistory && (this._guestDisconnected || (msg.guestSecret && msg.guestSecret === this.guestSecret))) {
-        if (this.guestSecret && msg.guestSecret && msg.guestSecret !== this.guestSecret && !this._guestDisconnected) {
-          this._send({ type: 'reject', reason: 'La sala ya está llena.' });
+      if (hasHistory) {
+        if (this.guestSecret && msg.guestSecret !== this.guestSecret) {
+          try {
+            conn.send({ type: 'reject', reason: 'Esta sala ya tiene un jugador asignado. Solo puede reconectar desde el mismo navegador.' });
+          } catch {
+
+          }
           setTimeout(() => { try { conn.close(); } catch {  } }, 200);
           return;
         }
@@ -897,7 +910,7 @@ export class OnlineHostTransport extends BasePeerTransport {
 
       switch (msg.type) {
         case 'ping':
-          this._send({ type: 'pong', t: msg.t, sync: this._getSyncMeta() });
+          this._send({ type: 'pong', t: msg.t, ...(welcomed ? { sync: this._getSyncMeta() } : {}) });
           break;
         case 'pong':
           break;
@@ -906,8 +919,13 @@ export class OnlineHostTransport extends BasePeerTransport {
           break;
         case 'sync-missing': {
           if (!welcomed) break;
-          const fromSeq = Math.max(0, Number(msg.fromSeq) || 0);
-          for (let i = fromSeq; i < this._p2History.length; i++) {
+          const now = Date.now();
+          if (now - this._lastSyncMissingAt < 1000) break;
+          this._lastSyncMissingAt = now;
+          const rawFrom = Number(msg.fromSeq);
+          const fromSeq = Number.isInteger(rawFrom) && rawFrom >= 0 ? rawFrom : 0;
+          const end = Math.min(this._p2History.length, fromSeq + 64);
+          for (let i = fromSeq; i < end; i++) {
             this._send({ type: 'chunk', seq: i, data: this._p2History[i] });
           }
           break;
@@ -969,6 +987,7 @@ export class OnlineHostTransport extends BasePeerTransport {
           break;
         }
         case 'leave': {
+          if (!welcomed) break;
           clearOnlineSession();
           this._triggerDisconnect(`${this.guestName} salió de la sala.`);
           break;
@@ -1505,6 +1524,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
     let resumeBuf = [];
 
     const failBeforeWelcome = (message) => {
+      cleanupPreWelcomeIce();
       this._clearGuestTimers();
       if (this.destroyed) return;
       if (this._everConnected && !this._disconnected) {
@@ -1541,7 +1561,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       this._connectTimer = setTimeout(() => {
         if (!welcomed && !this.destroyed) {
           failBeforeWelcome(
-            `No se pudo establecer la conexión directa con la sala ${this.roomCode} (PeerJS OK · ICE: ${lastIceState}). Comprueba el código, que el anfitrión siga dentro, o si tu red bloquea WebRTC P2P.`
+            `No se pudo establecer la conexión directa con la sala ${this.roomCode} (PeerJS OK · ICE: ${lastIceState}). Comprueba el código o cambia de red (Wi-Fi o intercambia quién crea la sala); redes móviles/corporativas estrictas pueden bloquear P2P sin servidor TURN.`
           );
         }
       }, GUEST_CONNECT_TIMEOUT_MS);
@@ -1563,18 +1583,30 @@ export class OnlineGuestTransport extends BasePeerTransport {
           });
         } else if (iceState === 'failed') {
           failBeforeWelcome(
-            'No se pudo atravesar la red entre ambos dispositivos (PeerJS OK · ICE: failed). Suele ocurrir en redes 4G/5G (CGNAT) o routers que bloquean P2P directo sin servidor TURN.'
+            'No se pudo atravesar la red entre ambos dispositivos (PeerJS OK · ICE: failed). Suele ocurrir en redes 4G/5G (CGNAT) o routers que bloquean P2P directo sin servidor TURN. Prueba usando Wi-Fi o intercambiando quién crea la sala.'
           );
         }
+      };
+
+      let onPreWelcomeIce = null;
+      const cleanupPreWelcomeIce = () => {
+        conn.off?.('iceStateChanged', handlePreWelcomeIce);
+        if (onPreWelcomeIce && conn.peerConnection) {
+          try {
+            conn.peerConnection.removeEventListener('iceconnectionstatechange', onPreWelcomeIce);
+          } catch {
+
+          }
+        }
+        onPreWelcomeIce = null;
       };
 
       if (conn.on) conn.on('iceStateChanged', handlePreWelcomeIce);
       const pc = conn.peerConnection;
       if (pc) {
+        onPreWelcomeIce = () => handlePreWelcomeIce(pc.iceConnectionState);
         handlePreWelcomeIce(pc.iceConnectionState);
-        pc.addEventListener('iceconnectionstatechange', () => {
-          handlePreWelcomeIce(pc.iceConnectionState);
-        });
+        pc.addEventListener('iceconnectionstatechange', onPreWelcomeIce);
       }
 
       conn.on('open', () => {
@@ -1644,6 +1676,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
           case 'welcome': {
             if (welcomed) break;
             welcomed = true;
+            cleanupPreWelcomeIce();
             this._everConnected = true;
             this._reconnectStartedAt = 0;
             this._nextChunkSeq = 0;
@@ -1699,6 +1732,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
             break;
           case 'resume-end': {
             welcomed = true;
+            cleanupPreWelcomeIce();
             this._everConnected = true;
             this._reconnectStartedAt = 0;
             this._nextChunkSeq = typeof msg.p2Seq === 'number' ? msg.p2Seq : resumeBuf.length;
@@ -1812,6 +1846,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       });
 
       conn.on('close', () => {
+        cleanupPreWelcomeIce();
         this._clearGuestTimers();
         if (this.destroyed || this.conn !== conn) return;
         if (welcomed || this._everConnected) {
@@ -1822,6 +1857,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       });
 
       conn.on('error', (err) => {
+        cleanupPreWelcomeIce();
         this._clearGuestTimers();
         if (this.destroyed || this.conn !== conn) return;
         if (welcomed || this._everConnected) {

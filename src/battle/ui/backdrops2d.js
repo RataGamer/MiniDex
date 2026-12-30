@@ -52,6 +52,6 @@ export function pickRandomScenario(excludeId = null) {
 export function buildBackdropHtml(scenarioId) {
   const meta = getScenario2DMeta(scenarioId === 'random' ? 'meadow' : scenarioId);
   return `<div class="bt-bg-wrap" style="background:${meta.fallback}">
-    <img class="bt-bg-img" src="${meta.bgUrl}" alt="" draggable="false" onerror="this.style.display='none'">
+    <img class="bt-bg-img" src="${meta.bgUrl}" alt="" draggable="false" data-bg-hide="1">
   </div>`;
 }
