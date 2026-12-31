@@ -3041,8 +3041,8 @@ export class BattleView {
         let effBadge = '';
         if (isCmd) {
           effBadge = '<span class="bt-cmd-pill">Intocable</span>';
-        } else if (alive && !isAlly && mv.category !== 'Status' && mv.basePower > 0) {
-          const mult = this.dex.effectiveness(mv.type, s.getEffectiveTypes(poke));
+        } else if (alive && !isAlly && mv.category !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback))) {
+          const mult = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(poke), selfAct);
           if (mult === 0) effBadge = '<span class="bt-eff eff-0">×0</span>';
           else if (mult >= 4) effBadge = '<span class="bt-eff eff-4">×4</span>';
           else if (mult >= 2) effBadge = '<span class="bt-eff eff-2">×2</span>';
@@ -3120,8 +3120,8 @@ export class BattleView {
         if (isDamaging) {
           if (isDoubles) {
             if (aliveFoe0 && aliveFoe1) {
-              const m0 = this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe0));
-              const m1 = this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe1));
+              const m0 = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe0), selfAct);
+              const m1 = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe1), selfAct);
               if (m0 === m1) {
                 effBadge = effPill(m0, '', 'vs ambos rivales');
               } else {
@@ -3130,12 +3130,12 @@ export class BattleView {
                 if (p0 || p1) effBadge = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
               }
             } else if (aliveFoe0) {
-              effBadge = effPill(this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe0)));
+              effBadge = effPill(this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe0), selfAct));
             } else if (aliveFoe1) {
-              effBadge = effPill(this.dex.effectiveness(moveType, s.getEffectiveTypes(aliveFoe1)));
+              effBadge = effPill(this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe1), selfAct));
             }
           } else if (foeTypes.length) {
-            effBadge = effPill(this.dex.effectiveness(moveType, foeTypes));
+            effBadge = effPill(this.dex.moveEffectiveness(mv, foeTypes, selfAct));
           }
         }
         const ppLabel = m.pp != null && m.maxpp != null

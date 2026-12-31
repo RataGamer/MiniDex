@@ -402,6 +402,35 @@ export class SpanishDex {
     return mult;
   }
 
+  moveEffectiveness(mvOrId, targetTypes, attacker = null) {
+    const mv = typeof mvOrId === 'string' ? Dex.moves.get(mvOrId) : mvOrId;
+    if (!mv?.exists || !targetTypes?.length) return 1;
+    let moveType = mv.type || 'Normal';
+    if (mv.id === 'terablast' && attacker?.terastallized && attacker.teraType && attacker.teraType !== 'Stellar') {
+      moveType = attacker.teraType;
+    }
+    if (mv.id === 'freezedry') {
+      let mult = 1;
+      for (const dt of targetTypes) {
+        const name = Dex.types.get(dt).name || dt;
+        mult *= name === 'Water' ? 2 : this.effectiveness('Ice', [name]);
+      }
+      return mult;
+    }
+    if (mv.id === 'flyingpress') {
+      return this.effectiveness('Fighting', targetTypes) * this.effectiveness('Flying', targetTypes);
+    }
+    if (mv.id === 'thousandarrows') {
+      let mult = 1;
+      for (const dt of targetTypes) {
+        const name = Dex.types.get(dt).name || dt;
+        mult *= name === 'Flying' ? 1 : this.effectiveness('Ground', [name]);
+      }
+      return mult;
+    }
+    return this.effectiveness(moveType, targetTypes);
+  }
+
   effectivenessBadge(mult) {
     if (mult === 0) return { label: 'Inmune ×0', cls: 'eff-0' };
     if (mult >= 4) return { label: 'Supereficaz ×4', cls: 'eff-4' };

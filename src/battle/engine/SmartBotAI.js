@@ -98,6 +98,9 @@ const STATUS_MOVES_MAP = {
   poisongas: 'psn',
 };
 const TRAPPING_ABILITIES = new Set(['shadowtag', 'arenatrap', 'magnetpull']);
+const CONDITIONAL_PRIORITY_MOVES = new Set(['suckerpunch', 'thunderclap', 'upperhand']);
+const ANTI_SETUP_MOVES = new Set(['haze', 'clearsmog', 'whirlwind', 'roar', 'dragontail', 'circlethrow', 'topsyturvy']);
+const CHOICE_ITEMS = new Set(['choiceband', 'choicespecs', 'choicescarf']);
 const DOUBLES_SUPPORT_MOVES = new Set([
   'fakeout', 'tailwind', 'trickroom', 'followme', 'ragepowder', 'helpinghand',
   'icywind', 'electroweb', 'snarl', 'partingshot', 'wideguard', 'quickguard',
@@ -195,6 +198,9 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     this._retryCount = 0;
     this._turnsOnField = new Map();
     this._protectStreak = new Map();
+    this._lastMyMove = new Map();
+    this._failedMoveStreak = new Map();
+    this._foeLastMove = new Map();
     this._consecutiveSwitches = 0;
     this._rng = typeof options.random === 'function' ? options.random : Math.random;
     this._pendingChoiceSent = false;
@@ -236,6 +242,11 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     }
 
     if (cmd === 'turn') {
+      for (const entry of this._lastMyMove.values()) {
+        if (entry && !entry.failed) {
+          this._failedMoveStreak.delete(`${entry.pokeKey}|${entry.mvId}`);
+        }
+      }
       for (const p of this.state.getMySide().active) {
         if (p && !p.fainted) {
           const k = this._pokeKey(p);
@@ -247,20 +258,56 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       const ident = parts[0] || '';
       const p = parseIdent(ident);
       if (p.side === this.sideId) {
-        this._turnsOnField.set(`${p.side}|${p.name}`, 0);
+        const pKey = `${p.side}|${p.name}`;
+        this._turnsOnField.set(pKey, 0);
         this._protectStreak.set(p.slotIndex, 0);
+        this._lastMyMove.delete(p.slotIndex);
+        for (const k of this._failedMoveStreak.keys()) {
+          if (k.startsWith(`${pKey}|`)) this._failedMoveStreak.delete(k);
+        }
+      } else {
+        this._foeLastMove.delete(`${p.side}|${p.name}`);
+        this._failedMoveStreak.clear();
       }
     } else if (cmd === 'move') {
       const parts = rest.split('|');
       const ident = parts[0] || '';
       const moveName = parts[1] || '';
       const p = parseIdent(ident);
+      const mvId = normalizeMoveId(moveName);
       if (p.side === this.sideId) {
-        const mvId = normalizeMoveId(moveName);
+        this._lastMyMove.set(p.slotIndex, {
+          pokeKey: `${p.side}|${p.name}`,
+          mvId,
+          failed: false,
+          turn: this.state.turn,
+        });
         if (PROTECT_MOVES.has(mvId)) {
           this._protectStreak.set(p.slotIndex, (this._protectStreak.get(p.slotIndex) || 0) + 1);
         } else {
           this._protectStreak.set(p.slotIndex, 0);
+        }
+      } else {
+        const dexMv = Dex.moves.get(mvId);
+        this._foeLastMove.set(`${p.side}|${p.name}`, {
+          mvId,
+          category: dexMv?.category || 'Physical',
+          isSetup: Boolean(BOOST_MOVES[mvId]),
+          isStatus: dexMv?.category === 'Status',
+          priority: Number(dexMv?.priority) || 0,
+          turn: this.state.turn,
+        });
+      }
+    } else if (cmd === '-fail' || cmd === '-notarget') {
+      const parts = rest.split('|');
+      const ident = parts[0] || '';
+      const p = parseIdent(ident);
+      if (p.side === this.sideId) {
+        const last = this._lastMyMove.get(p.slotIndex);
+        if (last) {
+          last.failed = true;
+          const fk = `${last.pokeKey}|${last.mvId}`;
+          this._failedMoveStreak.set(fk, (this._failedMoveStreak.get(fk) || 0) + 1);
         }
       }
     }
@@ -763,11 +810,44 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       defVal = defStats.def;
     }
 
+    if (mv.id === 'poltergeist' && defender?.itemConsumed) {
+      return { pct: 0, koRatio: 0, mult: 0, acc, immuneReason: 'noitem' };
+    }
+
     const hits = this._estimateMultiHit(mv, atkAbil, atkItem);
 
     if (mv.type === 'Normal' && TYPE_ATE_ABILITIES[atkAbil]) bp = Math.round(bp * 1.2);
 
     if (atkAbil === 'technician' && bp <= 60) bp = Math.round(bp * 1.5);
+    if (atkAbil === 'toughclaws' && mv.flags?.contact) bp = Math.round(bp * 1.3);
+    if (atkAbil === 'sharpness' && mv.flags?.slicing) bp = Math.round(bp * 1.5);
+    if (atkAbil === 'strongjaw' && mv.flags?.bite) bp = Math.round(bp * 1.5);
+    if (atkAbil === 'ironfist' && mv.flags?.punch) bp = Math.round(bp * 1.2);
+    if (atkAbil === 'sheerforce' && (mv.secondary || mv.secondaries)) bp = Math.round(bp * 1.3);
+
+    const defAbil = this.getKnownAbility(defender, isSelfDefender, defMegaOverride);
+    const activeFieldAbils = new Set();
+    for (const ap of [...this.state.getMySide().active, ...this.state.getFoeSide().active]) {
+      if (ap && !ap.fainted && !ap.commanding) {
+        const ab = this.getKnownAbility(ap, ap.side === this.sideId);
+        if (ab) activeFieldAbils.add(ab);
+      }
+    }
+    if (mv.category === 'Physical') {
+      if ((atkAbil === 'swordofruin' || activeFieldAbils.has('swordofruin')) && defAbil !== 'swordofruin') {
+        defVal = Math.max(1, defVal * 0.75);
+      }
+      if ((defAbil === 'tabletsofruin' || activeFieldAbils.has('tabletsofruin')) && atkAbil !== 'tabletsofruin') {
+        atkVal = Math.max(1, atkVal * 0.75);
+      }
+    } else if (mv.category === 'Special') {
+      if ((atkAbil === 'beadsofruin' || activeFieldAbils.has('beadsofruin')) && defAbil !== 'beadsofruin') {
+        defVal = Math.max(1, defVal * 0.75);
+      }
+      if ((defAbil === 'vesselofruin' || activeFieldAbils.has('vesselofruin')) && atkAbil !== 'vesselofruin') {
+        atkVal = Math.max(1, atkVal * 0.75);
+      }
+    }
 
     const lv = attacker?.level || 100;
     let dmg = (((2 * lv) / 5 + 2) * bp * (atkVal / Math.max(1, defVal))) / 50 + 2;
@@ -983,6 +1063,15 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       isDoubles, teraTypeOverride, megaSpeciesOverride,
     });
     const inDanger = maxThreat >= myHpPct * 0.85;
+    const myItem = this.getKnownItem(myPoke, true);
+    const isChoiceUser = CHOICE_ITEMS.has(myItem);
+    const failStreak = this._failedMoveStreak.get(`${this._pokeKey(myPoke)}|${mv.id}`) || 0;
+    const foeBoostSum = (f) => {
+      const b = f?.boosts || {};
+      return Math.max(0, b.atk || 0) + Math.max(0, b.spa || 0) + Math.max(0, b.spe || 0) + Math.max(0, b.def || 0) + Math.max(0, b.spd || 0);
+    };
+    const foeSettingUp = liveFoes.some((f) => foeBoostSum(f) >= 2 || this._foeLastMove.get(this._pokeKey(f))?.isSetup);
+    const failPenalty = failStreak >= 2 ? 150 : failStreak === 1 ? 75 : 0;
 
     if (FAKE_OUT_MOVES.has(mv.id) && turnsHere > 0) {
       return { score: -999, target: null, isAttack: false };
@@ -992,6 +1081,25 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       const targetSlot = this._pickStatusTarget(mv, reqTarget, mySlot, foes, allies, isDoubles);
       if (this._moveNeedsTarget(reqTarget) && targetSlot === null) {
         return { score: -999, target: null, isAttack: false };
+      }
+
+      if (isChoiceUser && mv.id !== 'trick' && mv.id !== 'switcheroo' && !SELF_KO_MOVES.has(mv.id) && !isPivot) {
+        return { score: -125, target: targetSlot, isAttack: false };
+      }
+
+      if (mv.id === 'trick' || mv.id === 'switcheroo') {
+        if (isChoiceUser) {
+          return { score: foeSettingUp ? 85 : 62, target: targetSlot, isAttack: false };
+        }
+        return { score: -40, target: targetSlot, isAttack: false };
+      }
+
+      if (mv.id === 'haze' || mv.id === 'whirlwind' || mv.id === 'roar' || mv.id === 'topsyturvy') {
+        const maxBoost = liveFoes.reduce((mx, f) => Math.max(mx, foeBoostSum(f)), 0);
+        if (maxBoost >= 2) {
+          return { score: 96 + maxBoost * 8 - failPenalty, target: targetSlot, isAttack: false };
+        }
+        return { score: -65, target: targetSlot, isAttack: false };
       }
 
       if (PROTECT_MOVES.has(mv.id)) {
@@ -1033,7 +1141,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         let s = mv.id === 'stealthrock' ? 72 : mv.id === 'stickyweb' ? 68 : 54;
         if (foeAlive >= 4) s += 18;
         if (inDanger && fasterThreat) s -= 45;
-        return { score: s, target: null, isAttack: false };
+        if (foeSettingUp) s -= 40;
+        return { score: s - failPenalty, target: null, isAttack: false };
       }
 
       if (REMOVAL_MOVES.has(mv.id)) {
@@ -1142,14 +1251,19 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       if (mv.id === 'taunt' || mv.id === 'encore') {
         const foe = targetSlot && targetSlot > 0 ? foes[targetSlot - 1] : liveFoes[0];
         if (!foe || foe.volatiles?.has(mv.id)) return { score: -100, target: targetSlot, isAttack: false };
-        return { score: isDoubles ? 42 : 48, target: targetSlot, isAttack: false };
+        const foeLast = this._foeLastMove.get(this._pokeKey(foe));
+        const isSetupOrStatus = Boolean(foeLast?.isSetup || foeLast?.isStatus || foeBoostSum(foe) >= 2);
+        let sc = isDoubles ? 42 : 48;
+        if (mv.id === 'encore' && (foeLast?.isSetup || foeLast?.isStatus)) sc = 92;
+        else if (mv.id === 'taunt' && isSetupOrStatus) sc = 84;
+        return { score: sc - failPenalty, target: targetSlot, isAttack: false };
       }
 
       if (isPivot && hasBench) {
-        return { score: inDanger ? 62 : 34, target: targetSlot, isAttack: false };
+        return { score: (inDanger ? 62 : 34) - failPenalty, target: targetSlot, isAttack: false };
       }
 
-      return { score: 15, target: targetSlot, isAttack: false };
+      return { score: 15 - failPenalty, target: targetSlot, isAttack: false };
     }
 
     const isSpreadFoes = mv.target === 'allAdjacentFoes';
@@ -1161,15 +1275,38 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         isDoubles, isSelfAttacker: true, teraTypeOverride, megaSpeciesOverride,
       });
       if (est.mult === 0) return -180;
-      let val = est.pct * est.acc * 1.15;
+      const foeLast = this._foeLastMove.get(this._pokeKey(foe));
+      const isCondPrio = CONDITIONAL_PRIORITY_MOVES.has(mv.id);
+      const foeMoves = Array.isArray(foe.moves) ? foe.moves : [];
+      const foeRevealedSetup = foeMoves.some((m) => Boolean(BOOST_MOVES[normalizeMoveId(m.id || m.name)]));
+      const foeRevealedPrio = foeMoves.some((m) => (Number(Dex.moves.get(normalizeMoveId(m.id || m.name))?.priority) || 0) > 0);
+      const condReliability = isCondPrio
+        ? (foeRevealedSetup ? 0.60 : 0.78)
+        : 1;
+      let val = est.pct * est.acc * 1.15 * condReliability;
       const faster = this._outspeeds(myPoke, true, foe, false, { aMega: megaSpeciesOverride }) || (mv.priority > 0);
       if (est.koRatio >= 1.0 && est.acc >= 0.65) {
-        val += (faster ? 65 : 40) * est.acc;
+        val += (faster ? 65 : 40) * est.acc * condReliability;
       } else if (est.koRatio >= 0.5 && est.acc >= 0.75) {
-        val += 14 * est.acc;
+        val += 14 * est.acc * condReliability;
       }
-      if (mv.priority > 0 && inDanger && est.koRatio >= 0.9) val += 36;
-      if (mv.priority > 0 && inDanger && fasterThreat) val += 22;
+      const prioBonusAllowed = !isCondPrio || (failStreak === 0 && !foeLast?.isStatus && !foeLast?.isSetup && !foeRevealedSetup);
+      if (prioBonusAllowed) {
+        if (mv.priority > 0 && inDanger && est.koRatio >= 0.9) val += 36;
+        if (mv.priority > 0 && inDanger && fasterThreat) val += 22;
+      }
+      if (isCondPrio) {
+        if (mv.id === 'upperhand' && !(foeLast?.priority > 0) && !foeRevealedPrio) {
+          val -= 95;
+        }
+        if (foeLast?.isSetup) val -= 85;
+        else if (foeLast?.isStatus) val -= 55;
+        if (failStreak >= 1) val -= 85 * failStreak;
+      }
+      if (ANTI_SETUP_MOVES.has(mv.id) && foeBoostSum(foe) >= 2 && est.mult > 0) {
+        val += 65;
+      }
+      if (failPenalty > 0) val -= failPenalty;
       if (FAKE_OUT_MOVES.has(mv.id) && turnsHere === 0 && est.mult > 0) {
         val += mv.id === 'fakeout' ? (isDoubles ? 56 : 36) : 32;
       }
@@ -1490,7 +1627,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       }
 
       let suffix = '';
-      if (canMega && bestMove.isAttack) {
+      if (canMega) {
         let doMega = true;
         if (megaSpecies) {
           const baseThreat = this.estimateFoeMaxThreatPct(myPoke, liveFoes, { isDoubles });

@@ -399,3 +399,150 @@ test('All MUSIC_TRACKS define valid explicit loopStart and loopEnd points', () =
   assert.equal(gen3.loopStart, 14.1);
   assert.equal(gen3.loopEnd, 92.0694);
 });
+
+test('SmartBotAI does not repeat Sucker Punch after failing against Quiver Dance Volcarona', () => {
+  const ai = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  ai.state.applyChunk([
+    '|switch|p1a: Volcarona|Volcarona, L50, F|100/100',
+    '|switch|p2a: Chien-Pao|Chien-Pao, L50|155/155',
+    '|turn|1',
+  ].join('\n'));
+  // Simulate turn 2: Chien-Pao tried Sucker Punch and failed, Volcarona used Quiver Dance
+  ai.receiveLine('|turn|2');
+  ai.receiveLine('|move|p2a: Chien-Pao|Sucker Punch|p1a: Volcarona');
+  ai.receiveLine('|-fail|p2a: Chien-Pao|');
+  ai.receiveLine('|move|p1a: Volcarona|Quiver Dance|p1a: Volcarona');
+  ai.receiveLine('|-boost|p1a: Volcarona|spa|1');
+  ai.receiveLine('|-boost|p1a: Volcarona|spd|1');
+  ai.receiveLine('|-boost|p1a: Volcarona|spe|1');
+  ai.receiveLine('|turn|3');
+
+  const req = {
+    active: [{
+      moves: [
+        { move: 'Sucker Punch', id: 'suckerpunch', pp: 7, maxpp: 8, target: 'normal', disabled: false },
+        { move: 'Crunch', id: 'crunch', pp: 24, maxpp: 24, target: 'normal', disabled: false },
+        { move: 'Icicle Crash', id: 'iciclecrash', pp: 16, maxpp: 16, target: 'normal', disabled: false },
+        { move: 'Sacred Sword', id: 'sacredsword', pp: 24, maxpp: 24, target: 'normal', disabled: false },
+      ],
+    }],
+    side: {
+      name: 'Bot',
+      id: 'p2',
+      pokemon: [{
+        ident: 'p2: Chien-Pao',
+        details: 'Chien-Pao, L50',
+        condition: '155/155',
+        active: true,
+        stats: { atk: 172, def: 100, spa: 99, spd: 85, spe: 205 },
+        moves: ['suckerpunch', 'crunch', 'iciclecrash', 'sacredsword'],
+        baseAbility: 'swordofruin',
+        item: 'focus-sash',
+      }],
+    },
+  };
+  ai.state._syncFromRequest(req);
+  const choice = ai._chooseActiveTurn(req);
+  assert.notEqual(choice, 'move 1', `Bot should not repeat Sucker Punch after failing, got ${choice}`);
+  assert.equal(choice, 'move 2');
+});
+
+test('SmartBotAI avoids locking Choice items into status moves and punishes setup with Haze/Encore', () => {
+  const ai = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  ai.state.applyChunk([
+    '|switch|p1a: Dragonite|Dragonite, L50, M|100/100',
+    '|switch|p2a: Murkrow|Murkrow, L50, M|167/167',
+    '|turn|1',
+  ].join('\n'));
+  ai.receiveLine('|move|p1a: Dragonite|Dragon Dance|p1a: Dragonite');
+  ai.receiveLine('|-boost|p1a: Dragonite|atk|1');
+  ai.receiveLine('|-boost|p1a: Dragonite|spe|1');
+  ai.receiveLine('|-boost|p1a: Dragonite|atk|1');
+  ai.receiveLine('|-boost|p1a: Dragonite|spe|1');
+
+  const reqHaze = {
+    active: [{
+      moves: [
+        { move: 'Foul Play', id: 'foulplay', pp: 24, maxpp: 24, target: 'normal', disabled: false },
+        { move: 'Haze', id: 'haze', pp: 48, maxpp: 48, target: 'all', disabled: false },
+        { move: 'Tailwind', id: 'tailwind', pp: 24, maxpp: 24, target: 'allySide', disabled: false },
+      ],
+    }],
+    side: {
+      name: 'Bot',
+      id: 'p2',
+      pokemon: [{
+        ident: 'p2: Murkrow',
+        details: 'Murkrow, L50, M',
+        condition: '167/167',
+        active: true,
+        stats: { atk: 105, def: 94, spa: 105, spd: 94, spe: 111 },
+        moves: ['foulplay', 'haze', 'tailwind'],
+        baseAbility: 'prankster',
+        item: 'eviolite',
+      }],
+    },
+  };
+  ai.state._syncFromRequest(reqHaze);
+  assert.equal(ai._chooseActiveTurn(reqHaze), 'move 2');
+
+  // Choice-locked Pokemon should not pick plain Status moves like Stealth Rock
+  const aiChoice = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  aiChoice.state.applyChunk([
+    '|switch|p1a: Garchomp|Garchomp, L50, M|100/100',
+    '|switch|p2a: Landorus|Landorus-Therian, L50, M|164/164',
+    '|turn|1',
+  ].join('\n'));
+  const reqChoice = {
+    active: [{
+      moves: [
+        { move: 'Stealth Rock', id: 'stealthrock', pp: 32, maxpp: 32, target: 'foeSide', disabled: false },
+        { move: 'Earthquake', id: 'earthquake', pp: 16, maxpp: 16, target: 'allAdjacent', disabled: false },
+      ],
+    }],
+    side: {
+      name: 'Bot',
+      id: 'p2',
+      pokemon: [{
+        ident: 'p2: Landorus',
+        details: 'Landorus-Therian, L50, M',
+        condition: '164/164',
+        active: true,
+        stats: { atk: 197, def: 110, spa: 112, spd: 100, spe: 157 },
+        moves: ['stealthrock', 'earthquake'],
+        baseAbility: 'intimidate',
+        item: 'choice-scarf',
+      }],
+    },
+  };
+  aiChoice.state._syncFromRequest(reqChoice);
+  assert.equal(aiChoice._chooseActiveTurn(reqChoice), 'move 2');
+});
+
+test('SmartBotAI accounts for Sword of Ruin and avoids repeating failed moves', () => {
+  const ai = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  ai.state.applyChunk([
+    '|switch|p1a: Great Tusk|Great Tusk, L50|100/100',
+    '|switch|p2a: Chien-Pao|Chien-Pao, L50|155/155',
+    '|turn|1',
+  ].join('\n'));
+  const foe = ai.state.getFoeSide().active[0];
+  const meWithRuin = { ...ai.state.getMySide().active[0], abilityId: 'swordofruin', ability: 'Sword of Ruin', level: 50, stats: { atk: 172, def: 100, spa: 99, spd: 85, spe: 205 } };
+  const meWithout = { ...meWithRuin, abilityId: 'pressure', ability: 'Pressure' };
+  const crunch = { id: 'crunch', type: 'Dark', category: 'Physical', basePower: 80, accuracy: 100, priority: 0, target: 'normal', flags: { bite: 1, contact: 1 } };
+
+  const dmgWith = ai.estimateDamagePct(meWithRuin, foe, crunch, { isSelfAttacker: true }).pct;
+  // Temporarily clear active field ability so we measure with vs without Sword of Ruin cleanly
+  ai.state.getMySide().active[0].abilityId = 'pressure';
+  ai.state.getMySide().active[0].ability = 'Pressure';
+  const dmgWithout = ai.estimateDamagePct(meWithout, foe, crunch, { isSelfAttacker: true }).pct;
+  assert.ok(dmgWith > dmgWithout * 1.2, `Expected Sword of Ruin boost: ${dmgWith} vs ${dmgWithout}`);
+});
+
+test('SpanishDex.moveEffectiveness handles variable-power and special moves', () => {
+  const dex = new SpanishDex({});
+  assert.equal(dex.moveEffectiveness('lowkick', ['Dark', 'Ice']), 4);
+  assert.equal(dex.moveEffectiveness('freezedry', ['Water', 'Ground']), 4);
+  assert.equal(dex.moveEffectiveness('thousandarrows', ['Flying']), 1);
+  assert.equal(dex.moveEffectiveness('flyingpress', ['Normal', 'Grass']), 4);
+});

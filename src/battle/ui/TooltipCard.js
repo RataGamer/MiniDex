@@ -632,12 +632,19 @@ export class TooltipCard {
     }
 
     let movesHtml = '';
-    const foeAct = isSelf
-      ? (state.isDoubles()
-        ? ([state.getFoeActive(0), state.getFoeActive(1)].find((f) => f && !f.fainted && !f.commanding) || state.getFoeActive(0))
-        : state.getFoeActive(0))
-      : null;
-    const foeTypes = foeAct && !foeAct.fainted ? state.getEffectiveTypes(foeAct) : [];
+    const isDoubles = state.isDoubles();
+    const foe0 = isSelf ? state.getFoeActive(0) : null;
+    const foe1 = isSelf && isDoubles ? state.getFoeActive(1) : null;
+    const aliveFoe0 = foe0 && !foe0.fainted && !foe0.commanding ? foe0 : null;
+    const aliveFoe1 = foe1 && !foe1.fainted && !foe1.commanding ? foe1 : null;
+    const effPillShort = (mult, prefix = '') => {
+      if (mult === 0) return `<span class="bt-eff eff-0">${prefix}×0</span>`;
+      if (mult >= 4) return `<span class="bt-eff eff-4">${prefix}×4</span>`;
+      if (mult >= 2) return `<span class="bt-eff eff-2">${prefix}×2</span>`;
+      if (mult <= 0.25) return `<span class="bt-eff eff-q">${prefix}×¼</span>`;
+      if (mult <= 0.5) return `<span class="bt-eff eff-h">${prefix}×½</span>`;
+      return '';
+    };
     if (poke.moves.length) {
       movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
         const rawMv = String(m.id || m.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -650,13 +657,27 @@ export class TooltipCard {
           ? `${m.pp ?? '—'}/${m.maxpp ?? '—'} PP`
           : `${m.ppUsed || 0} uso${(m.ppUsed || 0) === 1 ? '' : 's'}${m.maxpp ? ` / ~${m.maxpp} PP` : ''}`;
         let effHtml = '';
-        if (isSelf && foeTypes.length && mv.exists && moveCat !== 'Status' && mv.basePower > 0) {
-          const mult = this.dex.effectiveness(moveType, foeTypes);
-          if (mult === 0) effHtml = '<span class="bt-eff eff-0">×0</span>';
-          else if (mult >= 4) effHtml = '<span class="bt-eff eff-4">×4</span>';
-          else if (mult >= 2) effHtml = '<span class="bt-eff eff-2">×2</span>';
-          else if (mult <= 0.25) effHtml = '<span class="bt-eff eff-q">×¼</span>';
-          else if (mult <= 0.5) effHtml = '<span class="bt-eff eff-h">×½</span>';
+        const isDamaging = mv.exists && moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
+        if (isSelf && isDamaging) {
+          if (isDoubles) {
+            if (aliveFoe0 && aliveFoe1) {
+              const m0 = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke);
+              const m1 = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe1), poke);
+              if (m0 === m1) {
+                effHtml = effPillShort(m0);
+              } else {
+                const p0 = effPillShort(m0, 'I ');
+                const p1 = effPillShort(m1, 'D ');
+                if (p0 || p1) effHtml = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
+              }
+            } else if (aliveFoe0) {
+              effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke));
+            } else if (aliveFoe1) {
+              effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe1), poke));
+            }
+          } else if (aliveFoe0) {
+            effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke));
+          }
         }
         return `<div class="bt-tip-mv" style="--tc:${color}"><div class="bt-tip-mv-hd"><b>${esc(this.dex.moveName(normMv))}</b>${effHtml}</div><small>${esc(ppText)}</small></div>`;
       }).join('')}</div></div>`;
@@ -712,13 +733,14 @@ export class TooltipCard {
     const moveCat = mv.category || 'Status';
     const name = this.dex.moveName(mv.id);
     let effHtml = '';
-    if (moveCat !== 'Status') {
+    const isDamaging = moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
+    if (isDamaging) {
       if (state.isDoubles()) {
         const parts = [];
         for (const sl of [0, 1]) {
           const f = state.getFoeActive(sl);
           if (!f || f.fainted || f.commanding) continue;
-          const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(f));
+          const mult = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(f));
           const badge = this.dex.effectivenessBadge(mult);
           const fName = this.dex.speciesName(f.species);
           parts.push(`<span class="bt-eff ${badge.cls}">${esc(fName)}: ${esc(badge.label)}</span>`);
@@ -727,7 +749,7 @@ export class TooltipCard {
       } else {
         const foe = state.getFoeActive(0);
         if (foe && !foe.fainted) {
-          const mult = this.dex.effectiveness(mv.type, state.getEffectiveTypes(foe));
+          const mult = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(foe));
           const badge = this.dex.effectivenessBadge(mult);
           effHtml = `<span class="bt-eff ${badge.cls}">${esc(badge.label)}</span>`;
         }
