@@ -346,11 +346,6 @@ export class BattleView {
       this._showLobby({ section: 'bot' });
     } else {
       this._showLobby({ section: 'online' });
-      if (initAction === 'online') {
-        requestAnimationFrame(() => {
-          this.lobbyEl?.querySelector('#bt-lobby-code')?.focus({ preventScroll: true });
-        });
-      }
     }
   }
 
@@ -1485,7 +1480,7 @@ export class BattleView {
       this._joinOnlineRoom(code, name);
     });
 
-    if (this._pendingJoinCode) {
+    if (this._pendingJoinCode && !window.matchMedia?.('(hover: none), (pointer: coarse)').matches) {
       nameInput?.focus();
     }
   }
@@ -1751,7 +1746,7 @@ export class BattleView {
       this._joinOnlineRoom(code, name);
     });
 
-    if (this._pendingJoinCode) {
+    if (this._pendingJoinCode && !window.matchMedia?.('(hover: none), (pointer: coarse)').matches) {
       nameInput?.focus();
     }
   }

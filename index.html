@@ -30,7 +30,7 @@ html.no-gl .art,html.no-gl .r3{filter:none!important}
 html.no-gl.themed #logo b{filter:none!important;color:var(--p);background:none}
 html.no-gl.egg-glitch #logo b{filter:none!important;color:var(--p);background:none}
 html.no-gl .t1.sc th{background:var(--bg2)!important}
-html.no-gl .card{content-visibility:auto;contain-intrinsic-size:auto 240px}
+html.no-gl .card~.card:not(.cmp-card){content-visibility:auto;contain-intrinsic-size:auto 240px}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:var(--p2);border-radius:9px}
 a{color:inherit;text-decoration:none}
 #top{max-width:680px;margin:0 auto;padding:28px 16px 20px;display:flex;flex-direction:column}
@@ -581,6 +581,21 @@ const nameP=id=>(NAMES.pokemon[id]||{}).es;
 
 let timer,sugs=[],sel=-1;
 const q=$("#q"),sug=$("#sug");
+const touchUI=matchMedia("(hover: none), (pointer: coarse)");
+const isField=el=>!!el?.matches?.("input:not([type=range]):not([type=checkbox]),textarea");
+const vvFull={w:0,h:0,open:false};
+const trackViewport=()=>{
+  const vv=window.visualViewport;if(!vv||vv.scale>1.05)return;
+  if(Math.abs(vv.width-vvFull.w)>2){vvFull.w=vv.width;vvFull.h=vv.height;vvFull.open=false;return}
+  vvFull.h=Math.max(vvFull.h,vv.height);
+  if(vv.height<vvFull.h*.78)vvFull.open=true;
+  else if(vvFull.open&&vv.height>vvFull.h*.88){vvFull.open=false;if(touchUI.matches&&isField(document.activeElement))document.activeElement.blur()}
+};
+trackViewport();window.visualViewport?.addEventListener("resize",trackViewport);
+document.addEventListener("pointerdown",e=>{
+  const el=e.target;if(!touchUI.matches||!isField(el)||!el.closest("#sb,.cmp-pick"))return;
+  if(document.activeElement===el&&window.visualViewport&&visualViewport.height>vvFull.h*.85)el.blur();
+},true);
 if(matchMedia("(hover: hover) and (pointer: fine)").matches)q.focus();
 let _dPrev=new Uint16Array(64),_dCur=new Uint16Array(64),_dPP=new Uint16Array(64);
 function dlev(a,b,max){
@@ -2719,7 +2734,7 @@ async function comparar(idA,my=navTok,idB=""){
   V.querySelectorAll("[data-cmp-chg]").forEach(btn=>{
     btn.onclick=()=>{const sl=btn.dataset.cmpChg,box=$(`#cmp-pick-${sl}`);if(!box)return;box.hidden=!box.hidden;if(!box.hidden)box.querySelector("input")?.focus()};
   });
-  if(!B){cmpEnter(prev,A,B);V.querySelector('[data-cmp-in="b"]')?.focus({preventScroll:true});return}
+  if(!B){cmpEnter(prev,A,B);if(!touchUI.matches)V.querySelector('[data-cmp-in="b"]')?.focus({preventScroll:true});return}
   let lv=0,trickRoom=false;
   const defMod=pk=>({item:"",ability:pk.p.abilities?.[0]?.ability?.name||"",abOn:true,stages:[0,0,0,0,0,0],tailwind:false,par:false,burn:false});
   const mods={a:defMod(A),b:defMod(B)};
