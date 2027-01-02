@@ -6,7 +6,7 @@ import {
   WEATHER_ES,
   TERRAIN_ES,
 } from '../i18n/SpanishDex.js';
-import { spriteBounds } from './spriteBounds.js';
+import { spriteBounds, spriteScale } from './spriteBounds.js';
 import { WeatherFx } from './WeatherFx.js';
 import { CalloutStack } from './CalloutStack.js';
 import { SHOWDOWN_FX_BASE, buildBackdropHtml, scenarioForTrack } from './backdrops2d.js';
@@ -26,7 +26,6 @@ export function formatTurns(eff) {
 }
 
 const HOVER_LIFT = { 'floette-mega': 0.85 };
-const isHugeWide = (sp, nw, nh) => (sp?.heightm || 0) >= 5 && nw / nh >= 1.6;
 
 const DRAIN_MOVES = new Set([
   'gigadrain', 'drainpunch', 'leechlife', 'hornleech', 'paraboliccharge',
@@ -60,34 +59,25 @@ export class Stage2D {
     this.container?.addEventListener('error', this._onBgError, true);
   }
 
-  _computeSpriteDims(img, species, minBase = 38) {
+  _computeSpriteDims(img, species) {
     const nw = img.naturalWidth;
     const nh = img.naturalHeight;
     if (!nw || !nh) return null;
     const src = img.currentSrc || img.src || '';
     const sp = Dex.species.get(species);
-    const heightm = sp?.heightm || (/mega/i.test(String(species || '')) ? 1.6 : 1);
-    const isHomeOrArt = /\/(home|dex|official-artwork)\//i.test(src);
     const isGen5 = /\/gen5/i.test(src);
-    const isPadded = isHomeOrArt || isGen5;
-    if (!isPadded && (sp?.isMega || sp?.isPrimal || isHugeWide(sp, nw, nh))) return this._computeMegaDims(sp, nw, nh, src);
-    const baseTarget = Math.max(Math.max(minBase, 54), Math.min(134, 46 + Math.sqrt(heightm) * 52));
-    const padMul = isGen5 ? 1.24 : isHomeOrArt ? 1.18 : 1;
-    const target = baseTarget * padMul;
-    const refDim = Math.max(nw * 0.85, nh);
-    const scale = target / Math.max(1, refDim);
-    const w = nw * scale;
-    const h = nh * scale;
-    return { w: Math.round(w), h: Math.round(h), padded: isPadded };
+    if (/\.gif/i.test(src)) return this._computeFitDims(sp, nw, nh, src);
+    const target = Math.min(134, 46 + Math.sqrt(sp?.heightm || 1) * 52) * (isGen5 ? 1.24 : 1.18);
+    const scale = target / Math.max(nw * 0.85, nh);
+    return { w: Math.round(nw * scale), h: Math.round(nh * scale), padded: true };
   }
 
-  _computeMegaDims(sp, nw, nh, src) {
-    const box = spriteBounds(sp.spriteid, isBackSpriteUrl(src) ? 'back' : 'front', nw, nh);
+  _computeFitDims(sp, nw, nh, src) {
+    const side = isBackSpriteUrl(src) ? 'back' : 'front';
+    const box = spriteBounds(sp.spriteid, side, nw, nh);
     const cw = box.right - box.left;
     const ch = box.bottom - box.top;
-    const heightm = Math.max(sp.heightm || 1, Dex.species.get(sp.baseSpecies).heightm || 1);
-    const target = Math.max(54, Math.min(134, 46 + Math.sqrt(heightm) * 52));
-    const scale = target / Math.sqrt(cw * ch);
+    const scale = spriteScale(sp.spriteid, side, sp.heightm, ch);
     const ratio = (px) => (px / cw).toFixed(4);
     return {
       w: Math.round(nw * scale),
@@ -643,7 +633,7 @@ export class Stage2D {
         if (isSelf) {
           img.classList.toggle('is-front-fallback', !isBackSpriteUrl(url));
         }
-        const dims = this._computeSpriteDims(img, img.dataset.species || poke?.species, 38);
+        const dims = this._computeSpriteDims(img, img.dataset.species || poke?.species);
         if (!dims) return;
         if (img.dataset.skey) this._spriteSizeCache.set(img.dataset.skey, dims);
         img.style.setProperty('--nat-w', String(dims.w));

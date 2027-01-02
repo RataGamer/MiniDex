@@ -67,14 +67,14 @@
   --spr-max-h: calc(var(--u) * 210);
 }
 #bt-battle-screen .bt-sprite.is-fit {
-  --fit-px: min(calc(var(--fit-w) * var(--spr-scale)), calc(var(--spr-max-w) * var(--fit-cap-w, 1.4)), calc(var(--spr-max-h) * var(--fit-cap-h, 1.35) * var(--fit-w) / var(--fit-h)));
+  --fit-px: min(calc(var(--fit-w) * var(--spr-scale)), calc(var(--spr-max-w) * var(--fit-cap-w, 1.6)), calc(var(--spr-max-h) * var(--fit-cap-h, 1.35) * var(--fit-w) / var(--fit-h)));
   flex: none;
   bottom: calc(var(--fit-px) * var(--fit-lift, 0));
   width: calc(var(--fit-px) * var(--fit-full));
   height: auto;
   max-width: none;
   max-height: none;
-  margin: calc(var(--fit-px) * var(--fit-t) * -1) calc(var(--fit-px) * var(--fit-r) * -1) calc(var(--fit-px) * var(--fit-b) * -1) calc(var(--fit-px) * var(--fit-l) * -1);
+  margin: calc(var(--fit-px) * var(--fit-t) * -1 - var(--glow-pad, 0px)) calc(var(--fit-px) * var(--fit-r) * -1 - var(--glow-pad, 0px)) calc(var(--fit-px) * var(--fit-b) * -1 - var(--glow-pad, 0px)) calc(var(--fit-px) * var(--fit-l) * -1 - var(--glow-pad, 0px));
 }
 #bt-battle-screen .is-doubles .bt-sprite { --spr-scale: calc(var(--u) * 2.05); --spr-max-w: calc(var(--u) * 250); }
 #bt-battle-screen .is-doubles .bt-battler.foe .bt-sprite { --spr-scale: calc(var(--u) * 1.55); --spr-max-w: calc(var(--u) * 190); }
@@ -1507,5 +1507,5 @@
   #bt-battle-screen .bt-tp-card .bt-gender { top: calc(var(--u) * 4); width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
 }
 @media (max-aspect-ratio: 1/1) {
-  #bt-battle-screen .bt-sprite.is-fit { --fit-cap-w: 1.15; --fit-cap-h: 1; }
+  #bt-battle-screen .bt-sprite.is-fit { --fit-cap-w: 1.5; --fit-cap-h: 1.05; }
 }

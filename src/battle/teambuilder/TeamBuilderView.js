@@ -20,7 +20,7 @@ import {
   getFormatMeta,
   getLearnsetMoves,
   getNatureLabelEs,
-  importShowdownText,
+  importTeamText,
   loadTeams,
   makeId,
   normalizeSet,
@@ -351,7 +351,6 @@ export class TeamBuilderView {
           <span class="bt-badge">${this.teams.length} ${this.teams.length === 1 ? 'equipo guardado' : 'equipos guardados'}</span>
         </div>
         <div class="bt-actions">
-          <button type="button" class="btn bt-btn-ghost" id="bt-tb-import-top">Importar Showdown</button>
           <button type="button" class="btn on" id="bt-tb-new-team">+ Nuevo equipo</button>
         </div>
       </div>
@@ -400,10 +399,9 @@ export class TeamBuilderView {
       <div class="bt-tb-editor empty cr">
         <div class="bt-tb-empty-box">
           <h2>Añade tu primer Pokémon</h2>
-          <p class="mu">Busca cualquier especie en español o inglés, o pega un equipo en formato de texto de Pokémon Showdown.</p>
+          <p class="mu">Busca cualquier especie en español o inglés, o usa <b>Importar / Exportar</b> para traer un equipo de Pokémon Showdown o pokepast.es.</p>
           <div class="bt-code-actions">
             <button type="button" class="btn on" id="bt-tb-empty-add">+ Añadir Pokémon</button>
-            <button type="button" class="btn bt-btn-ghost" id="bt-tb-empty-io">Pegar de Showdown</button>
           </div>
         </div>
       </div>
@@ -645,11 +643,11 @@ export class TeamBuilderView {
       <div class="bt-settings-backdrop" id="bt-tb-io-modal">
         <div class="bt-settings-card cr bt-tb-io-card" role="dialog" aria-modal="true" aria-labelledby="bt-tb-io-title">
           <div class="bt-settings-hd">
-            <h2 id="bt-tb-io-title">Importar / Exportar (Showdown)</h2>
+            <h2 id="bt-tb-io-title">Importar / Exportar equipo</h2>
             <button type="button" class="bt-settings-close" id="bt-tb-io-close" aria-label="Cerrar">×</button>
           </div>
           <div class="bt-settings-body">
-            <p class="mu bt-tb-io-desc">Pega un equipo en formato de texto de Pokémon Showdown o copia el actual para compartirlo.</p>
+            <p class="mu bt-tb-io-desc">Puedes importar desde <b>Pokémon Showdown</b> (pega el texto) o desde <b>pokepast.es</b> (pega el enlace).</p>
             ${this._modalError ? `<div class="bt-online-err" role="alert">${esc(this._modalError)}</div>` : ''}
             <textarea class="bt-online-input bt-tb-textarea" id="bt-tb-io-text" rows="13" spellcheck="false" placeholder="Garchomp @ Rocky Helmet&#10;Ability: Rough Skin&#10;...">${esc(val)}</textarea>
             <div class="bt-code-actions">
@@ -773,11 +771,9 @@ export class TeamBuilderView {
       this._modalError = '';
       this._ioDraft = exportShowdownText(team.sets);
       this._render();
-      this.container.querySelector('#bt-tb-io-text')?.focus();
+      this.container.querySelector('#bt-tb-io-text')?.select();
     };
-    this.container.querySelector('#bt-tb-import-top')?.addEventListener('click', openIo);
     this.container.querySelector('#bt-tb-io')?.addEventListener('click', openIo);
-    this.container.querySelector('#bt-tb-empty-io')?.addEventListener('click', openIo);
 
     this.container.querySelectorAll('[data-team-id]').forEach((card) => {
       const selectTeam = () => {
@@ -1000,39 +996,33 @@ export class TeamBuilderView {
         }, 2000);
         this._render();
       });
-      this.container.querySelector('#bt-tb-io-replace')?.addEventListener('click', () => {
-        const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
+      const importInto = (apply) => async (e) => {
+        const txt = ioText?.value || '';
         this._ioDraft = txt;
-        const imported = importShowdownText(txt);
-        const sets = isChampionsFormat(team.formatId)
-          ? imported.map((s) => ({ ...s, level: 50 }))
-          : imported;
-        if (!sets.length) {
-          this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
-          this._render();
-          return;
-        }
-        team.sets = sets;
-        this.activeSlot = 0;
-        this._learnsetKey = '';
-        this._modalMode = null;
         this._modalError = '';
-        this._ioDraft = '';
-        this._persist();
-        this._render();
-      });
-      this.container.querySelector('#bt-tb-io-new')?.addEventListener('click', () => {
-        const txt = this.container.querySelector('#bt-tb-io-text')?.value || '';
-        this._ioDraft = txt;
-        const imported = importShowdownText(txt);
-        const sets = isChampionsFormat(team.formatId)
-          ? imported.map((s) => ({ ...s, level: 50 }))
-          : imported;
-        if (!sets.length) {
-          this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
-          this._render();
-          return;
+        e.currentTarget.parentElement.querySelectorAll('button').forEach((btn) => { btn.disabled = true; });
+        let imported = [];
+        try {
+          imported = await importTeamText(txt);
+          if (!imported.length) this._modalError = 'No se detectó ningún Pokémon válido en el texto pegado.';
+        } catch {
+          this._modalError = 'No se pudo abrir el enlace de pokepast.es. Comprueba que esté bien y tu conexión.';
         }
+        if (this._destroyed || !modal.isConnected) return;
+        if (!this._modalError) {
+          apply(isChampionsFormat(team.formatId) ? imported.map((s) => ({ ...s, level: 50 })) : imported);
+          this.activeSlot = 0;
+          this._learnsetKey = '';
+          this._modalMode = null;
+          this._ioDraft = '';
+          this._persist();
+        }
+        this._render();
+      };
+      this.container.querySelector('#bt-tb-io-replace')?.addEventListener('click', importInto((sets) => {
+        team.sets = sets;
+      }));
+      this.container.querySelector('#bt-tb-io-new')?.addEventListener('click', importInto((sets) => {
         const nt = {
           id: makeId(),
           name: `Equipo importado ${this.teams.length + 1}`,
@@ -1042,14 +1032,7 @@ export class TeamBuilderView {
         };
         this.teams.unshift(nt);
         this.activeTeamId = nt.id;
-        this.activeSlot = 0;
-        this._learnsetKey = '';
-        this._modalMode = null;
-        this._modalError = '';
-        this._ioDraft = '';
-        this._persist();
-        this._render();
-      });
+      }));
     }
 
     if (!set) return;

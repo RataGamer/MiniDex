@@ -1,6 +1,6 @@
 import { BattleStreams, RandomPlayerAI } from '@pkmn/sim';
 import { SmartBotAI } from './SmartBotAI.js';
-import { buildRandomTeam, ensureChampionsFormats } from './ChampionsFormat.js';
+import { buildRandomTeam, ensureChampionsFormats, withShinyChance } from './ChampionsFormat.js';
 
 ensureChampionsFormats();
 
@@ -37,7 +37,7 @@ export class LocalBotTransport {
     this.streams = BattleStreams.getPlayerStreams(battleStream);
 
     ensureChampionsFormats();
-    const p1Team = this.p1Team || buildRandomTeam(this.formatId);
+    const p1Team = this.p1Team || withShinyChance(buildRandomTeam(this.formatId));
     const p2Team = this.p2Team || buildRandomTeam(this.formatId);
 
     (async () => {

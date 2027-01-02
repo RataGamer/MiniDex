@@ -12,6 +12,7 @@ import {
   createSampleTeam,
   getLearnsetMoves,
   importShowdownText,
+  importTeamText,
   loadTeams,
   normalizeSet,
   packSets,
@@ -21,6 +22,7 @@ import {
 import { SpanishDex } from '../src/battle/i18n/SpanishDex.js';
 import { liveMove, moveMultiplier } from '../src/battle/ui/utils.js';
 import { BattleView } from '../src/battle/ui/BattleView.js';
+import { spriteScale } from '../src/battle/ui/spriteBounds.js';
 import { SCENARIOS_2D, scenarioForTrack } from '../src/battle/ui/backdrops2d.js';
 import { TeamBuilderView } from '../src/battle/teambuilder/TeamBuilderView.js';
 import { MUSIC_TRACKS, MusicPlayer } from '../src/battle/audio/MusicPlayer.js';
@@ -29,6 +31,8 @@ import {
   CHAMPIONS_REG_MD_ID,
   ensureChampionsFormats,
   buildChampionsTeam,
+  buildRandomTeam,
+  withShinyChance,
 } from '../src/battle/engine/ChampionsFormat.js';
 import { CHAMPIONS_DOUBLES_TEAMS, CHAMPIONS_SINGLES_TEAMS } from '../src/battle/engine/championsTeams.js';
 
@@ -1045,4 +1049,42 @@ test('cada canción tiene el fondo de su generación', () => {
   }
   assert.equal(new Set(SCENARIOS_2D.map((s) => s.file)).size, 10);
   assert.equal(scenarioForTrack(null).id, 'champions');
+});
+
+test('Sprite heights on screen follow the Pokédex and megas never end up shorter', () => {
+  const tall = (id, framePx, side = 'front') => framePx * spriteScale(id, side);
+  const sneasler = tall('sneasler', 111);
+  const gengar = tall('gengar', 76);
+  const metagross = tall('metagross', 72);
+  const charizard = tall('charizard', 98);
+  assert.ok(sneasler < gengar && gengar < metagross && metagross < charizard);
+  assert.ok(tall('charizard-megay', 106) > charizard);
+  assert.ok(tall('gengar-mega', 88) > gengar);
+  assert.ok(spriteScale('sin-datos', 'front', 1.6, 80) > 1);
+});
+
+test('withShinyChance marks exactly one shiny and keeps the rest of the team intact', () => {
+  for (const formatId of [CHAMPIONS_VGC_ID, 'gen9randombattle', 'gen9hackmonscup']) {
+    const packed = buildRandomTeam(formatId);
+    assert.equal(withShinyChance(packed, 0), packed);
+    const before = Teams.unpack(packed).map((s) => ({ ...s, shiny: undefined }));
+    const after = Teams.unpack(withShinyChance(packed, 1));
+    assert.ok(after.some((s) => s.shiny));
+    assert.deepEqual(after.map((s) => ({ ...s, shiny: undefined })), before);
+  }
+});
+
+test('importTeamText reads pokepast.es links and plain Showdown text', async (t) => {
+  const text = 'Gengar @ Life Orb\nAbility: Cursed Body\nShiny: Yes\n- Shadow Ball';
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(url);
+    return url.includes('bad') ? new Response('', { status: 404 }) : new Response(text);
+  });
+  assert.equal((await importTeamText(text))[0].species, 'Gengar');
+  assert.equal(urls.length, 0);
+  const [set] = await importTeamText(' https://pokepast.es/5c46f9ec443664cb ');
+  assert.equal(urls[0], 'https://pokepast.es/5c46f9ec443664cb/raw');
+  assert.ok(set.species === 'Gengar' && set.shiny);
+  await assert.rejects(importTeamText('pokepast.es/bad'));
 });

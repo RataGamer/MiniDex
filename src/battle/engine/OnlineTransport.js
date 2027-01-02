@@ -1,6 +1,6 @@
 import { BattleStreams, Teams } from '@pkmn/sim';
 import { validateTeamForFormat } from '../teambuilder/TeamStorage.js';
-import { buildRandomTeam, ensureChampionsFormats, isChampionsFormat } from './ChampionsFormat.js';
+import { buildRandomTeam, ensureChampionsFormats, isChampionsFormat, withShinyChance } from './ChampionsFormat.js';
 
 ensureChampionsFormats();
 
@@ -1074,8 +1074,8 @@ export class OnlineHostTransport extends BasePeerTransport {
       this._seed = generateSeed();
       this._commands = [];
       if (this.teamMode !== 'custom') {
-        this._p1Team = buildRandomTeam(this.formatId);
-        this._p2Team = buildRandomTeam(this.formatId);
+        this._p1Team = withShinyChance(buildRandomTeam(this.formatId));
+        this._p2Team = withShinyChance(buildRandomTeam(this.formatId));
       }
     }
 

@@ -323,6 +323,14 @@ export function createDefaultSet(speciesName, formatId = 'gen9ou') {
   });
 }
 
+export async function importTeamText(text) {
+  const pasteId = String(text || '').match(/pokepast\.es\/([0-9a-z]+)/i)?.[1];
+  if (!pasteId) return importShowdownText(text);
+  const response = await fetch(`https://pokepast.es/${pasteId}/raw`, { signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw new Error(`pokepast.es ${response.status}`);
+  return importShowdownText(await response.text());
+}
+
 export function importShowdownText(text) {
   const trimmed = String(text || '').trim().slice(0, 32000);
   if (!trimmed) return [];

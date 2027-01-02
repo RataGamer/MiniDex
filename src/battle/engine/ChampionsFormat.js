@@ -406,3 +406,10 @@ export function buildRandomTeam(formatId) {
   if (isChaosFormat(formatId)) return buildChaosTeam();
   return Teams.pack(Teams.generate(formatId === RANDOM_DOUBLES_ID ? RANDOM_DOUBLES_ID : RANDOM_SINGLES_ID));
 }
+
+export function withShinyChance(packedTeam, chance = 0.05) {
+  const team = Teams.unpack(packedTeam);
+  if (!team?.length || Math.random() >= chance) return packedTeam;
+  team[Math.floor(Math.random() * team.length)].shiny = true;
+  return Teams.pack(team);
+}

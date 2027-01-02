@@ -712,8 +712,9 @@
 
 .bt-sprite.tera-glow {
   box-sizing: content-box;
-  padding: 18px;
-  margin: -18px;
+  --glow-pad: 18px;
+  padding: var(--glow-pad);
+  margin: calc(var(--glow-pad) * -1);
   filter: drop-shadow(0 0 14px var(--tc, #5ce1e6));
 }
 
