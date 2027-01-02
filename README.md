@@ -23,7 +23,7 @@ Pokédex rápida y combates Pokémon en español, desde el navegador.
 - **Formatos** de Pokémon Champions, Gen 9 y Caos Total, en individuales y dobles.
 - **Rivales:** la IA, con tres niveles, o un amigo con un enlace, al mejor de 1 o de 3.
 - **Equipos** propios, con validación e importación y exportación en formato Showdown. Se guardan solo en tu navegador.
-- **Ambiente:** 17 escenarios, climas animados y música de todas las generaciones.
+- **Ambiente:** música de todas las generaciones, cada una con su escenario, y climas animados.
 
 ## En el móvil
 
@@ -46,6 +46,6 @@ Cada cambio en `main` se publica solo en GitHub Pages.
 
 ## Créditos
 
-Datos y sprites de [PokéAPI](https://pokeapi.co/). Motor de combate de [@pkmn](https://github.com/pkmn/ps). Fondos y audio de [Pokémon Showdown](https://play.pokemonshowdown.com/). Online con [PeerJS](https://peerjs.com/).
+Datos y sprites de [PokéAPI](https://pokeapi.co/). Motor de combate de [@pkmn](https://github.com/pkmn/ps). Audio de [Pokémon Showdown](https://play.pokemonshowdown.com/). Online con [PeerJS](https://peerjs.com/).
 
 Proyecto de fans sin ánimo de lucro, no afiliado a Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company. Pokémon y sus nombres e imágenes son propiedad de sus respectivos dueños.

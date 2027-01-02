@@ -1,8 +1,6 @@
 const SHOWDOWN_AUDIO_BASE = 'https://play.pokemonshowdown.com/audio/';
-const AUDIO_DB_NAME = 'minidex_battle_audio';
-const AUDIO_STORE = 'tracks';
 const AUDIO_CACHE_NAME = 'minidex-audio-v2';
-const MAX_CACHED_BUFFERS = 3;
+const MAX_CACHED_BUFFERS = 4;
 
 export const MUSIC_TRACKS = [
   {
@@ -191,25 +189,36 @@ export const MUSIC_TRACKS = [
     icon: '🏟️',
     localFile: './audio/swsh-gym-base.mp3?v=1',
     gainDb: 0.7,
-    phraseSec: 6.0,
-    phaseOffset: 1.39,
-    entryOffset: 40.39,
-    loopStart: 40.39,
-    loopEnd: 88.39,
+    phraseSec: 6.857143,
+    fadeSec: 3.43,
+    phaseOffset: 5.46,
+    loopStart: 60.317,
+    loopEnd: 87.745571,
     stems: {
       quiet: {
         localFile: './audio/swsh-gym-quiet.mp3?v=1',
-        phaseOffset: 1.44,
-        entryOffset: 43.44,
-        loopStart: 43.44,
-        loopEnd: 55.44,
+        gainDb: 5,
+        fadeSec: 4.29,
+        phaseOffset: 15.193,
+        loopStart: 28.907,
+        loopEnd: 56.335571,
+      },
+      win: {
+        localFile: './audio/swsh-gym-win.mp3?v=1',
+        gainDb: 6.5,
+        fadeSec: 0.2,
+        phaseOffset: 25.914286,
+        loopStart: 0.2,
+        loopEnd: 27.628571,
       },
       chant: {
-        localFile: './audio/swsh-gym-chant.mp3?v=1',
-        phaseOffset: 1.47,
-        entryOffset: 0.0,
-        loopStart: 44.97,
-        loopEnd: 92.97,
+        localFile: './audio/swsh-gym-chant.mp3?v=2',
+        gainDb: 6.5,
+        fadeSec: 0.05,
+        phaseOffset: 0.05,
+        entry: 0.05,
+        loopStart: 12.05,
+        loopEnd: 108.052018,
       },
     },
     builtIn: false,
@@ -241,88 +250,6 @@ export const MUSIC_GROUPS = [
 
 export function getTrackMeta(id) {
   return MUSIC_TRACKS.find((t) => t.id === id) || MUSIC_TRACKS[0];
-}
-
-let _audioDbPromise = null;
-
-function openAudioDb() {
-  if (_audioDbPromise) return _audioDbPromise;
-  _audioDbPromise = new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(AUDIO_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(AUDIO_STORE)) {
-          req.result.createObjectStore(AUDIO_STORE);
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onclose = () => { _audioDbPromise = null; };
-        db.onversionchange = () => {
-          try { db.close(); } catch {  }
-          _audioDbPromise = null;
-        };
-        resolve(db);
-      };
-      req.onerror = () => {
-        _audioDbPromise = null;
-        resolve(null);
-      };
-      req.onblocked = () => {
-        _audioDbPromise = null;
-        resolve(null);
-      };
-    } catch {
-      _audioDbPromise = null;
-      resolve(null);
-    }
-  });
-  return _audioDbPromise;
-}
-
-async function idbGet(key) {
-  const db = await openAudioDb();
-  if (!db) return null;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(AUDIO_STORE, 'readonly');
-      const q = tx.objectStore(AUDIO_STORE).get(key);
-      q.onsuccess = () => resolve(q.result || null);
-      q.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function idbSet(key, val) {
-  const db = await openAudioDb();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(AUDIO_STORE, 'readwrite');
-      const q = tx.objectStore(AUDIO_STORE).put(val, key);
-      q.onsuccess = () => resolve(true);
-      q.onerror = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
-async function idbDelete(key) {
-  const db = await openAudioDb();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(AUDIO_STORE, 'readwrite');
-      const q = tx.objectStore(AUDIO_STORE).delete(key);
-      q.onsuccess = () => resolve(true);
-      q.onerror = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
-  });
 }
 
 function detectTrimmedBounds(buffer) {
@@ -368,7 +295,6 @@ export class MusicPlayer {
     this._source = null;
     this._activeStem = null;
     this._pendingStem = null;
-    this._fadingStems = new Set();
     this._fadeTimer = null;
     this._fadeInterval = null;
     this._fadingOut = false;
@@ -393,7 +319,6 @@ export class MusicPlayer {
     this.activeTrackId = null;
     this.awaitingGesture = false;
     this.playing = false;
-    this.customTracks = new Map();
     this.localAvailable = new Set();
     this._destroyed = false;
     this._triedOgg = false;
@@ -566,12 +491,13 @@ export class MusicPlayer {
         key: p.key,
         source: p.source,
         gain: p.gain,
+        level: p.level,
         startedAt: p.switchAt,
         startOffset: p.startOffset || 0,
         loopStart: p.loopStart || 0,
         loopEnd: p.loopEnd || 0,
         phaseOffset: p.phaseOffset || 0,
-        phraseSec: p.phraseSec || 6.0,
+        phraseSec: p.phraseSec,
       };
       this._source = p.source;
       if (oldStem) {
@@ -584,7 +510,7 @@ export class MusicPlayer {
     if (this._activeStem?.gain && this._ctx) {
       try {
         this._activeStem.gain.gain.cancelScheduledValues(this._ctx.currentTime);
-        this._activeStem.gain.gain.setValueAtTime(1, this._ctx.currentTime);
+        this._activeStem.gain.gain.setValueAtTime(this._activeStem.level, this._ctx.currentTime);
       } catch {
 
       }
@@ -609,26 +535,6 @@ export class MusicPlayer {
 
   _stopSourceNode() {
     this._cancelPendingStem();
-    for (const entry of this._fadingStems) {
-      if (entry.cleanupTimer) clearTimeout(entry.cleanupTimer);
-      try {
-        entry.stem.source.onended = null;
-        entry.stem.source.stop();
-      } catch {
-
-      }
-      try {
-        entry.stem.source.disconnect();
-      } catch {
-
-      }
-      try {
-        entry.stem.gain.disconnect();
-      } catch {
-
-      }
-    }
-    this._fadingStems.clear();
     if (this._activeStem) {
       try {
         this._activeStem.source.onended = null;
@@ -677,14 +583,11 @@ export class MusicPlayer {
   }
 
   async _initSources() {
-    const customIds = MUSIC_TRACKS.filter((t) => t.id !== 'random').map((t) => t.id);
-    await Promise.all(customIds.map(async (id) => {
-      const rec = await idbGet(id);
-      if (rec?.blob && !this._destroyed && !this.customTracks.has(id)) {
-        const url = URL.createObjectURL(rec.blob);
-        this.customTracks.set(id, { name: rec.name || 'Audio personalizado', url });
-      }
-    }));
+    try {
+      globalThis.indexedDB?.deleteDatabase('minidex_battle_audio');
+    } catch {
+
+    }
 
     await Promise.all(MUSIC_TRACKS.filter((t) => t.localFile).map(async (t) => {
       try {
@@ -705,7 +608,7 @@ export class MusicPlayer {
     if (trackId === 'random') return true;
     const meta = getTrackMeta(trackId);
     if (!meta || meta.id === 'random') return false;
-    return Boolean(this.customTracks.has(trackId) || this.localAvailable.has(trackId) || meta.builtIn);
+    return Boolean(this.localAvailable.has(trackId) || meta.builtIn);
   }
 
   getAvailableTrackIds() {
@@ -765,7 +668,7 @@ export class MusicPlayer {
   async preloadTrack(trackId) {
     if (this._destroyed || !trackId || trackId === 'random') return false;
     const resolved = this._resolveUrl(trackId, false);
-    if (!resolved?.url || (!resolved.isLocal && !resolved.isCustom)) return false;
+    if (!resolved?.url || !resolved.isLocal) return false;
     const { url } = resolved;
     if (this._bufferCache.has(url) || this._rawCache.has(url)) return true;
     if (this._preloadPromises.has(url)) return this._preloadPromises.get(url);
@@ -820,59 +723,24 @@ export class MusicPlayer {
     return task;
   }
 
-  async attachCustomFile(trackId, file) {
-    if (!file || this._destroyed) return false;
-    const ok = await idbSet(trackId, { name: file.name, blob: file });
-    if (!ok || this._destroyed) return false;
-    const prev = this.customTracks.get(trackId);
-    if (prev?.url) {
-      this._bufferCache.delete(prev.url);
-      this._rawCache.delete(prev.url);
-      URL.revokeObjectURL(prev.url);
-    }
-    this.customTracks.set(trackId, { name: file.name, url: URL.createObjectURL(file) });
-    this.onStateChange();
-    return true;
-  }
-
-  async removeCustomFile(trackId) {
-    const prev = this.customTracks.get(trackId);
-    if (prev?.url) {
-      this._bufferCache.delete(prev.url);
-      this._rawCache.delete(prev.url);
-      URL.revokeObjectURL(prev.url);
-    }
-    this.customTracks.delete(trackId);
-    await idbDelete(trackId);
-    if (this._destroyed) return;
-    if (this.activeTrackId === trackId && !this.hasSource(trackId)) {
-      this.stop();
-    }
-    this.onStateChange();
-  }
-
   _resolveUrl(trackId, preferOgg = false) {
-    const custom = this.customTracks.get(trackId);
-    if (custom?.url) return { url: custom.url, isLocal: false, isCustom: true };
     const meta = getTrackMeta(trackId);
     if (this.localAvailable.has(trackId) && meta.localFile) {
-      return { url: meta.localFile, isLocal: true, isCustom: false };
+      return { url: meta.localFile, isLocal: true };
     }
     if (meta.file) {
       return {
         url: `${SHOWDOWN_AUDIO_BASE}${meta.file}.${preferOgg ? 'ogg' : 'mp3'}`,
         isLocal: false,
-        isCustom: false,
       };
     }
     return null;
   }
 
-  _computeLoopParams(trackId, buffer, useExplicitLoop) {
+  _computeLoopParams(trackId, buffer) {
     const meta = getTrackMeta(trackId);
     const dur = buffer?.duration || 0;
     if (
-      useExplicitLoop &&
       Number.isFinite(meta?.loopStart) &&
       Number.isFinite(meta?.loopEnd) &&
       meta.loopStart >= 0 &&
@@ -890,7 +758,7 @@ export class MusicPlayer {
   _handleAudioError() {
     if (this._destroyed || !this.activeTrackId || this._engine !== 'html5') return;
     const meta = getTrackMeta(this.activeTrackId);
-    if (!this._triedOgg && meta?.file && !this.customTracks.has(this.activeTrackId)) {
+    if (!this._triedOgg && meta?.file) {
       this._triedOgg = true;
       const resolved = this._resolveUrl(this.activeTrackId, true);
       if (resolved?.url) {
@@ -975,34 +843,31 @@ export class MusicPlayer {
 
     if (params.stems) {
       this._stemBuffers = params.stems;
-      const desiredKey = this._mood === 'quiet' && params.stems.quiet
-        ? 'quiet'
-        : this._mood === 'chant' && params.stems.chant
-          ? 'chant'
-          : 'base';
-      const chosen = desiredKey === 'base' ? params.stems.base : params.stems[desiredKey];
+      const desiredKey = params.stems[this._mood] ? this._mood : 'base';
+      const chosen = params.stems[desiredKey];
       const stemSrc = desiredKey === 'base' ? src : ctx.createBufferSource();
       stemSrc.buffer = chosen.buffer;
       stemSrc.loop = true;
       stemSrc.loopStart = chosen.loopStart;
       stemSrc.loopEnd = chosen.loopEnd;
       const stemGain = ctx.createGain();
-      stemGain.gain.value = 1;
+      stemGain.gain.value = chosen.level;
       stemSrc.connect(stemGain);
       stemGain.connect(this._gain);
       const startAt = ctx.currentTime + 0.02;
-      const startOffset = desiredKey === 'base' ? params.startOffset : chosen.entryOffset;
+      const startOffset = desiredKey === 'base' ? params.startOffset : chosen.entry ?? chosen.loopStart;
       stemSrc.start(startAt, startOffset);
       this._activeStem = {
         key: desiredKey,
         source: stemSrc,
         gain: stemGain,
+        level: chosen.level,
         startedAt: startAt,
         startOffset,
         loopStart: chosen.loopStart,
         loopEnd: chosen.loopEnd,
         phaseOffset: chosen.phaseOffset || 0,
-        phraseSec: chosen.phraseSec || 6.0,
+        phraseSec: chosen.phraseSec,
       };
       activeSrc = stemSrc;
     } else {
@@ -1030,39 +895,32 @@ export class MusicPlayer {
     this.onStateChange();
   }
 
-  _nextPhraseSwitchTime(active, minLead = 0.25, stepSec = null) {
-    const ctx = this._ctx;
-    const now = ctx.currentTime;
-    const phrase = stepSec || active.phraseSec || 6.0;
-    const phase = active.phaseOffset || 0;
-    const elapsed = Math.max(0, now - active.startedAt);
-    const rawPos = active.startOffset + elapsed;
-    const loopLen = Math.max(0.1, active.loopEnd - active.loopStart);
-    const curPos = rawPos < active.loopEnd
-      ? rawPos
-      : active.loopStart + ((rawPos - active.loopStart) % loopLen);
-    const k = Math.floor((curPos - phase) / phrase) + 1;
-    let nextPos = phase + k * phrase;
-    let wait = nextPos - curPos;
-    while (wait < minLead) {
-      nextPos += phrase;
-      wait = nextPos - curPos;
-    }
-    return now + wait;
+  _nextPhraseSwitch(active, target, minLead = 0.25) {
+    const now = this._ctx.currentTime;
+    const wrap = (pos, { loopStart, loopEnd }) => {
+      const len = loopEnd - loopStart;
+      return loopStart + ((((pos - loopStart) % len) + len) % len);
+    };
+    const rawPos = active.startOffset + Math.max(0, now - active.startedAt);
+    const curPos = rawPos < active.loopEnd ? rawPos : wrap(rawPos, active);
+    const phrases = Math.ceil((curPos + minLead - active.phaseOffset) / active.phraseSec);
+    const sincePhase = phrases * active.phraseSec;
+    return {
+      switchAt: now + active.phaseOffset + sincePhase - curPos,
+      entry: target.entry ?? wrap(target.phaseOffset + sincePhase + 0.001, target) - 0.001,
+    };
   }
 
   setBattleMood(mood) {
-    const next = mood === 'quiet' || mood === 'chant' ? mood : 'normal';
-    this._mood = next;
+    this._mood = mood;
     if (this._fadeTimer || this._fadeInterval || this._fadingOut) return;
     if (!this._ctx || this._ctx.state !== 'running' || !this._activeStem || !this._stemBuffers || this._engine !== 'webaudio') return;
-    const targetKey = next === 'quiet' && this._stemBuffers.quiet
-      ? 'quiet'
-      : next === 'chant' && this._stemBuffers.chant
-        ? 'chant'
-        : 'base';
-    if (this._pendingStem?.key === targetKey) return;
-    if (this._pendingStem) this._cancelPendingStem();
+    const targetKey = this._stemBuffers[mood] ? mood : 'base';
+    const pending = this._pendingStem;
+    if (pending) {
+      if (pending.key === targetKey || this._ctx.currentTime >= pending.switchAt) return;
+      this._cancelPendingStem();
+    }
     if (this._activeStem.key === targetKey) return;
 
     const target = this._stemBuffers[targetKey];
@@ -1070,11 +928,8 @@ export class MusicPlayer {
 
     const ctx = this._ctx;
     const oldStem = this._activeStem;
-    const switchAt = targetKey === 'quiet'
-      ? this._nextPhraseSwitchTime(oldStem, 0.2, 1.5)
-      : targetKey === 'chant'
-        ? this._nextPhraseSwitchTime(oldStem, 0.12, 1.5)
-        : this._nextPhraseSwitchTime(oldStem, 0.25, 3.0);
+    const { switchAt, entry } = this._nextPhraseSwitch(oldStem, target);
+    const { fadeSec } = target;
 
     const newSrc = ctx.createBufferSource();
     newSrc.buffer = target.buffer;
@@ -1083,29 +938,18 @@ export class MusicPlayer {
     newSrc.loopEnd = target.loopEnd;
 
     const newGain = ctx.createGain();
-    const fadeSec = 1.5;
-    newGain.gain.setValueAtTime(0, ctx.currentTime);
     newGain.gain.setValueAtTime(0, switchAt);
-    newGain.gain.linearRampToValueAtTime(1, switchAt + fadeSec);
+    newGain.gain.linearRampToValueAtTime(target.level, switchAt + fadeSec);
     newSrc.connect(newGain);
     newGain.connect(this._gain);
-    newSrc.start(switchAt, target.entryOffset);
+    newSrc.start(switchAt, entry);
 
-    try {
-      const now = ctx.currentTime;
-      const curVal = Number.isFinite(oldStem.gain.gain.value) ? Math.max(0, Math.min(1, oldStem.gain.gain.value)) : 1;
-      oldStem.gain.gain.cancelScheduledValues(now);
-      oldStem.gain.gain.setValueAtTime(curVal, now);
-      if (curVal < 0.99 && switchAt > now + 0.05) {
-        oldStem.gain.gain.linearRampToValueAtTime(1, Math.min(switchAt, now + 0.4));
-      }
-      oldStem.gain.gain.setValueAtTime(curVal < 0.99 && switchAt <= now + 0.05 ? curVal : 1, switchAt);
-      oldStem.gain.gain.linearRampToValueAtTime(0, switchAt + fadeSec);
-    } catch {
+    oldStem.gain.gain.cancelScheduledValues(ctx.currentTime);
+    oldStem.gain.gain.setValueAtTime(oldStem.level, ctx.currentTime);
+    oldStem.gain.gain.setValueAtTime(oldStem.level, switchAt);
+    oldStem.gain.gain.linearRampToValueAtTime(0, switchAt + fadeSec);
 
-    }
-
-    const waitMs = Math.max(0, (switchAt - ctx.currentTime) * 1000);
+    const waitMs = Math.max(0, (switchAt + fadeSec - ctx.currentTime) * 1000);
     const token = this._playToken;
     const timer = setTimeout(() => {
       if (this._destroyed || token !== this._playToken || this._pendingStem?.source !== newSrc) return;
@@ -1114,46 +958,32 @@ export class MusicPlayer {
         key: targetKey,
         source: newSrc,
         gain: newGain,
+        level: target.level,
         startedAt: switchAt,
-        startOffset: target.entryOffset,
+        startOffset: entry,
         loopStart: target.loopStart,
         loopEnd: target.loopEnd,
         phaseOffset: target.phaseOffset || 0,
-        phraseSec: target.phraseSec || 6.0,
+        phraseSec: target.phraseSec,
       };
       this._source = newSrc;
-      const fadingEntry = { stem: oldStem, cleanupTimer: null };
-      fadingEntry.cleanupTimer = setTimeout(() => {
-        this._fadingStems.delete(fadingEntry);
-        try {
-          oldStem.source.stop();
-        } catch {
-
-        }
-        try {
-          oldStem.source.disconnect();
-        } catch {
-
-        }
-        try {
-          oldStem.gain.disconnect();
-        } catch {
-
-        }
-      }, Math.round(fadeSec * 1000) + 150);
-      this._fadingStems.add(fadingEntry);
+      oldStem.source.stop();
+      oldStem.source.disconnect();
+      oldStem.gain.disconnect();
+      this.setBattleMood(this._mood);
     }, waitMs + 20);
 
     this._pendingStem = {
       key: targetKey,
       source: newSrc,
       gain: newGain,
+      level: target.level,
       switchAt,
-      startOffset: target.entryOffset,
+      startOffset: entry,
       loopStart: target.loopStart,
       loopEnd: target.loopEnd,
       phaseOffset: target.phaseOffset || 0,
-      phraseSec: target.phraseSec || 6.0,
+      phraseSec: target.phraseSec,
       timer,
     };
   }
@@ -1183,7 +1013,7 @@ export class MusicPlayer {
     return buffer;
   }
 
-  async _playWebAudio(id, url, token, useExplicitLoop) {
+  async _playWebAudio(id, url, token) {
     const ctx = this._ensureContext();
     if (!ctx) return false;
 
@@ -1220,21 +1050,22 @@ export class MusicPlayer {
       if (ctrl && this._abortCtrl === ctrl) this._abortCtrl = null;
       return true;
     }
-    const { startOffset, loopStart, loopEnd } = this._computeLoopParams(id, buffer, useExplicitLoop);
+    const { startOffset, loopStart, loopEnd } = this._computeLoopParams(id, buffer);
     let stems = null;
     const meta = getTrackMeta(id);
-    if (useExplicitLoop && meta?.stems) {
+    if (meta?.stems) {
       if (!ctrl) {
         ctrl = new AbortController();
         this._abortCtrl = ctrl;
       }
-      const phraseSec = meta.phraseSec || 6.0;
+      const phraseSec = meta.phraseSec;
       stems = {
         base: {
           buffer,
+          level: 1,
+          fadeSec: meta.fadeSec,
           loopStart,
           loopEnd,
-          entryOffset: Number.isFinite(meta.entryOffset) ? meta.entryOffset : loopStart,
           phaseOffset: meta.phaseOffset || 0,
           phraseSec,
         },
@@ -1248,9 +1079,11 @@ export class MusicPlayer {
               if (sBuf && !this._destroyed && token === this._playToken) {
                 stems[key] = {
                   buffer: sBuf,
+                  level: 10 ** ((cfg.gainDb || 0) / 20),
+                  entry: cfg.entry,
+                  fadeSec: cfg.fadeSec,
                   loopStart: cfg.loopStart,
                   loopEnd: cfg.loopEnd,
-                  entryOffset: Number.isFinite(cfg.entryOffset) ? cfg.entryOffset : cfg.loopStart,
                   phaseOffset: cfg.phaseOffset || 0,
                   phraseSec: cfg.phraseSec || phraseSec,
                 };
@@ -1291,7 +1124,7 @@ export class MusicPlayer {
     }
   }
 
-  _playHtmlFallback(id, url, token, useExplicitLoop) {
+  _playHtmlFallback(id, url, token) {
     if (this._destroyed || token !== this._playToken) return;
     this._stopSourceNode();
     this._pendingStart = null;
@@ -1300,7 +1133,6 @@ export class MusicPlayer {
 
     const meta = getTrackMeta(id);
     if (
-      useExplicitLoop &&
       Number.isFinite(meta?.loopStart) &&
       Number.isFinite(meta?.loopEnd) &&
       meta.loopEnd > meta.loopStart
@@ -1351,17 +1183,14 @@ export class MusicPlayer {
     this.loopInfo = null;
     this.onStateChange();
 
-    const useExplicitLoop = !resolved.isCustom;
-    const canWebAudioFetch = Boolean(resolved.isLocal || resolved.isCustom);
-
-    if (!canWebAudioFetch) {
-      this._playHtmlFallback(id, resolved.url, token, useExplicitLoop);
+    if (!resolved.isLocal) {
+      this._playHtmlFallback(id, resolved.url, token);
       return;
     }
 
-    void this._playWebAudio(id, resolved.url, token, useExplicitLoop).then((handled) => {
+    void this._playWebAudio(id, resolved.url, token).then((handled) => {
       if (handled || this._destroyed || token !== this._playToken) return;
-      this._playHtmlFallback(id, resolved.url, token, useExplicitLoop);
+      this._playHtmlFallback(id, resolved.url, token);
     });
   }
 
@@ -1507,9 +1336,5 @@ export class MusicPlayer {
     this.audio.removeEventListener('ended', this._onEnded);
     this.audio.removeAttribute('src');
     this.audio.load();
-    for (const rec of this.customTracks.values()) {
-      if (rec?.url) URL.revokeObjectURL(rec.url);
-    }
-    this.customTracks.clear();
   }
 }

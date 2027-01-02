@@ -5,7 +5,7 @@ let activeCleanup = null;
 function renderLoading(container) {
   if (!container) return;
   container.innerHTML = `
-    <div class="card">
+    <div class="card bt-load">
       <div class="cr">
         <div class="ldg" role="status">
           <p><b>Preparando arena de combate…</b></p>

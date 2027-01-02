@@ -431,15 +431,6 @@ export class SpanishDex {
     return this.effectiveness(moveType, targetTypes);
   }
 
-  effectivenessBadge(mult) {
-    if (mult === 0) return { label: 'Inmune ×0', cls: 'eff-0' };
-    if (mult >= 4) return { label: 'Supereficaz ×4', cls: 'eff-4' };
-    if (mult >= 2) return { label: 'Supereficaz ×2', cls: 'eff-2' };
-    if (mult <= 0.25) return { label: 'Poco eficaz ×¼', cls: 'eff-q' };
-    if (mult <= 0.5) return { label: 'Poco eficaz ×½', cls: 'eff-h' };
-    return { label: 'Normal ×1', cls: 'eff-1' };
-  }
-
   _dedupeUrls(list) {
     const out = [];
     const seen = new Set();

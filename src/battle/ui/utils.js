@@ -78,6 +78,7 @@ export function liveMove(mv, attacker, state) {
   const ability = knownAbilityId(attacker);
   let type = mv.type || 'Normal';
   let basePower = mv.basePower;
+  let typeAbility = '';
   if (mv.id === 'weatherball') {
     const byWeather = WEATHER_BALL_TYPE[state?.weather?.id];
     if (byWeather) {
@@ -101,11 +102,13 @@ export function liveMove(mv, attacker, state) {
     if (ability === 'normalize') type = 'Normal';
     else if (ability === 'liquidvoice' && mv.flags?.sound) type = 'Water';
     else if (type === 'Normal' && Object.hasOwn(ATE_TYPE, ability)) type = ATE_TYPE[ability];
+    if (type !== mv.type) typeAbility = ability;
   }
   if (type === mv.type && basePower === mv.basePower) return mv;
   return Object.create(mv, {
     type: { value: type, enumerable: true },
     basePower: { value: basePower, enumerable: true },
+    typeAbility: { value: typeAbility, enumerable: true },
   });
 }
 
@@ -151,10 +154,14 @@ export function moveEffHtml(mv, attacker, state, dex, { short = false } = {}) {
   return list.map(({ label, name, eff }) => `<span class="bt-mv-eff ${eff.cls}" title="${esc(`${eff.text} contra ${name}`)}">${label} ${eff.sym}${eff.mul}</span>`).join('');
 }
 
+export function nameWithoutGender(name) {
+  return String(name).replace(/ \([♀♂]\)$/, '');
+}
+
 export function genderBadgeHtml(gender) {
   if (gender !== 'M' && gender !== 'F') return '';
   const label = gender === 'M' ? 'Macho' : 'Hembra';
-  return `<i class="bt-gender ${gender === 'M' ? 'm' : 'f'}" role="img" aria-label="${label}">${gender === 'M' ? '♂' : '♀'}</i>`;
+  return `<i class="bt-gender ${gender === 'M' ? 'm' : 'f'}" role="img" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="${gender === 'M' ? 'M13 11L18.5 5.5M13.5 5H19V10.5M14.2 14.2a4.7 4.7 0 11-9.4 0a4.7 4.7 0 019.4 0' : 'M12 14V21M8.6 17.7H15.4M17 9a5 5 0 11-10 0a5 5 0 0110 0'}"/></svg></i>`;
 }
 
 export function itemIconHtml(item) {

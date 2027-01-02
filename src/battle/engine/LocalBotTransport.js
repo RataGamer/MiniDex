@@ -1,17 +1,7 @@
-import { BattleStreams, Teams, RandomPlayerAI } from '@pkmn/sim';
-import { TeamGenerators } from '@pkmn/randoms';
+import { BattleStreams, RandomPlayerAI } from '@pkmn/sim';
 import { SmartBotAI } from './SmartBotAI.js';
-import {
-  RANDOM_DOUBLES_ID,
-  RANDOM_SINGLES_ID,
-  buildChampionsTeam,
-  buildChaosTeam,
-  ensureChampionsFormats,
-  isChampionsFormat,
-  isChaosFormat,
-} from './ChampionsFormat.js';
+import { buildRandomTeam, ensureChampionsFormats } from './ChampionsFormat.js';
 
-Teams.setGeneratorFactory(TeamGenerators);
 ensureChampionsFormats();
 
 export class LocalBotTransport {
@@ -47,14 +37,8 @@ export class LocalBotTransport {
     this.streams = BattleStreams.getPlayerStreams(battleStream);
 
     ensureChampionsFormats();
-    const generateTeam = () => {
-      if (isChampionsFormat(this.formatId)) return buildChampionsTeam(this.formatId);
-      if (isChaosFormat(this.formatId)) return buildChaosTeam();
-      if (this.formatId === RANDOM_DOUBLES_ID) return Teams.pack(Teams.generate(RANDOM_DOUBLES_ID));
-      return Teams.pack(Teams.generate(RANDOM_SINGLES_ID));
-    };
-    const p1Team = this.p1Team || generateTeam();
-    const p2Team = this.p2Team || generateTeam();
+    const p1Team = this.p1Team || buildRandomTeam(this.formatId);
+    const p2Team = this.p2Team || buildRandomTeam(this.formatId);
 
     (async () => {
       try {

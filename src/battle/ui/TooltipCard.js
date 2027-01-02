@@ -12,7 +12,7 @@ import {
 import { FIELD_INFO_ES } from '../i18n/fieldInfo.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
 import { CHAMPIONS_MOVE_OVERRIDES, CHAMPIONS_ABILITY_OVERRIDES } from '../engine/ChampionsFormat.js';
-import { esc, hpColor, liveMove, moveEffHtml, moveMatchups } from './utils.js';
+import { esc, genderBadgeHtml, hpColor, liveMove, moveEffHtml, moveMatchups, nameWithoutGender } from './utils.js';
 import { typeColor, typeIconSvg } from './typeIcons.js';
 
 function typePill(typeName, dex) {
@@ -25,7 +25,7 @@ const STAGE_OBSTACLES = [
   ['.bt-dock button, .bt-dock .bt-prompt', 4],
   ['.bt-plate', 3],
   ['.bt-unit .bt-sprite', 2.5],
-  ['.bt-team-strip, .bt-quick, .bt-side-btns, .bt-center-hud', 0.6],
+  ['.bt-team-strip, .bt-brand, .bt-side-btns, .bt-center-hud', 0.6],
 ];
 const PANEL_OBSTACLES = [
   ['.bt-dock button', 4],
@@ -703,7 +703,6 @@ export class TooltipCard {
         ? `${poke.hp}/${poke.maxhp} PS (${Math.round(poke.hpPercent)}%)`
         : `${Math.round(poke.hpPercent)}% PS`;
 
-    const genderSym = poke.gender === 'M' ? '♂' : poke.gender === 'F' ? '♀' : '';
     const megaLine = poke.isMega
       ? '<span class="bt-tip-tag mega">✦ Mega</span>'
       : '';
@@ -794,7 +793,7 @@ export class TooltipCard {
       <div class="bt-tip-hd ${isSelf ? 'self' : 'foe'}">
         ${art ? `<img src="${esc(art)}" alt="">` : ''}
         <div class="bt-tip-id">
-          <b>${esc(name)} ${genderSym}</b><span class="bt-tip-sub">Nv. ${poke.level}</span>${statusPill(poke.status)}
+          <b>${esc(nameWithoutGender(name))} ${genderBadgeHtml(poke.gender)}</b><span class="bt-tip-sub">Nv. ${poke.level}</span>${statusPill(poke.status)}
           <div class="bt-tip-types">${types.map((t) => typePill(t, this.dex)).join('')}${megaLine}${teraLine}</div>
         </div>
       </div>
@@ -868,6 +867,9 @@ export class TooltipCard {
     }).catch(() => {});
 
     const [typeLabel] = this.dex.typeInfo(mv.type);
+    const typeWhy = mv.typeAbility
+      ? sheetRow(this.dex.abilityName(mv.typeAbility), `<b class="bt-meta-val">${esc(this.dex.typeInfo(baseMove.type)[0])} → ${esc(typeLabel)}${mv.typeAbility === 'liquidvoice' ? '' : ' (+20 %)'}</b>`)
+      : '';
     return `
       <div class="bt-tip-hd move" style="--tc:${typeColor(mv.type)}">
         <i>${typeIconSvg(mv.type, 26)}</i>
@@ -880,7 +882,7 @@ export class TooltipCard {
         <div><span>PP</span><b>${esc(ppText)}</b></div>
         <div><span>Prioridad</span><b>${mv.priority > 0 ? '+' : ''}${mv.priority}</b></div>
       </div>
-      ${tgtMeta ? `<div class="bt-tip-rows">${sheetRow('Objetivo', `<b class="bt-meta-val">${esc(tgtMeta.full)}</b>`)}</div>` : ''}
+      ${typeWhy || tgtMeta ? `<div class="bt-tip-rows">${typeWhy}${tgtMeta ? sheetRow('Objetivo', `<b class="bt-meta-val">${esc(tgtMeta.full)}</b>`) : ''}</div>` : ''}
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
       <ul class="dt bt-tip-pills">${champOv?.pills?.length ? champOv.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('') : ''}</ul>
     `;

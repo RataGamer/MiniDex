@@ -5,7 +5,6 @@ const FAST_SPA = ev(4, 0, 0, 252, 0, 252);
 const BULKY_ATK = ev(252, 252, 0, 0, 4, 0);
 const BULKY_SPA = ev(252, 0, 4, 252, 0, 0);
 const WALL_DEF = ev(252, 0, 252, 0, 4, 0);
-const WALL_SPD = ev(252, 0, 4, 0, 252, 0);
 
 const set = (species, item, ability, nature, evs, ...moves) => ({ species, item, ability, nature, evs, moves });
 

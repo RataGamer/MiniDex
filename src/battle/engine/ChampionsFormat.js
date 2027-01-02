@@ -1,5 +1,8 @@
 import { Dex, Teams, toID } from '@pkmn/sim';
+import { TeamGenerators } from '@pkmn/randoms';
 import { CHAMPIONS_DOUBLES_TEAMS, CHAMPIONS_SINGLES_TEAMS } from './championsTeams.js';
+
+Teams.setGeneratorFactory(TeamGenerators);
 
 export const CHAMPIONS_VGC_ID = 'gen9championsregmdvgc';
 export const CHAMPIONS_REG_MD_ID = 'gen9championsregmd';
@@ -11,13 +14,13 @@ export const RANDOM_SINGLES_ID = 'gen9randombattle';
 export const REGULATION_GROUPS = [
   {
     id: 'champions',
-    title: 'Pokémon Champions · Reg M-D',
+    title: 'Champions',
     accent: 'champions',
     items: [
       {
         id: CHAMPIONS_VGC_ID,
         name: 'Champions VGC',
-        badge: 'Dobles 4v4',
+        badge: '4v4',
         icon: '🏆',
         desc: 'Oficial torneos · Elige 4 de 6 · Megas · Nv. 50',
       },
@@ -32,13 +35,13 @@ export const REGULATION_GROUPS = [
   },
   {
     id: 'standard',
-    title: 'Gen 9 Clásico (Showdown)',
+    title: 'Clásico',
     accent: 'standard',
     items: [
       {
         id: RANDOM_DOUBLES_ID,
         name: 'Aleatorio Dobles',
-        badge: 'Dobles 6v6',
+        badge: '6v6',
         icon: '🎲',
         desc: 'Random Doubles Battle estándar Gen 9',
       },
@@ -53,13 +56,13 @@ export const REGULATION_GROUPS = [
   },
   {
     id: 'chaos',
-    title: 'Free-For-All Caos (Sin reglas)',
+    title: 'Caos',
     accent: 'chaos',
     items: [
       {
         id: CHAOS_DOUBLES_ID,
         name: 'Caos Total Dobles',
-        badge: 'Dobles 6v6',
+        badge: '6v6',
         icon: '🌀',
         desc: 'Últimas evoluciones, formas, legendarios y Megas · Sin reglas',
       },
@@ -396,4 +399,10 @@ export function buildChaosTeam() {
     });
   }
   return Teams.pack(team);
+}
+
+export function buildRandomTeam(formatId) {
+  if (isChampionsFormat(formatId)) return buildChampionsTeam(formatId);
+  if (isChaosFormat(formatId)) return buildChaosTeam();
+  return Teams.pack(Teams.generate(formatId === RANDOM_DOUBLES_ID ? RANDOM_DOUBLES_ID : RANDOM_SINGLES_ID));
 }

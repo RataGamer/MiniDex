@@ -1,17 +1,7 @@
 import { BattleStreams, Teams } from '@pkmn/sim';
-import { TeamGenerators } from '@pkmn/randoms';
 import { validateTeamForFormat } from '../teambuilder/TeamStorage.js';
-import {
-  RANDOM_DOUBLES_ID,
-  RANDOM_SINGLES_ID,
-  buildChampionsTeam,
-  buildChaosTeam,
-  ensureChampionsFormats,
-  isChampionsFormat,
-  isChaosFormat,
-} from './ChampionsFormat.js';
+import { buildRandomTeam, ensureChampionsFormats, isChampionsFormat } from './ChampionsFormat.js';
 
-Teams.setGeneratorFactory(TeamGenerators);
 ensureChampionsFormats();
 
 export const PEER_PREFIX = 'minidex-pvp-';
@@ -1084,14 +1074,8 @@ export class OnlineHostTransport extends BasePeerTransport {
       this._seed = generateSeed();
       this._commands = [];
       if (this.teamMode !== 'custom') {
-        const genOne = () => {
-          if (isChampionsFormat(this.formatId)) return buildChampionsTeam(this.formatId);
-          if (isChaosFormat(this.formatId)) return buildChaosTeam();
-          if (this.formatId === RANDOM_DOUBLES_ID) return Teams.pack(Teams.generate(RANDOM_DOUBLES_ID));
-          return Teams.pack(Teams.generate(RANDOM_SINGLES_ID));
-        };
-        this._p1Team = genOne();
-        this._p2Team = genOne();
+        this._p1Team = buildRandomTeam(this.formatId);
+        this._p2Team = buildRandomTeam(this.formatId);
       }
     }
 
@@ -1152,16 +1136,13 @@ export class OnlineHostTransport extends BasePeerTransport {
     const p1spec = { name: this.hostName, team: this._p1Team };
     const p2spec = { name: this.guestName, team: this._p2Team };
 
-    let payload = `>start ${JSON.stringify(spec)}\n` +
+    const payload = `>start ${JSON.stringify(spec)}\n` +
       `>player p1 ${JSON.stringify(p1spec)}\n` +
       `>player p2 ${JSON.stringify(p2spec)}`;
 
-    if (replay && this._commands.length) {
-      payload += `\n${this._commands.join('\n')}`;
-    }
-
     this._saveSnapshot();
     void streams.omniscient.write(payload);
+    if (replay) for (const command of this._commands) void streams.omniscient.write(command);
 
     if (!replay) return Promise.resolve();
 
@@ -1178,7 +1159,7 @@ export class OnlineHostTransport extends BasePeerTransport {
         if (idle >= 90 || elapsed >= 1500) {
           this._replaying = false;
           const combined = this._p1History.join('\n');
-          if (combined.includes('|win|') || combined.includes('|tie')) {
+          if (/^\|(win\||tie(\||$))/m.test(combined)) {
             this._battleEnded = true;
             this._seriesUpdatedForGame = true;
           }
@@ -1522,6 +1503,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
     let connOpened = false;
     let welcomed = false;
     let resumeBuf = [];
+    let cleanupPreWelcomeIce = () => {};
 
     const failBeforeWelcome = (message) => {
       cleanupPreWelcomeIce();
@@ -1589,7 +1571,7 @@ export class OnlineGuestTransport extends BasePeerTransport {
       };
 
       let onPreWelcomeIce = null;
-      const cleanupPreWelcomeIce = () => {
+      cleanupPreWelcomeIce = () => {
         conn.off?.('iceStateChanged', handlePreWelcomeIce);
         if (onPreWelcomeIce && conn.peerConnection) {
           try {

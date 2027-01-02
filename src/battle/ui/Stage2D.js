@@ -9,11 +9,11 @@ import {
 import { spriteBounds } from './spriteBounds.js';
 import { WeatherFx } from './WeatherFx.js';
 import { CalloutStack } from './CalloutStack.js';
-import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
+import { SHOWDOWN_FX_BASE, buildBackdropHtml, scenarioForTrack } from './backdrops2d.js';
 import { bindSpriteFallbacks, isBackSpriteUrl, resolveChainStart } from './spriteFallback.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
 import { typeColor, typeIconSvg } from './typeIcons.js';
-import { esc, genderBadgeHtml, hpColor } from './utils.js';
+import { esc, genderBadgeHtml, hpColor, nameWithoutGender } from './utils.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
@@ -38,10 +38,10 @@ const MULTI_PUNCH_MOVES = new Set([
 ]);
 
 export class Stage2D {
-  constructor(container, dex, { scenarioId = 'meadow' } = {}) {
+  constructor(container, dex) {
     this.container = container;
     this.dex = dex;
-    this.scenarioId = normalizeScenarioId(scenarioId);
+    this.scenario = scenarioForTrack('champions');
     this._spriteCache = new Map();
     this._spriteSizeCache = new Map();
     this._fxTimers = new Set();
@@ -188,18 +188,11 @@ export class Stage2D {
     this._syncPreviewSelectionDom();
   }
 
-  setScenario(scenarioId) {
-    this.scenarioId = normalizeScenarioId(scenarioId);
-    if (this.scenarioId === 'random') this.scenarioId = 'meadow';
+  setScenario(scenario) {
+    if (this.scenario === scenario) return;
+    this.scenario = scenario;
     const bgEl = this.container.querySelector('.bt-arena-backdrop');
-    if (bgEl) bgEl.innerHTML = buildBackdropHtml(this.scenarioId);
-    const tagEl = this.container.querySelector('.bt-scenario-tag');
-    if (tagEl) {
-      const meta = getScenario2DMeta(this.scenarioId);
-      tagEl.textContent = `${meta.icon} ${meta.name}`;
-    }
-    const arena = this.container.querySelector('.bt-arena');
-    if (arena) arena.dataset.scenario = this.scenarioId;
+    if (bgEl) bgEl.innerHTML = buildBackdropHtml(scenario);
   }
 
   _buildTeamBalls(side) {
@@ -340,7 +333,6 @@ export class Stage2D {
     const cmdHostBadge = isCmdHost
       ? '<span class="bt-cmd-host-badge">Comandar</span>'
       : '';
-    const gender = poke.gender === 'M' ? '<em style="color:#8fbcff">♂</em>' : poke.gender === 'F' ? '<em style="color:#ff9fc0">♀</em>' : '';
 
     const iconKey = `plate|${poke.speciesId}|${poke.shiny ? 1 : 0}`;
     const { src: iconSrc, rest: iconRest } = resolveChainStart(
@@ -352,7 +344,7 @@ export class Stage2D {
         <span class="bt-plate-bg" aria-hidden="true"></span>
         <img class="bt-plate-ic" src="${esc(iconSrc)}" data-skey="${esc(iconKey)}" data-sfb="${esc(iconRest)}" alt="">
         <div class="bt-plate-top">
-          <b>${esc(name)}</b> ${gender}
+          <b>${esc(nameWithoutGender(name))}</b> ${genderBadgeHtml(poke.gender)}
           <span class="bt-lvl">Nv.${poke.level}</span>
           ${st ? `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>` : ''}
           ${mega}
@@ -427,11 +419,10 @@ export class Stage2D {
 
     let shell = this.container.querySelector('.bt-stage');
     if (!shell) {
-      const meta = getScenario2DMeta(this.scenarioId);
       this.container.innerHTML = `
         <div class="bt-stage bt-stage-2d">
-          <div class="bt-arena bt-arena-2d" data-scenario="${esc(this.scenarioId)}">
-            <div class="bt-arena-backdrop">${buildBackdropHtml(this.scenarioId)}</div>
+          <div class="bt-arena bt-arena-2d">
+            <div class="bt-arena-backdrop">${buildBackdropHtml(this.scenario)}</div>
             <div class="bt-arena-weather" aria-hidden="true"><canvas></canvas></div>
             <div class="bt-hud-bar">
               <div class="bt-hud-pill bt-team-strip self">
@@ -442,8 +433,6 @@ export class Stage2D {
                 <div class="bt-balls"></div>
               </div>
               <div class="bt-hud-pill bt-center-hud">
-                <span class="bt-turn-pill"></span>
-                <span class="bt-hud-sep" aria-hidden="true" hidden>·</span>
                 <div class="bt-fields"></div>
               </div>
               <div class="bt-hud-pill bt-team-strip foe">
@@ -477,7 +466,6 @@ export class Stage2D {
             </div>
             <div class="bt-tp-arena" hidden></div>
             <div class="bt-fx-layer" aria-hidden="true"></div>
-            <div class="bt-scenario-tag" title="Fondo activo">${meta.icon} ${esc(meta.name)}</div>
             <div class="bt-callouts" aria-live="polite"></div>
           </div>
         </div>
@@ -523,13 +511,12 @@ export class Stage2D {
     const inTeamPreview = Boolean(
       !state.started && (state.request?.teamPreview || (mySide.preview.length > 0 && foeSide.preview.length > 0))
     );
-    shell.querySelector('.bt-turn-pill').textContent = state.turn > 0
+    const turnPill = shell.closest('#bt-battle-screen')?.querySelector('.bt-turn-pill');
+    if (turnPill) turnPill.textContent = state.turn > 0
       ? `Turno ${state.turn}`
       : inTeamPreview
         ? 'Vista previa'
         : 'Inicio';
-    const hudSep = shell.querySelector('.bt-hud-sep');
-    if (hudSep) hudSep.hidden = fieldPills.length === 0;
     const fieldsEl = shell.querySelector('.bt-fields');
     if (fieldsEl) {
       const fkey = fieldPills.join('');
@@ -543,7 +530,6 @@ export class Stage2D {
     const isDoubles = state.gametype === 'doubles';
     const arena = shell.querySelector('.bt-arena');
     arena.className = `bt-arena bt-arena-2d ${isDoubles ? 'is-doubles' : ''} ${inTeamPreview ? 'in-teampreview' : ''} ${weatherCls} ${terrainCls}`.trim();
-    arena.dataset.scenario = this.scenarioId;
     this.weatherFx.set(inTeamPreview ? '' : state.weather?.id);
 
     this._renderTeamPreviewArena(shell.querySelector('.bt-tp-arena'), mySide, foeSide, inTeamPreview);

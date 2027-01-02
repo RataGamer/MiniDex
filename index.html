@@ -58,7 +58,9 @@ main.v-enter.mon .card>*{animation:none}
 .art-fx i{position:absolute;top:-20%;bottom:-20%;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);transform:translateX(-130%) rotate(14deg)}
 @keyframes cardLine{0%{transform:scaleX(0);background:var(--p);box-shadow:0 0 10px rgba(var(--a),.5)}35%{transform:scaleX(1);background:var(--p);box-shadow:0 0 8px rgba(var(--a),.42)}100%{transform:scaleX(1);background:rgba(var(--a),.26);box-shadow:none}}
 @keyframes in{0%{opacity:0;transform:translateY(38px) scale(.985);filter:blur(5.5px)}30%{opacity:.82}72%{filter:none}100%{opacity:1;transform:none;filter:none}}
-@media(prefers-reduced-motion:reduce){main.v-enter .card+.card::before,main.v-enter .card>*{animation:none}}
+@keyframes rise{0%{opacity:0;transform:translateY(38px)}30%{opacity:.82}}
+.bt-load{animation:rise .74s cubic-bezier(.22,1,.36,1) .26s backwards}
+@media(prefers-reduced-motion:reduce){main.v-enter .card+.card::before,main.v-enter .card>*,.bt-load{animation:none}}
 h1{font-size:28px;font-weight:700}h2{font-size:17px;margin-bottom:12px;color:var(--p)}
 .mu{color:var(--mu)}.row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .btn{cursor:pointer;transition:.2s}
@@ -183,7 +185,7 @@ body{display:flex;flex-direction:column}#top,main{width:100%}main{flex:1 0 auto}
 .ctl .pq{width:170px;padding:4px 14px;font-size:12px}.ctl .pq:focus{width:210px}
 .t1{max-height:460px;overflow:hidden auto;border-radius:0 0 13px 13px;scrollbar-width:thin;scrollbar-color:rgba(var(--a),.35) transparent}
 .t1::-webkit-scrollbar{width:4px;height:4px}.t1::-webkit-scrollbar-track{background:transparent}.t1::-webkit-scrollbar-thumb{background:rgba(var(--a),.35);border-radius:4px}.t1::-webkit-scrollbar-thumb:hover{background:var(--p)}
-@media(max-width:700px){.t1{overflow-x:auto}}
+@media(max-width:800px){.t1{overflow-x:auto}}
 .t1.sc th{background:linear-gradient(rgba(255,255,255,.03),rgba(255,255,255,.03)),radial-gradient(circle calc(.65 * hypot(50vw,100vh)) at 50% 0,var(--g1) 0%,color-mix(in srgb,var(--g1) 96%,var(--g2)) 12%,color-mix(in srgb,var(--g1) 83%,var(--g2)) 26%,color-mix(in srgb,var(--g1) 62%,var(--g2)) 42%,color-mix(in srgb,var(--g1) 38%,var(--g2)) 58%,color-mix(in srgb,var(--g1) 17%,var(--g2)) 74%,color-mix(in srgb,var(--g1) 4%,var(--g2)) 88%,var(--g2) 100%) fixed}
 .t1 table{border-collapse:separate;border-spacing:0}
 .t1 th{padding:10px 12px;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mu);background:transparent;border-bottom:1px solid rgba(var(--a),.14);z-index:1;text-align:left;transition:background .2s}
@@ -415,13 +417,14 @@ body:not(.has) .top-row{margin-bottom:34px}
 .home-chip svg{width:14px;height:14px;flex:none;opacity:.85}
 .home-chip:hover{background:rgba(var(--a),.12);border-color:rgba(var(--a),.45);transform:translateY(-2px)}
 body.has .home-shortcuts{display:none!important}
-body.battle-mode #top{max-width:none;width:100%;padding:10px 24px 6px}
-body.battle-mode .top-row{flex-direction:row;justify-content:space-between;align-items:center;margin-bottom:0;width:100%;flex-wrap:wrap;gap:12px}
-body.battle-mode #logo{font-size:26px;margin-bottom:0}
+body.battle-mode #top{max-width:none;width:100%;padding:clamp(18px,calc(50dvh - 364px),220px) 24px 14px}
+body.battle-mode .top-row{flex-direction:row;justify-content:center;align-items:center;margin-bottom:0;width:100%;flex-wrap:wrap;gap:12px}
+body.battle-mode #logo{font-size:48px;margin-bottom:0}
+body.battle-mode:has(:is(#bt-teambuilder,#bt-battle-screen):not([hidden])) #top{padding-top:10px;padding-bottom:6px}
 body.battle-mode #sb,body.battle-mode #more,body.battle-mode footer{display:none!important}
 body.battle-mode main{max-width:none;width:100%;padding:6px 24px 14px;display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 @media(min-width:961px) and (min-height:680px){body.battle-mode{height:100vh;height:100dvh;overflow:hidden}}
-@media(max-width:600px){body.battle-mode #top{padding:10px 12px 4px}body.battle-mode main{padding:4px 10px 24px}body.battle-mode #logo{font-size:23px}.home-shortcuts{gap:8px;margin-top:14px}.home-chip{padding:6px 12px;font-size:12px}}
+@media(max-width:600px){body.battle-mode #top{padding:20px 12px 14px}body.battle-mode main{padding:4px 10px 24px}.home-shortcuts{gap:8px;margin-top:14px}.home-chip{padding:6px 12px;font-size:12px}}
 </style>
 </head>
 <body>
@@ -543,11 +546,12 @@ async function buildIndex(){
   IDX.length=0;
   for(const k of Object.keys(NAMES))for(const id of Object.keys(NAMES[k]))delete NAMES[k][id];
   const cached=await kget("idx_parsed");
-  if(cached&&Array.isArray(cached.idx)&&cached.idx.length&&cached.names&&cached.idx.some(e=>e.k==="pokemon"&&e.g&&e.t?.length)){
+  if(cached?.full&&Array.isArray(cached.idx)&&cached.idx.length&&cached.names&&cached.idx.some(e=>e.k==="pokemon"&&e.g&&e.t?.length)){
     for(const e of cached.idx)IDX.push(e);
     for(const k of Object.keys(NAMES))if(cached.names[k])Object.assign(NAMES[k],cached.names[k]);
     return;
   }
+  let full=true;
   await Promise.all(Object.entries(KINDS).map(async([k,[ic,lb,file]])=>{
     try{let t=await kget(file);if(!t){const r=await fetch(CSV+file+".csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput(file,t)}const m=new Map();
       for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang!=="7"&&lang!=="9")continue;
@@ -556,13 +560,13 @@ async function buildIndex(){
       if(!m.size)throw new Error("CSV vacío");
       for(const e of m.values()){e.es=e.es||e.en;e.en=e.en||e.es;e.n=norm(e.es)+"|"+norm(e.en);NAMES[k][e.id]=e;IDX.push(e)}
     }catch(e){
-
+      full=false;
       try{const ep={pokemon:"pokemon-species",objeto:"item",movimiento:"move",habilidad:"ability"}[k];
         const l=await api(ep+"?limit=3000");for(const r of l.results){const id=idOf(r.url);if(k==="habilidad"&&id>=10000)continue;const n=pretty(r.name),ev={k,id,es:n,en:n,n:norm(n)+"|"+norm(n)};NAMES[k][id]=ev;IDX.push(ev)}
       }catch(_){}
     }}));
   await addForms();
-  if(IDX.length)kput("idx_parsed",{idx:IDX,names:NAMES});
+  if(full&&IDX.length)kput("idx_parsed",{full,idx:IDX,names:NAMES});
 }
 let _ln;const locNames=()=>_ln||(_ln=(async()=>{const E={},N={};try{let t=await kget("loc");if(!t){const r=await fetch(CSV+"location_names.csv");if(!r.ok)throw new Error(r.status);t=await r.text();kput("loc",t)}
   for(const l of t.split(/\r?\n/).slice(1)){if(!l)continue;const [id,lang,name]=csvLine(l);if(lang==="7")E[id]=name;else if(lang==="9")N[id]=name}}catch(e){_ln=null}
@@ -1214,6 +1218,16 @@ function ficheEnter(p,prev){
   countTo($("#stot"),prev?sum(prev.stats):0,sum(stats),dur+gap*5,t0);
 }
 const decId=s=>{try{return decodeURIComponent(s||"")}catch(_){return s||""}};
+const logoBox=()=>$("#logo b").getBoundingClientRect();
+function flyLogo(from){
+  const el=$("#logo");
+  if(document.documentElement.classList.contains("no-gl")||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  el.getAnimations().forEach(a=>a.cancel());
+  const to=logoBox(),dx=from.left-to.left,dy=from.top-to.top;
+  if(Math.abs(dx)+Math.abs(dy)<1)return;
+  el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:"none"}],{duration:520,easing:"cubic-bezier(.22,1,.36,1)"});
+}
+V.addEventListener("animationend",e=>{if(e.target.matches(".bt-lobby,.bt-tb-screen"))document.body.classList.remove("logo-fly")});
 async function route(){
   const my=++navTok;
   cleanupSliders();
@@ -1222,6 +1236,7 @@ async function route(){
   const isBattle=k==="combate";
   const isHome=!isBattle&&(!k||!id);
   const wasBattle=document.body.classList.contains("battle-mode");
+  const logoFrom=my>1&&(isBattle||wasBattle)?logoBox():null;
   const allowAnim=!noGL&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fromHome=my>1&&!hadContent&&!isHome&&!isBattle&&allowAnim;
   const toHome=hadContent&&isHome&&!wasBattle&&allowAnim;
@@ -1236,18 +1251,20 @@ async function route(){
   if(!isBattle)delete window.__MINIDEX_PENDING_BATTLE__;
   if(!isBattle&&wasBattle){
     window.__MINIDEX_UNMOUNT_BATTLE__?.();
-    document.body.classList.remove("battle-mode");
+    document.body.classList.remove("battle-mode","logo-fly");
   }
   if(isBattle){
     V.classList.remove("v-enter");
     V.style.opacity="";
     document.body.classList.add("has","battle-mode");
+    if(logoFrom&&!wasBattle&&allowAnim)document.body.classList.add("logo-fly");
     theme(null,!noGL);
     window.scrollTo({top:0});
     placeAura();
     document.title="Combate · MiniDex";
     if(window.__MINIDEX_MOUNT_BATTLE__)window.__MINIDEX_MOUNT_BATTLE__(my);
     else window.__MINIDEX_PENDING_BATTLE__=my;
+    if(logoFrom)flyLogo(logoFrom);
     return;
   }
   if(isHome){V.classList.remove("v-enter");home();V.style.opacity=""}
@@ -1255,7 +1272,9 @@ async function route(){
   if(isHome)theme(null,!noGL);
   window.scrollTo({top:0});
   auraSoon(my===1);
+  if(logoFrom)flyLogo(logoFrom);
   if(isHome){
+    if(wasBattle&&allowAnim)[$("#sb"),$(".home-shortcuts")].forEach((el,i)=>{el.getAnimations().forEach(a=>a.cancel());el.animate([{opacity:0,transform:"translateY(14px)"},{opacity:1,transform:"none"}],{duration:380,delay:90+i*70,fill:"backwards",easing:"cubic-bezier(.22,1,.36,1)"})});
     if(toHome){
       const scEl=$(".home-shortcuts");
       [logoEl,sbEl,scEl].forEach(el=>el&&el.getAnimations().forEach(a=>a.cancel()));
@@ -1842,7 +1861,7 @@ const COND={
   "barb-barrage":"Potencia ×2 si el objetivo está envenenado",
   "freeze-dry":"Es supereficaz contra el tipo Agua",
   "photon-geyser":"Físico si el Ataque del usuario supera al At. Esp.; ignora habilidades",
-  "tera-blast":"Cambia al Teratipo al teracristalizar; físico si el Ataque supera al At. Esp.",
+  "tera-blast":"Cambia al Teratipo al teracristalizar; físico si el Ataque supera al At. Esp. Con Teratipo Astral baja el Ataque y el At. Esp. del usuario (−1)",
   "tera-starstorm":"Golpea a todos los rivales y es supereficaz contra Teracristal en Forma Astral",
   "grassy-glide":"Prioridad +1 si el usuario está en Campo de Hierba",
   "upper-hand":"Prioridad +3 y amedrenta siempre; falla si el objetivo no usa un movimiento con prioridad",
@@ -1850,7 +1869,19 @@ const COND={
   "steel-beam":"El usuario pierde la mitad de sus PS máximos",
   "chloroblast":"El usuario pierde la mitad de sus PS máximos",
   "axe-kick":"30 % de confusión; si falla, el usuario pierde la mitad de sus PS máx.",
-  "pursuit":"Si el rival se retira, golpea antes con potencia ×2"
+  "pursuit":"Si el rival se retira, golpea antes con potencia ×2",
+  "burning-jealousy":"Quema al objetivo si subió alguna característica en el turno",
+  "alluring-voice":"Confunde al objetivo si subió alguna característica en el turno",
+  "fell-stinger":"Si debilita al objetivo, sube muchísimo el Ataque del usuario (+3)",
+  "meteor-beam":"Carga un turno y sube el At. Esp. del usuario (+1); golpea al siguiente",
+  "order-up":"Con un Tatsugiri aliado en la boca, sube el Ataque, la Defensa o la Velocidad del usuario (+1) según su forma",
+  "glaive-rush":"Hasta su próximo turno, el usuario recibe el doble de daño y los ataques no le fallan",
+  "beak-blast":"Quema a quien golpee al usuario con contacto antes de que ataque",
+  "fickle-beam":"30 % de probabilidad de duplicar su potencia",
+  "psychic-noise":"Impide al objetivo recuperar PS durante 2 turnos",
+  "clear-smog":"Elimina todos los cambios de características del objetivo",
+  "eerie-spell":"Quita 3 PP al último movimiento del objetivo",
+  "sparkling-aria":"Cura las quemaduras del objetivo"
 };
 const ecAt=(m,g)=>{let e=m.effect_chance;const pvs=[...(m.past_values||[])].sort((a,b)=>genOf(a.version_group.name)-genOf(b.version_group.name));for(const pv of pvs)if(genOf(pv.version_group.name)>g&&pv.effect_chance!=null){e=pv.effect_chance;break}return e};
 
@@ -1927,9 +1958,29 @@ const FIELD_DET={
   "revival-blessing":()=>[["Revive","Devuelve un aliado debilitado al 50 % de sus PS máx."]],
   "clangorous-soul":()=>[["−33 %","Consume 1/3 de PS máx. para subir todas las características (+1)"]],
   "ingrain":()=>[["+6,25 %","Recupera 1/16 de PS máx. por turno, pero no puede retirarse"]],
-  "aqua-ring":()=>[["+6,25 %","Recupera 1/16 de PS máx. al final de cada turno"]]
+  "aqua-ring":()=>[["+6,25 %","Recupera 1/16 de PS máx. al final de cada turno"]],
+  "yawn":()=>[["1 turno","Duerme al objetivo al final del turno siguiente"]],
+  "acupressure":()=>[["+2","Sube mucho una característica al azar del usuario o de un aliado"]],
+  "take-heart":()=>[["Siempre","Sube el At. Esp. y la Def. Esp. del usuario (+1) y cura sus estados"]],
+  "curse":()=>[["No Fantasma","Sube el Ataque y la Defensa del usuario (+1) y baja su Velocidad (−1)"],["Fantasma","El usuario pierde 1/2 de PS máx. y el objetivo pierde 1/4 por turno"]],
+  "memento":()=>[["Coste","El usuario se debilita"]],
+  "healing-wish":()=>[["Coste","El usuario se debilita"]],
+  "lunar-dance":()=>[["Coste","El usuario se debilita"]],
+  "baneful-bunker":()=>[["Contacto","Protege de ataques; si hacen contacto, envenena al atacante"]],
+  "burning-bulwark":()=>[["Contacto","Protege de ataques dañinos; si hacen contacto, quema al atacante"]],
+  "rest":()=>[["100 %","Recupera todos los PS y cura los estados, pero duerme 2 turnos"]],
+  "lunar-blessing":()=>[["+25 %","Recupera 1/4 de los PS máx. del usuario y sus aliados y cura sus estados"]],
+  "swallow":()=>[["Reservas","Recupera 1/4, 1/2 o todos los PS con 1, 2 o 3 usos de Reserva"]],
+  "floral-healing":()=>[["+66 %","Recupera 2/3 de los PS máx. en Campo de Hierba"]],
+  "shore-up":()=>[["+66 %","Recupera 2/3 de los PS máx. en tormenta de arena"]]
 };
+Object.assign(COND,Object.fromEntries([
+  [["blast-burn","frenzy-plant","hydro-cannon","giga-impact","hyper-beam","prismatic-laser","roar-of-time","rock-wrecker","eternabeam","meteor-assault"],"El usuario no puede moverse en el turno siguiente"],
+  [["outrage","petal-dance","thrash","raging-fury"],"Ataca 2 o 3 turnos seguidos y después el usuario queda confuso"],
+  [["explosion","self-destruct","final-gambit"],"El usuario se debilita"]
+].flatMap(([k,v])=>k.map(n=>[n,v]))));
 const TRAP_MV_NAMES=["magma-storm","fire-spin","whirlpool","sand-tomb","infestation","bind","wrap","clamp","snap-trap","thunder-cage"];
+["synthesis","moonlight","morning-sun"].forEach(k=>{FIELD_DET[k]=()=>[["Clima","Recupera 2/3 de los PS máx. con sol y 1/4 con otro clima"]]});
 TRAP_MV_NAMES.forEach(k=>{FIELD_DET[k]=()=>[["4–5 turnos","Atrapa al objetivo y le quita 1/8 de PS máx. por turno (7 turnos con Garra Garfio)"]]});
 const LLUVIA=[["Lluvia","Nunca falla"],["50 %","Precisión con sol"]];
 const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o granizo nunca falla"]],
@@ -1950,11 +2001,25 @@ const MV_NUM={thunder:LLUVIA,hurricane:LLUVIA,blizzard:[["Nieve","Con nieve o gr
   "high-jump-kick":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
   "jump-kick":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
   "supercell-slam":[["−50 %","Si falla, el usuario pierde la mitad de sus PS máx."]],
-  "shore-up":[["+50 %","Recupera la mitad de PS máx. (2/3 en tormenta de arena)"]],
   "population-bomb":[["1–10","Golpea hasta 10 veces (comprueba precisión en cada golpe)"]]};
 const SELF_STAT_MV=new Set(["make-it-rain","armor-cannon","headlong-rush","spin-out","close-combat","superpower","draco-meteor","overheat","leaf-storm","psycho-boost","fleur-cannon","v-create","dragon-ascent","hammer-arm","ice-hammer","clanging-scales","hyperspace-fury","scale-shot"]);
 const TARGET_STAT_MV=new Set(["swagger","flatter","decorate","spicy-extract","aromatic-mist","coaching"]);
-const ALLY_STAT_MV=new Set(["decorate","aromatic-mist","coaching"]);
+const ALLY_STAT_MV=new Set(["aromatic-mist","coaching"]);
+const STAT_FIX={
+  "scale-shot":[["speed",1],["defense",-1]],
+  "headlong-rush":[["defense",-1],["special-defense",-1]],
+  "victory-dance":[["attack",1],["defense",1],["speed",1]],
+  "bitter-malice":[["attack",-1]],
+  "esper-wing":[["speed",1]],
+  "mystical-power":[["special-attack",1]],
+  "psyshield-bash":[["defense",1]],
+  "shelter":[["defense",2]],
+  "bleakwind-storm":[["speed",-1,30]],
+  "springtide-storm":[["attack",-1,30]],
+  "triple-arrows":[["defense",-1,50]],
+  "silk-trap":[],
+  "tera-blast":[]
+};
 const G9_META={
   "bitter-blade":{drain:50},
   "matcha-gotcha":{drain:50,ailment:{name:"burn"},ailment_chance:20},
@@ -1994,7 +2059,7 @@ function detalles(m,g=9){
     return L.map(fxLi).join("");
   }
 
-  if(mt.ailment&&AIL[mt.ailment.name]){
+  if(mt.ailment&&AIL[mt.ailment.name]&&m.name!=="burning-jealousy"){
     const ch=esc(fx(mt.ailment_chance)||100);
     L.push([ch==="100"?"Siempre":ch+" %",`${["toxic","poison-fang","malignant-chain"].includes(m.name)?"Envenena gravemente":AIL[mt.ailment.name]} ${self?"al usuario":"al objetivo"}`]);
   }
@@ -2002,21 +2067,22 @@ function detalles(m,g=9){
   if(m.name==="dire-claw")L.push([esc(ec||50)+" %","Envenena, paraliza o duerme al objetivo"]);
   if(!isStatus&&mt.flinch_chance>0)L.push([esc(fx(mt.flinch_chance))+" %","Amedrenta al objetivo"]);
 
-  for(const c of m.stat_changes||[]){
+  for(const c of STAT_FIX[m.name]?.map(([name,change,ch])=>({change,ch,stat:{name}}))||m.stat_changes||[]){
     const n=c.change,a=Math.abs(n);
     const who=SELF_STAT_MV.has(m.name)?"usuario":ALLY_STAT_MV.has(m.name)?"aliado":TARGET_STAT_MV.has(m.name)?"objetivo":(m.name==="howl"&&g>=8)?"usuario y aliados":cat==="swagger"?"objetivo":cat.includes("lower")?"objetivo":cat.includes("raise")?"usuario":self?"usuario":n<0?"objetivo":"usuario";
-    const sch=mt.stat_chance?fx(mt.stat_chance):0;
+    const sch=c.ch||(mt.stat_chance?fx(mt.stat_chance):0);
     const lbl=sch&&sch<100?sch+" %":"Siempre";
     L.push([lbl,`${n>0?"Sube":"Baja"}${a===2?" mucho":a>=3?" muchísimo":""} ${ART[c.stat.name]||"la "}${STE[c.stat.name]} del ${who} <b style="color:${n>0?"#8be28b":"#ff8a7e"}">${n>0?"+":"−"}${a}</b>`]);
   }
 
-  if(!isStatus&&mt.crit_rate>0)L.push(["Crítico","Alta probabilidad de golpe crítico"]);
+  if(!isStatus&&mt.crit_rate>0&&!/Siempre/.test(MV_NUM[m.name]?.[0]?.[1]))L.push(["Crítico","Alta probabilidad de golpe crítico"]);
   if(!isStatus&&mt.drain>0)L.push(["Absorbe",`Recupera el ${esc(mt.drain)} % del daño causado`]);
   if(!isStatus&&mt.drain<0)L.push(["Retroceso",`El usuario pierde el ${esc(-mt.drain)} % del daño causado`]);
   if(mt.healing>0)L.push(["Cura",`Recupera el ${esc(mt.healing)} % de los PS máximos`]);
   if(mt.healing<0)L.push(["Coste",`El usuario pierde el ${esc(-mt.healing)} % de sus PS máximos`]);
   if(mt.min_hits)L.push(["Golpes",mt.min_hits===mt.max_hits?`Golpea ${esc(mt.min_hits)} veces`:`Golpea de ${esc(mt.min_hits)} a ${esc(mt.max_hits)} veces`]);
-  if(mt.min_turns&&!TRAP_MV_NAMES.includes(m.name))L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${esc(mt.min_turns)} turnos`:`Dura de ${esc(mt.min_turns)} a ${esc(mt.max_turns)} turnos`]);
+  const off=["sleep","confusion"].includes(mt.ailment?.name)?1:0;
+  if(mt.min_turns&&!FIELD_DET[m.name]&&m.name!=="toxic")L.push(["Turnos",mt.min_turns===mt.max_turns?`Dura ${esc(mt.min_turns)} turnos`:`Dura de ${esc(mt.min_turns-off)} a ${esc(mt.max_turns-off)} turnos`]);
 
   const tx=batalla(en(m.effect_entries)||"");
   const tm=turnos(tx);
@@ -2856,7 +2922,7 @@ async function comparar(idA,my=navTok,idB=""){
   };
 }
 const ROUTES=Object.assign(Object.create(null),{pokemon,movimiento,habilidad,objeto,comparar});
-window.__MINIDEX__={NAMES,get idxP(){return ensureIdx()},api,theme,TIPOS,STAT,CLASE,detalles,detAb,detObj,flavor,ftg,en,norm,esc,ICONS,ic,tipo,V,isCur,placeAura};
+window.__MINIDEX__={NAMES,get idxP(){return ensureIdx()},api,theme,TIPOS,STAT,CLASE,detalles,detAb,detObj,flavor,ftg,en,norm,esc,ICONS,ic,tipo,V,isCur,placeAura,logoBox,flyLogo};
 </script>
 <script type="module" src="/src/battle-entry.js"></script>
 </body>

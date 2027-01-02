@@ -1,5 +1,4 @@
 import { Dex, Teams, TeamValidator, toID } from '@pkmn/sim';
-import { TeamGenerators } from '@pkmn/randoms';
 import {
   CHAMPIONS_VGC_ID,
   CHAMPIONS_REG_MD_ID,
@@ -15,7 +14,6 @@ import {
   isMegaSpecies,
 } from '../engine/ChampionsFormat.js';
 
-Teams.setGeneratorFactory(TeamGenerators);
 ensureChampionsFormats();
 
 const TEAMS_STORAGE_KEY = 'minidex_battle_teams_v1';
@@ -261,7 +259,6 @@ export function loadTeams() {
     }
     const teams = parsed
       .filter((t) => t && typeof t === 'object')
-      .slice(0, 50)
       .map((t) => ({
         id: typeof t.id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(t.id) ? t.id : makeId(),
         name: String(t.name || 'Equipo').slice(0, 32),
@@ -354,7 +351,7 @@ export function packSets(sets, formatId = '') {
     ...s,
     level: clamp50 ? 50 : s.level,
     moves: (s.moves || []).filter(Boolean),
-    name: s.name && toID(s.name) !== toID(s.species) ? s.name : '',
+    name: s.name && toID(s.name) !== toID(s.species) ? s.name.replace(/\|/g, '') : '',
   }));
   return Teams.pack(cleaned);
 }

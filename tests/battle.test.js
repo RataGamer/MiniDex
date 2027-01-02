@@ -1,22 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { Battle, Teams, TeamValidator, Dex } from '@pkmn/sim';
 import { BattleState } from '../src/battle/engine/BattleState.js';
 import { TurnQueue } from '../src/battle/engine/TurnQueue.js';
-import { OnlineHostTransport, isValidChoice } from '../src/battle/engine/OnlineTransport.js';
+import { OnlineHostTransport, isValidChoice, loadOnlineSession } from '../src/battle/engine/OnlineTransport.js';
 import { SmartBotAI } from '../src/battle/engine/SmartBotAI.js';
 import {
   buildBotOpponentTeam,
+  createEmptyTeam,
+  createSampleTeam,
   getLearnsetMoves,
   importShowdownText,
   loadTeams,
   normalizeSet,
+  packSets,
+  saveTeams,
   translateValidationError,
 } from '../src/battle/teambuilder/TeamStorage.js';
 import { SpanishDex } from '../src/battle/i18n/SpanishDex.js';
 import { liveMove, moveMultiplier } from '../src/battle/ui/utils.js';
+import { BattleView } from '../src/battle/ui/BattleView.js';
+import { SCENARIOS_2D, scenarioForTrack } from '../src/battle/ui/backdrops2d.js';
 import { TeamBuilderView } from '../src/battle/teambuilder/TeamBuilderView.js';
-import { MUSIC_TRACKS } from '../src/battle/audio/MusicPlayer.js';
+import { MUSIC_TRACKS, MusicPlayer } from '../src/battle/audio/MusicPlayer.js';
 import {
   CHAMPIONS_VGC_ID,
   CHAMPIONS_REG_MD_ID,
@@ -788,7 +795,254 @@ test('move buttons use the real type, power and known ability immunities', () =>
   assert.equal(liveMove(ball, pelipper, field('raindance')).basePower, 100);
   assert.equal(liveMove(ball, pelipper, field()).type, 'Normal');
   assert.equal(moveMultiplier(ball, pelipper, mon('Charizard'), field('raindance'), dex), 2);
+  const edge = Dex.moves.get('doubleedge');
+  assert.equal(liveMove(edge, mon('Salamence', 'intimidate'), field()).type, 'Normal');
+  const mega = liveMove(edge, { ...mon('Salamence-Mega', 'aerilate'), isMega: true }, field());
+  assert.equal(mega.type, 'Flying');
+  assert.equal(mega.typeAbility, 'aerilate');
   const quake = Dex.moves.get('earthquake');
   assert.equal(moveMultiplier(quake, mon('Garchomp', 'roughskin'), mon('Rotom-Wash'), field(), dex), 0);
   assert.equal(moveMultiplier(quake, mon('Excadrill', 'moldbreaker'), mon('Rotom-Wash'), field(), dex), 2);
+});
+
+async function withMemoryStorage(run) {
+  const saved = ['localStorage', 'sessionStorage'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  for (const [key] of saved) {
+    const data = new Map();
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: {
+        getItem: (k) => data.get(k) ?? null,
+        setItem: (k, v) => data.set(k, String(v)),
+        removeItem: (k) => data.delete(k),
+      },
+    });
+  }
+  try {
+    await run();
+  } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+}
+
+test('loadTeams keeps every saved team', () => withMemoryStorage(() => {
+  const teams = Array.from({ length: 60 }, () => createEmptyTeam());
+  saveTeams(teams);
+  const ids = new Set(loadTeams().map((t) => t.id));
+  assert.ok(teams.every((t) => ids.has(t.id)));
+}));
+
+test('packSets removes the field separator from nicknames', () => {
+  const sets = createSampleTeam().sets;
+  sets[0].name = 'Pi|ka';
+  const [first] = Teams.unpack(packSets(sets, 'gen9ou'));
+  assert.equal(first.name, 'Pika');
+  assert.equal(first.species, 'Garchomp');
+});
+
+test('OnlineHostTransport resumes a saved battle at the same point', () => withMemoryStorage(async () => {
+  const create = (options) => {
+    const host = new OnlineHostTransport({ playerName: 'Ana', ...options });
+    host._createPeer = async () => {};
+    return host;
+  };
+  const view = (host) => {
+    const { battle } = host._battleStream;
+    return [battle.turn, ...battle.sides.flatMap((s) => s.pokemon.map((p) => `${p.species.id} ${p.hp} ${p.status}`))];
+  };
+  const log = (host) => host._p1History.join('\n').replace(/^\|t:\|.*$/gm, '');
+  const until = async (ready) => {
+    for (let i = 0; i < 200 && !ready(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(ready());
+  };
+  const host = create({ bestOf: 3 });
+  let resumed;
+  try {
+    host.roomCode = 'ABCDEF';
+    void host._startBattleStream();
+    await until(() => host._battleStream.battle?.turn === 1);
+    for (let i = 0; i < 4; i++) {
+      for (const side of ['p1', 'p2']) {
+        if (!host._battleStream.battle[side].isChoiceDone()) await host.streams[side].write('default');
+      }
+    }
+    host._saveSnapshot();
+    resumed = create({ resumeSnapshot: loadOnlineSession() });
+    await resumed.start();
+    assert.ok(host._battleStream.battle.turn > 1);
+    assert.deepEqual(view(resumed), view(host));
+    assert.equal(log(resumed), log(host));
+    resumed.forfeit();
+    await until(() => resumed.series.p2Wins === 1);
+  } finally {
+    host.destroy();
+    resumed?.destroy();
+  }
+}));
+
+test('las correcciones de características de la Pokédex coinciden con el simulador', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const fixes = new Function(`return ${html.match(/const STAT_FIX=(\{[\s\S]*?\n\});/)[1]}`)();
+  const names = { atk: 'attack', def: 'defense', spa: 'special-attack', spd: 'special-defense', spe: 'speed' };
+  for (const [name, fix] of Object.entries(fixes)) {
+    const move = Dex.moves.get(name);
+    assert.ok(move.exists, name);
+    const real = [];
+    const add = (boosts, chance) => {
+      for (const [stat, n] of Object.entries(boosts || {})) real.push(`${names[stat]} ${n} ${chance || 100}`);
+    };
+    add(move.boosts);
+    add(move.self?.boosts);
+    add(move.selfBoost?.boosts);
+    for (const sec of move.secondaries || []) {
+      add(sec.boosts, sec.chance);
+      add(sec.self?.boosts, sec.chance);
+    }
+    assert.deepEqual(fix.map(([stat, n, chance]) => `${stat} ${n} ${chance || 100}`).sort(), real.sort(), name);
+  }
+});
+
+test('la música de Galar cambia de versión en el mismo punto de la frase', () => {
+  const gym = MUSIC_TRACKS.find((t) => t.id === 'gen8gym');
+  const stems = Object.values({ base: gym, quiet: gym.stems.quiet, win: gym.stems.win }).map((st) => ({ ...st, phraseSec: gym.phraseSec }));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 0.002, `${a} ≈ ${b}`);
+  const len = gym.loopEnd - gym.loopStart;
+  for (const st of stems) near(st.loopEnd - st.loopStart, len);
+  near(len / gym.phraseSec, 4);
+  for (const from of stems) {
+    for (const to of stems) {
+      for (const now of [0, 5.3, 31.7, 64.2, 250.9]) {
+        const active = { ...from, startedAt: 0, startOffset: from.loopStart };
+        const { switchAt, entry } = MusicPlayer.prototype._nextPhraseSwitch.call({ _ctx: { currentTime: now } }, active, to);
+        assert.ok(switchAt - now >= 0.249 && switchAt - now <= 0.25 + gym.phraseSec);
+        assert.ok(entry >= to.loopStart - 0.002 && entry < to.loopEnd);
+        const cycles = (from.loopStart + switchAt - from.phaseOffset - (entry - to.phaseOffset)) / len;
+        near(cycles, Math.round(cycles));
+      }
+    }
+  }
+});
+
+test('la música del último Pokémon solo suena cuando a un lado le queda uno', () => {
+  const moodWith = (doubles, total, myFainted, foeFainted, lines = ['|faint|p2a: X']) => {
+    const side = (fainted) => ({ totalPokemon: total, pokemon: Array.from({ length: total }, (_, i) => ({ fainted: i < fainted })) });
+    const view = {
+      _musicMood: 'normal',
+      music: { setBattleMood() {} },
+      state: { started: true, ended: false, mySide: 'p1', isDoubles: () => doubles, sides: { p1: side(myFainted), p2: side(foeFainted) } },
+    };
+    BattleView.prototype._syncDynamicMusicMood.call(view, lines);
+    return view._musicMood;
+  };
+  assert.equal(moodWith(true, 4, 0, 2), 'win');
+  assert.equal(moodWith(true, 4, 2, 0, ['|faint|p1a: X']), 'quiet');
+  assert.equal(moodWith(true, 4, 2, 2, ['|move|p1a: X|Tackle']), 'normal');
+  assert.equal(moodWith(true, 4, 0, 3), 'chant');
+  assert.equal(moodWith(true, 4, 3, 0, ['|faint|p1a: X']), 'chant');
+  assert.equal(moodWith(false, 3, 0, 1), 'win');
+  assert.equal(moodWith(false, 3, 0, 2), 'chant');
+});
+
+test('en dobles, si hay que sacar a dos, se eligen juntos y se envían en una sola jugada', () => {
+  const open = (fainted, { forceSwitch = [true, true], reviving = false } = {}) => {
+    const pokemon = Array.from({ length: 4 }, (_, i) => ({ fainted: fainted.includes(i), active: i < 2 }));
+    const sent = [];
+    const request = { forceSwitch, side: { pokemon: pokemon.map((_, i) => ({ reviving: reviving && i === 0 })) } };
+    const view = Object.assign(Object.create(BattleView.prototype), {
+      mode: 'bot', _dChoices: [], _dLabels: [], dockEl: { querySelector: () => null }, tooltip: { hide() {} },
+      state: { requestSeq: 7, turn: 3, request, isDoubles: () => true, getMySide: () => ({ pokemon }) },
+      transport: { sendChoice: (choice, seq) => sent.push([choice, seq]) },
+      _renderDock() {}, _clearTouchArmed() {}, _choiceLabel: () => '',
+    });
+    view._initDoublesTurnIfNeeded(request, pokemon);
+    const click = (selector, data = {}) => view._handleDockClick({ target: { closest: (q) => (q === selector ? { dataset: data } : null) } });
+    return { view, sent, pick: (i) => click('button[data-team-sel]', { teamSel: String(i) }), go: () => click('#bt-pair-go') };
+  };
+
+  const both = open([0, 1]);
+  both.pick(3);
+  both.go();
+  assert.deepEqual(both.sent, []);
+  both.pick(0);
+  assert.deepEqual(both.view._pairSel, [4]);
+  both.pick(2);
+  both.pick(3);
+  assert.deepEqual(both.view._pairSel, [3]);
+  both.pick(3);
+  both.go();
+  assert.deepEqual(both.sent, [['switch 3, switch 4', 7]]);
+
+  assert.equal(open([0, 1, 2]).view._pairSel, null);
+  assert.equal(open([0], { forceSwitch: [true, false] }).view._pairSel, null);
+  assert.equal(open([0, 1], { reviving: true }).view._pairSel, null);
+});
+
+test('la música de KO espera a que acaben las acciones del turno', () => {
+  const p1 = Array.from({ length: 4 }, () => ({ fainted: false }));
+  const p2 = Array.from({ length: 4 }, () => ({ fainted: false }));
+  const view = {
+    _musicMood: 'normal',
+    music: { setBattleMood() {} },
+    state: { started: true, ended: false, mySide: 'p1', sides: { p1: { totalPokemon: 4, pokemon: p1 }, p2: { totalPokemon: 4, pokemon: p2 } } },
+  };
+  const beat = (...lines) => {
+    BattleView.prototype._syncDynamicMusicMood.call(view, lines);
+    return view._musicMood;
+  };
+  beat('|turn|1');
+  p1[0].fainted = true;
+  assert.equal(beat('|faint|p1a: A'), 'normal');
+  assert.equal(beat('|move|p1b: B|Tackle|p2a: X'), 'normal');
+  assert.equal(beat('|', '|upkeep'), 'quiet');
+  assert.equal(beat('|switch|p1a: C|C|100/100'), 'normal');
+
+  beat('|turn|2');
+  p2[0].fainted = true;
+  assert.equal(beat('|faint|p2a: X'), 'normal');
+  assert.equal(beat('|switch|p2b: Y|Y|100/100'), 'normal');
+  assert.equal(beat('|upkeep'), 'win');
+  assert.equal(beat('|switch|p2a: Z|Z|100/100'), 'normal');
+  p2[1].fainted = true;
+  assert.equal(beat('|faint|p2a: Z'), 'win');
+  assert.equal(beat('|switch|p2a: W|W|100/100'), 'normal');
+
+  beat('|turn|3');
+  p2[2].fainted = true;
+  assert.equal(beat('|faint|p2a: W'), 'normal');
+  assert.equal(beat('|upkeep'), 'chant');
+});
+
+test('si el sustituto sale antes de que entre la música de KO, el cambio se cancela', () => {
+  const run = (now) => {
+    const calls = [];
+    const gain = { gain: { cancelScheduledValues() {}, setValueAtTime: (v) => calls.push(['vuelve', v]) } };
+    const pending = { key: 'quiet', switchAt: 10, source: { stop: () => calls.push(['para']), disconnect() {} }, gain: { disconnect() {} } };
+    const player = Object.assign(Object.create(MusicPlayer.prototype), {
+      _ctx: { state: 'running', currentTime: now }, _engine: 'webaudio',
+      _activeStem: { key: 'base', level: 1, gain }, _pendingStem: pending,
+      _stemBuffers: { base: { buffer: {} }, quiet: { buffer: {} } },
+    });
+    player.setBattleMood('normal');
+    return { player, calls };
+  };
+  const early = run(8);
+  assert.equal(early.player._pendingStem, null);
+  assert.equal(early.player._activeStem.key, 'base');
+  assert.deepEqual(early.calls, [['vuelve', 1], ['para']]);
+  const late = run(10.1);
+  assert.equal(late.player._pendingStem.key, 'quiet');
+  assert.deepEqual(late.calls, []);
+});
+
+test('cada canción tiene el fondo de su generación', () => {
+  for (const { id } of MUSIC_TRACKS.filter((t) => t.id !== 'random')) {
+    const scenario = scenarioForTrack(id);
+    assert.equal(scenario.id, id.replace('gym', ''));
+    assert.ok(existsSync(new URL(`../public/battle/${scenario.file}`, import.meta.url)), scenario.file);
+  }
+  assert.equal(new Set(SCENARIOS_2D.map((s) => s.file)).size, 10);
+  assert.equal(scenarioForTrack(null).id, 'champions');
 });

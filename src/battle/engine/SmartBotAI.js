@@ -108,7 +108,6 @@ const STATUS_MOVES_MAP = {
   poisonpowder: 'psn',
   poisongas: 'psn',
 };
-const TRAPPING_ABILITIES = new Set(['shadowtag', 'arenatrap', 'magnetpull']);
 const CONDITIONAL_PRIORITY_MOVES = new Set(['suckerpunch', 'thunderclap', 'upperhand']);
 const ANTI_SETUP_MOVES = new Set(['haze', 'clearsmog', 'whirlwind', 'roar', 'dragontail', 'circlethrow', 'topsyturvy']);
 const CHOICE_ITEMS = new Set(['choiceband', 'choicespecs', 'choicescarf']);

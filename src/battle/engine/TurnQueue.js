@@ -70,10 +70,6 @@ export class TurnQueue {
     this._gen = 0;
   }
 
-  setSpeed(multiplier) {
-    this._speed = Math.max(0.25, Math.min(2, Number(multiplier) || 1));
-  }
-
   isPlaying() {
     return this._playing;
   }
