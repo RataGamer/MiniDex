@@ -41,11 +41,22 @@ const TERRAIN_SETTERS = {
 const SCREEN_MOVES = new Set(['reflect', 'lightscreen', 'auroraveil']);
 const MOLD_BREAKER_ABILITIES = new Set(['moldbreaker', 'teravolt', 'turboblaze', 'myceliummight']);
 const IGNORE_ABILITY_MOVES = new Set(['moongeistbeam', 'sunsteelstrike', 'photongeyser', 'menacingmoonrazemaelstrom', 'searingsunrazesmash', 'lightthatburnsthesky']);
+const WEATHER_BALL_TYPE = {
+  raindance: 'Water',
+  primordialsea: 'Water',
+  sunnyday: 'Fire',
+  desolateland: 'Fire',
+  sandstorm: 'Rock',
+  hail: 'Ice',
+  snow: 'Ice',
+  snowscape: 'Ice',
+};
 const TYPE_ATE_ABILITIES = {
   pixilate: 'Fairy',
   aerilate: 'Flying',
   refrigerate: 'Ice',
   galvanize: 'Electric',
+  dragonize: 'Dragon',
   normalize: 'Normal',
 };
 const BOOST_MOVES = {
@@ -201,6 +212,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     this._lastMyMove = new Map();
     this._failedMoveStreak = new Map();
     this._foeLastMove = new Map();
+    this._brokenForms = new Set();
     this._consecutiveSwitches = 0;
     this._rng = typeof options.random === 'function' ? options.random : Math.random;
     this._pendingChoiceSent = false;
@@ -309,6 +321,20 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
           const fk = `${last.pokeKey}|${last.mvId}`;
           this._failedMoveStreak.set(fk, (this._failedMoveStreak.get(fk) || 0) + 1);
         }
+      }
+    } else if (cmd === '-activate') {
+      const parts = rest.split('|');
+      const p = parseIdent(parts[0] || '');
+      const effect = String(parts[1] || '').toLowerCase();
+      if (effect.includes('disguise') || effect.includes('ice face')) {
+        this._brokenForms.add(`${p.side}|${p.name}`);
+      }
+    } else if (cmd === '-formechange' || cmd === 'detailschange') {
+      const parts = rest.split('|');
+      const p = parseIdent(parts[0] || '');
+      const details = String(parts[1] || '').toLowerCase();
+      if (details.includes('mimikyu-busted') || details.includes('eiscue-noice')) {
+        this._brokenForms.add(`${p.side}|${p.name}`);
       }
     }
 
@@ -506,6 +532,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
 
     if (id === 'terablast' && isTera && teraType && teraType !== 'Stellar') {
       type = teraType;
+    } else if (id === 'weatherball' && WEATHER_BALL_TYPE[this.state.weather?.id]) {
+      type = WEATHER_BALL_TYPE[this.state.weather.id];
     } else if (id === 'revelationdance') {
       type = getEffectiveTypes(attacker, { teraTypeOverride, megaSpeciesOverride })[0] || type;
     } else if (type === 'Normal' && TYPE_ATE_ABILITIES[abil]) {
@@ -683,6 +711,17 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
 
     if (abil === 'guts' && poke?.status) atk *= 1.5;
     if (abil === 'hugepower' || abil === 'purepower') atk *= 2;
+    if (abil === 'hustle' || abil === 'gorillatactics') atk *= 1.5;
+    if (abil === 'orichalcumpulse' && isSun(weather)) atk *= 1.333;
+    if (abil === 'hadronengine' && field.terrain === 'electricterrain') spa *= 1.333;
+    if (abil === 'supremeoverlord' && side?.pokemon) {
+      const faintedCount = Math.min(5, side.pokemon.filter((p) => p?.fainted).length);
+      if (faintedCount > 0) {
+        const mult = 1 + 0.1 * faintedCount;
+        atk *= mult;
+        spa *= mult;
+      }
+    }
     if (abil === 'quickfeet' && poke?.status) spe *= 1.5;
     if (abil === 'chlorophyll' && isSun(weather)) spe *= 2;
     if (abil === 'swiftswim' && isRain(weather)) spe *= 2;
@@ -764,6 +803,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (mv.id === 'acrobatics') {
       const item = this.getKnownItem(attacker, isSelfAttacker);
       bp = item ? 55 : 110;
+    } else if (mv.id === 'weatherball' && WEATHER_BALL_TYPE[this.state.weather?.id]) {
+      bp = 100;
     } else if (mv.id === 'facade' && attacker?.status) {
       bp = 140;
     } else if (mv.id === 'hex' && defender?.status) {
@@ -816,7 +857,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
 
     const hits = this._estimateMultiHit(mv, atkAbil, atkItem);
 
-    if (mv.type === 'Normal' && TYPE_ATE_ABILITIES[atkAbil]) bp = Math.round(bp * 1.2);
+    if (mv.type === 'Normal' && mv.id !== 'weatherball' && TYPE_ATE_ABILITIES[atkAbil]) bp = Math.round(bp * 1.2);
 
     if (atkAbil === 'technician' && bp <= 60) bp = Math.round(bp * 1.5);
     if (atkAbil === 'toughclaws' && mv.flags?.contact) bp = Math.round(bp * 1.3);
@@ -826,6 +867,20 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     if (atkAbil === 'sheerforce' && (mv.secondary || mv.secondaries)) bp = Math.round(bp * 1.3);
 
     const defAbil = this.getKnownAbility(defender, isSelfDefender, defMegaOverride);
+    const ignoreAbil = MOLD_BREAKER_ABILITIES.has(atkAbil) || IGNORE_ABILITY_MOVES.has(mv.id);
+    if (!ignoreAbil && defAbil === 'unaware') {
+      const ab = attacker?.boosts || {};
+      if (mv.category === 'Physical' && mv.id !== 'bodypress' && mv.id !== 'foulplay' && (ab.atk || 0) !== 0) {
+        atkVal /= boostMult(ab.atk);
+      } else if (mv.category === 'Special' && (ab.spa || 0) !== 0) {
+        atkVal /= boostMult(ab.spa);
+      }
+    }
+    if (atkAbil === 'unaware') {
+      const db = defender?.boosts || {};
+      if (mv.category === 'Physical' && (db.def || 0) !== 0) defVal /= boostMult(db.def);
+      else if (mv.category === 'Special' && (db.spd || 0) !== 0) defVal /= boostMult(db.spd);
+    }
     const activeFieldAbils = new Set();
     for (const ap of [...this.state.getMySide().active, ...this.state.getFoeSide().active]) {
       if (ap && !ap.fainted && !ap.commanding) {
@@ -864,8 +919,12 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     } else if (baseTypes.includes(moveType)) {
       stab = atkAbil === 'adaptability' ? 2.0 : 1.5;
     }
+    let effMult = mult;
+    if (!ignoreAbil && defAbil === 'terashell' && defHpPct >= 99.5 && mult > 0) {
+      effMult = 0.5;
+    }
     dmg *= stab;
-    dmg *= mult;
+    dmg *= effMult;
 
     const isSpread = mv.target === 'allAdjacentFoes' || mv.target === 'allAdjacent';
     if (isDoubles && isSpread) {
@@ -899,17 +958,32 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     }
 
     if (atkItem === 'lifeorb') dmg *= 1.3;
-    if (atkItem === 'expertbelt' && mult > 1) dmg *= 1.2;
+    if (atkItem === 'expertbelt' && effMult > 1) dmg *= 1.2;
+    if (!ignoreAbil && (defAbil === 'multiscale' || defAbil === 'shadowshield') && defHpPct >= 99.5) {
+      dmg *= 0.5;
+    }
 
     dmg *= 0.925 * hits;
 
     const pct = clamp((dmg / Math.max(1, defStats.hp)) * 100, 0, 250);
+    const defItem = this.getKnownItem(defender, isSelfDefender);
+    const defKey = this._pokeKey(defender);
+    const hasDisguise = !ignoreAbil && defAbil === 'disguise' && !this._brokenForms.has(defKey);
+    const hasIceFace = !ignoreAbil && defAbil === 'iceface' && mv.category === 'Physical' && !this._brokenForms.has(defKey);
+    const hasSurvival = defHpPct >= 99.5 && ((!ignoreAbil && defAbil === 'sturdy') || defItem === 'focussash');
+    let koRatio = pct / Math.max(1, defHpPct);
+    if ((hasSurvival || hasDisguise || hasIceFace) && hits <= 1 && koRatio >= 0.95) {
+      koRatio = 0.92;
+    }
     return {
       pct,
-      koRatio: pct / Math.max(1, defHpPct),
-      mult,
+      koRatio,
+      mult: effMult,
       acc,
       moveType,
+      hits,
+      hasSurvival,
+      hasBarrier: hasDisguise || hasIceFace,
     };
   }
 
@@ -1048,7 +1122,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     return score + this._jitter(this.difficulty === 'normal' ? 10 : 2);
   }
 
-  _scoreSingleMove(myPoke, mySlot, mvData, activeReq, foes, allies, isDoubles, { teraTypeOverride = null, megaSpeciesOverride = null } = {}) {
+  _scoreSingleMove(myPoke, mySlot, mvData, activeReq, foes, allies, isDoubles, { teraTypeOverride = null, megaSpeciesOverride = null, reservedKOTargets = null } = {}) {
     const mv = Dex.moves.get(normalizeMoveId(mvData.id || mvData.move));
     if (!mv?.exists) return { score: -999, target: null, isAttack: false };
 
@@ -1290,6 +1364,17 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       } else if (est.koRatio >= 0.5 && est.acc >= 0.75) {
         val += 14 * est.acc * condReliability;
       }
+      if (est.hasSurvival && est.hits >= 2) val += 32;
+      if (est.hasBarrier && est.hits >= 2) val += 26;
+      const defAbilEval = this.getKnownAbility(foe, false);
+      const defItemEval = this.getKnownItem(foe, false);
+      if (mv.flags?.contact && (defItemEval === 'rockyhelmet' || defAbilEval === 'roughskin' || defAbilEval === 'ironbarbs')) {
+        val -= myHpPct <= 30 ? 48 : 14;
+      }
+      const blocksDrops = defItemEval === 'clearamulet' || defAbilEval === 'clearbody' || defAbilEval === 'whitesmoke' || defAbilEval === 'fullmetalbody';
+      if (reservedKOTargets && reservedKOTargets.has(this._pokeKey(foe))) {
+        val -= 55;
+      }
       const prioBonusAllowed = !isCondPrio || (failStreak === 0 && !foeLast?.isStatus && !foeLast?.isSetup && !foeRevealedSetup);
       if (prioBonusAllowed) {
         if (mv.priority > 0 && inDanger && est.koRatio >= 0.9) val += 36;
@@ -1308,7 +1393,11 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       }
       if (failPenalty > 0) val -= failPenalty;
       if (FAKE_OUT_MOVES.has(mv.id) && turnsHere === 0 && est.mult > 0) {
-        val += mv.id === 'fakeout' ? (isDoubles ? 56 : 36) : 32;
+        if (mv.id === 'fakeout' && (defAbilEval === 'innerfocus' || defAbilEval === 'shielddust' || defItemEval === 'covertcloak')) {
+          val -= 160;
+        } else {
+          val += mv.id === 'fakeout' ? (isDoubles ? 56 : 36) : 32;
+        }
       }
       if (isPivot && hasBench) {
         val += inDanger ? 42 : 16;
@@ -1317,8 +1406,8 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
         val += 48;
       }
       if (mv.id === 'nuzzle' && !foe.status && est.mult > 0) val += 32;
-      if (mv.id === 'icywind' || mv.id === 'electroweb') val += isDoubles ? 26 : 12;
-      if (mv.id === 'snarl' && isDoubles) val += 22;
+      if ((mv.id === 'icywind' || mv.id === 'electroweb') && !blocksDrops) val += isDoubles ? 26 : 12;
+      if (mv.id === 'snarl' && isDoubles && !blocksDrops) val += 22;
       if (isSelfKO) {
         const foeLeft = this._countAlive(this.state.getFoeSide());
         const myLeft = this._countAlive(this.state.getMySide());
@@ -1544,6 +1633,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
     const isDoubles = req.active.length >= 2;
     const liveFoes = foes.filter((f) => f && !f.fainted && !f.commanding);
     const chosenSwitches = new Set();
+    const reservedKOTargets = new Set();
     let usedMega = false;
     let usedTera = false;
     let didVoluntarySwitch = false;
@@ -1573,7 +1663,7 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
 
       let bestMove = null;
       for (const { idx, mv } of usableMoves) {
-        const res = this._scoreSingleMove(myPoke, i, mv, activeReq, foes, allies, isDoubles);
+        const res = this._scoreSingleMove(myPoke, i, mv, activeReq, foes, allies, isDoubles, { reservedKOTargets });
         const total = res.score + this._jitter();
         if (!bestMove || total > bestMove.score) {
           bestMove = { idx, mv, target: res.target, score: total, rawScore: res.score, isAttack: res.isAttack };
@@ -1665,6 +1755,17 @@ export class SmartBotAI extends BattleStreams.BattlePlayer {
       }
 
       if (isDoubles && this._moveNeedsTarget(bestMove.mv.target) && bestMove.target !== null) {
+        if (bestMove.isAttack && bestMove.target > 0) {
+          const targetFoe = foes[bestMove.target - 1];
+          const dexMv = Dex.moves.get(mvId);
+          if (targetFoe && dexMv?.exists) {
+            const estKO = this.estimateDamagePct(myPoke, targetFoe, dexMv, { isDoubles: true, isSelfAttacker: true });
+            const fastOrPrio = this._outspeeds(myPoke, true, targetFoe, false) || ((dexMv.priority || 0) > 0 && !CONDITIONAL_PRIORITY_MOVES.has(dexMv.id));
+            if (estKO.koRatio >= 1.05 && estKO.acc >= 0.85 && fastOrPrio) {
+              reservedKOTargets.add(this._pokeKey(targetFoe));
+            }
+          }
+        }
         return `move ${bestMove.idx} ${bestMove.target}${suffix}`;
       }
       return `move ${bestMove.idx}${suffix}`;

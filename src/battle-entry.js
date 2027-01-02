@@ -84,6 +84,16 @@ async function mount(routeToken) {
   }
 }
 
+function warmUp(event) {
+  if (battleModule || loadingPromise || !event.target.closest?.('a[href^="#/combate"]')) return;
+  loadingPromise = import('./battle/index.js');
+  loadingPromise.catch(() => { loadingPromise = null; });
+}
+
+for (const type of ['pointerover', 'pointerdown', 'focusin']) {
+  document.addEventListener(type, warmUp, { passive: true });
+}
+
 window.__MINIDEX_MOUNT_BATTLE__ = mount;
 window.__MINIDEX_UNMOUNT_BATTLE__ = unmount;
 

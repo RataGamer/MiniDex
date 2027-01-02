@@ -217,6 +217,9 @@ function createPokemonState(sideId) {
     commandedTarget: null,
     typesOverride: null,
     transformedSpecies: null,
+    disguisedAs: null,
+    damageDealt: 0,
+    kos: 0,
   };
 }
 
@@ -303,6 +306,16 @@ function parseTags(parts) {
   return tags;
 }
 
+const ENTRY_FIELDS = ['hp', 'maxhp', 'hpPercent', 'hpExact', 'fainted', 'status', 'statusTurns', 'terastallized', 'teraType', 'teraRevealed', 'item', 'itemId', 'itemConsumed', 'ability', 'abilityId', 'damageDealt', 'kos'];
+
+function takeEntrySnapshot(p) {
+  const snap = { moves: p.moves.map((m) => ({ ...m })) };
+  for (const key of ENTRY_FIELDS) snap[key] = p[key];
+  return snap;
+}
+
+const DELAYED_MOVES = new Set(['futuresight', 'doomdesire']);
+
 export class BattleState {
   constructor(mySide = 'p1') {
     this.mySide = mySide;
@@ -331,6 +344,11 @@ export class BattleState {
     this.turns = [];
     this.lastEventMeta = null;
     this.lastMoveContext = null;
+    this._hitSource = null;
+    this._harmBy = new WeakMap();
+    this._koBy = new WeakMap();
+    this._hazardBy = new Map();
+    this._weatherBy = null;
     this.pendingAnimEvents = [];
     this._listeners = new Set();
     this._ensureTurnBucket(0);
@@ -400,7 +418,7 @@ export class BattleState {
       const activeAtSlot = side.active[parsed.slotIndex];
       if (
         activeAtSlot &&
-        (activeAtSlot.name === parsed.name || (det && activeAtSlot.speciesId === det.speciesId))
+        (activeAtSlot.name === parsed.name || activeAtSlot.disguisedAs === parsed.name || (det && activeAtSlot.speciesId === det.speciesId))
       ) {
         return activeAtSlot;
       }
@@ -574,6 +592,14 @@ export class BattleState {
         if (!side.active[i]) continue;
         const rp = side.pokemon[i];
         if (rp?.active) {
+          const shown = side.active[i];
+          if (shown !== rp && shown.name !== rp.name && rp.abilityId === 'illusion') {
+            rp.boosts = { ...shown.boosts };
+            rp.volatiles = new Map(shown.volatiles);
+            rp.disguisedAs = shown.name;
+            shown.boosts = createEmptyBoosts();
+            shown.volatiles = new Map();
+          }
           side.active[i] = rp;
         } else if (!rp?.fainted && !req.teamPreview) {
           side.active[i] = null;
@@ -622,6 +648,30 @@ export class BattleState {
     }
   }
 
+  _rememberHarm(target, key, source) {
+    if (!target) return;
+    const harm = this._harmBy.get(target) || new Map();
+    if (source && source.side !== target.side) harm.set(key, source);
+    else harm.delete(key);
+    this._harmBy.set(target, harm);
+  }
+
+  _damageSource(target, tags) {
+    if (!tags.from) return this._hitSource;
+    if (tags.of) return this._findPokemon(tags.of);
+    const id = toID(tags.from.replace(/^(move|ability|item):\s*/i, ''));
+    if (id === 'sandstorm' || id === 'hail') return this._weatherBy;
+    const key = ['psn', 'tox', 'brn'].includes(id) ? 'status' : id;
+    return this._harmBy.get(target)?.get(key) || this._hazardBy.get(`${target.side}:${id}`) || null;
+  }
+
+  _creditDamage(target, lostPct, tags) {
+    const source = this._damageSource(target, tags);
+    const credited = source && source.side !== target.side ? source : null;
+    if (credited) credited.damageDealt += lostPct;
+    if (target.hpPercent <= 0) this._koBy.set(target, credited);
+  }
+
   _recordFromTag(targetPokemon, tags) {
     if (!tags?.from) return;
     const sourcePoke = tags.of ? this._findPokemon(tags.of) : targetPokemon;
@@ -630,6 +680,38 @@ export class BattleState {
     } else if (tags.from.startsWith('item: ')) {
       this._revealItem(sourcePoke, tags.from.slice(6), false);
     }
+  }
+
+  _endDisguise(disguise, real) {
+    const before = disguise._entry;
+    real.boosts = { ...disguise.boosts };
+    real.volatiles = new Map(disguise.volatiles);
+    real.typesOverride = disguise.typesOverride;
+    for (const key of ['hp', 'maxhp', 'hpPercent', 'hpExact', 'fainted', 'status', 'statusTurns', 'terastallized', 'teraRevealed']) {
+      real[key] = disguise[key];
+    }
+    if (disguise.terastallized) real.teraType = disguise.teraType;
+    if (before) {
+      real.damageDealt += disguise.damageDealt - before.damageDealt;
+      real.kos += disguise.kos - before.kos;
+      if (disguise.item !== before.item || disguise.itemConsumed !== before.itemConsumed) {
+        real.item = disguise.item;
+        real.itemId = disguise.itemId;
+        real.itemConsumed = disguise.itemConsumed;
+      }
+      for (const mv of disguise.moves) {
+        const used = (mv.ppUsed || 0) - (before.moves.find((m) => m.id === mv.id)?.ppUsed || 0);
+        if (used <= 0) continue;
+        const known = real.moves.find((m) => m.id === mv.id);
+        if (known) known.ppUsed = (known.ppUsed || 0) + used;
+        else real.moves.push({ ...mv, ppUsed: used });
+      }
+      Object.assign(disguise, before);
+    }
+    disguise.active = false;
+    disguise.boosts = createEmptyBoosts();
+    disguise.volatiles = new Map();
+    disguise.typesOverride = null;
   }
 
   _revealFoeMove(pokemon, moveName) {
@@ -859,11 +941,13 @@ export class BattleState {
       case 'drag':
       case 'replace': {
         this.started = true;
+        this._hitSource = null;
         const [ident, details, condStr] = args;
         const parsedIdent = parseIdent(ident);
         const side = this._getSide(parsedIdent.side);
 
         const prev = side.active[parsedIdent.slotIndex];
+        if (prev) prev.disguisedAs = null;
         const bpMatch = this._pendingBatonPass &&
           this._pendingBatonPass.side === parsedIdent.side &&
           this._pendingBatonPass.slot === (parsedIdent.slotIndex || 0);
@@ -884,6 +968,7 @@ export class BattleState {
         const p = this._findPokemon(ident, details);
         if (!p) break;
         const det = parseDetails(details);
+        if (cmd === 'replace' && prev && prev !== p) this._endDisguise(prev, p);
         p.ident = ident;
         p.name = parsedIdent.name;
         p.species = det.species;
@@ -899,6 +984,7 @@ export class BattleState {
           p.volatiles.clear();
           p.transformedSpecies = null;
           p.typesOverride = null;
+          p._entry = takeEntrySnapshot(p);
         }
 
         if (condStr) {
@@ -970,6 +1056,7 @@ export class BattleState {
         const isSelfOrField = moveTarget === 'self' || moveTarget === 'allySide' || moveTarget === 'allyTeam' || moveTarget === 'all';
         const isHeal = Boolean(mv.flags?.heal || mv.heal || ['rest', 'wish', 'roost', 'recover', 'slackoff', 'softboiled', 'milkdrink', 'moonlight', 'morningsun', 'synthesis', 'shoreup', 'healorder', 'lifedew', 'junglehealing', 'lunarblessing', 'revivalblessing', 'swallow'].includes(moveId));
         const isProtect = Boolean(mv.stallingMove || ['protect', 'detect', 'spikyshield', 'kingsshield', 'banefulbunker', 'obstruct', 'silktrap', 'burningbulwark', 'wideguard', 'quickguard', 'craftyshield', 'matblock', 'endure', 'reflect', 'lightscreen', 'auroraveil', 'safeguard', 'mist', 'substitute', 'magiccoat'].includes(moveId));
+        this._hitSource = p;
         this.lastMoveContext = { attacker: p, target, move: moveName, moveId };
         this.pendingAnimEvents.push({
           kind: 'attack',
@@ -1018,6 +1105,7 @@ export class BattleState {
         this._recordFromTag(p, tags);
         const delta = Math.round((p.hpPercent - prevPct) * 10) / 10;
 
+        if (cmd === '-damage' && p.hpPercent < prevPct) this._creditDamage(p, prevPct - p.hpPercent, tags);
         if (cmd === '-damage' && delta < 0) {
           this.pendingAnimEvents.push({
             kind: 'damage',
@@ -1067,6 +1155,9 @@ export class BattleState {
           this._pendingBatonPass = null;
         }
         this._clearCommanderLink(this._getSide(p.side), p);
+        const koSource = this._koBy.get(p);
+        if (koSource) koSource.kos += 1;
+        this._koBy.delete(p);
         p.hp = 0;
         p.hpPercent = 0;
         p.fainted = true;
@@ -1087,6 +1178,9 @@ export class BattleState {
         const p = this._findPokemon(ident);
         if (!p) break;
         p.status = (status || '').toLowerCase();
+        this._rememberHarm(p, 'status', tags.of
+          ? this._findPokemon(tags.of)
+          : tags.from ? null : this._hitSource || this._hazardBy.get(`${p.side}:toxicspikes`));
         this._recordFromTag(p, tags);
         this.pendingAnimEvents.push({ kind: 'status', side: p.side, slot: parseIdent(ident).slotIndex || 0, status: p.status });
         if (!tags.silent) {
@@ -1233,6 +1327,7 @@ export class BattleState {
           const wId = toID(w);
           if (tags.from && tags.of) this._recordFromTag(null, tags);
           if (!isUpkeep || !this.weather || this.weather.id !== wId) {
+            this._weatherBy = tags.of ? this._findPokemon(tags.of) : this._hitSource;
             this.weather = { id: wId, name: w, ...this._calcDuration(wId, tags) };
           }
           if (!isUpkeep && !tags.silent) {
@@ -1274,6 +1369,7 @@ export class BattleState {
         const side = this._getSide(sideId);
         const clean = (condRaw || '').replace(/^move:\s*/i, '').trim();
         const id = toID(clean);
+        if (this._hitSource && this._hitSource.side !== sideId) this._hazardBy.set(`${sideId}:${id}`, this._hitSource);
         const cur = side.conditions[id] || { id, name: clean, layers: 0 };
         cur.layers += 1;
         const dur = this._calcDuration(id, tags);
@@ -1453,6 +1549,9 @@ export class BattleState {
         if (!p) break;
         const clean = (effectRaw || '').replace(/^(move|ability):\s*/i, '').trim();
         const id = toID(clean);
+        const starter = tags.of ? this._findPokemon(tags.of) : this._hitSource;
+        if (DELAYED_MOVES.has(id)) this._hazardBy.set(`${p.side === 'p1' ? 'p2' : 'p1'}:${id}`, p);
+        else this._rememberHarm(p, id, starter);
         const perishMatch = /^perish(\d)$/.exec(id);
         if (perishMatch) {
           const n = parseInt(perishMatch[1], 10);
@@ -1496,6 +1595,7 @@ export class BattleState {
         if (!p) break;
         const clean = (effectRaw || '').replace(/^(move|ability):\s*/i, '').trim();
         const id = toID(clean);
+        if (DELAYED_MOVES.has(id)) this._hitSource = this._hazardBy.get(`${p.side}:${id}`) || null;
         const isTrap = args.includes('[partiallytrapped]') || PARTIAL_TRAPPING_MOVES.has(id);
         if (isTrap) p.volatiles.delete('partiallytrapped');
         if (/^perish/.test(id)) p.volatiles.delete('perish');
@@ -1515,16 +1615,19 @@ export class BattleState {
 
       case '-crit': {
         this.pendingAnimEvents.push({ kind: 'crit', side: parseIdent(args[0]).side });
-        this._pushEvent({ type: 'crit', side: parseIdent(args[0]).side });
+        const hit = this._findPokemon(args[0]);
+        this._pushEvent({ type: 'crit', side: parseIdent(args[0]).side, pokemon: hit ? this._ref(hit) : null });
         break;
       }
       case '-supereffective': {
         this.pendingAnimEvents.push({ kind: 'supereffective', side: parseIdent(args[0]).side });
-        this._pushEvent({ type: 'supereffective', side: parseIdent(args[0]).side });
+        const hit = this._findPokemon(args[0]);
+        this._pushEvent({ type: 'supereffective', side: parseIdent(args[0]).side, pokemon: hit ? this._ref(hit) : null });
         break;
       }
       case '-resisted': {
-        this._pushEvent({ type: 'resisted', side: parseIdent(args[0]).side });
+        const hit = this._findPokemon(args[0]);
+        this._pushEvent({ type: 'resisted', side: parseIdent(args[0]).side, pokemon: hit ? this._ref(hit) : null });
         break;
       }
       case '-immune': {
@@ -1580,6 +1683,10 @@ export class BattleState {
         this._recordFromTag(p, tags);
         let ally = null;
         const isTrap = PARTIAL_TRAPPING_MOVES.has(effectId);
+        if (isTrap && p) this._rememberHarm(p, effectId, tags.of ? this._findPokemon(tags.of) : this._hitSource);
+        if (effectId === 'destinybond' && p && this._hitSource && this._hitSource.side !== p.side) {
+          this._koBy.set(this._hitSource, p);
+        }
         if (isTrap && p) {
           p.volatiles.set('partiallytrapped', {
             id: 'partiallytrapped',

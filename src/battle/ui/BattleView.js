@@ -28,11 +28,13 @@ import {
 } from '../teambuilder/TeamStorage.js';
 import { TeamBuilderView } from '../teambuilder/TeamBuilderView.js';
 import { bindSpriteFallbacks, resolveChainStart } from './spriteFallback.js';
-import { esc, hpColor } from './utils.js';
+import { esc, hpColor, effInfo, genderBadgeHtml, isDamagingMove, itemIconHtml, liveMove, moveEffHtml, moveMultiplier } from './utils.js';
 import { TurnQueue } from '../engine/TurnQueue.js';
-import { SpanishDex, CAT_ES, STATUS_ES, MOVE_TARGET_ES } from '../i18n/SpanishDex.js';
-import { formatEvent } from './LogFormatter.js';
-import { Stage2D } from './Stage2D.js';
+import { SpanishDex, CAT_ES, STATUS_ES, MOVE_TARGET_ES, WEATHER_ES, TERRAIN_ES, STAT_SHORT_ES } from '../i18n/SpanishDex.js';
+import { fieldTipAttrs } from '../i18n/fieldInfo.js';
+import { formatEvent, formatTurnLog } from './LogFormatter.js';
+import { Stage2D, formatTurns } from './Stage2D.js';
+import { typeColor, typeIconSvg } from './typeIcons.js';
 import { SCENARIOS_2D, getScenario2DMeta, normalizeScenarioId, pickRandomScenario } from './backdrops2d.js';
 import { MusicPlayer, MUSIC_TRACKS, MUSIC_GROUPS, getTrackMeta } from '../audio/MusicPlayer.js';
 import { SfxPlayer } from '../audio/SfxPlayer.js';
@@ -92,9 +94,7 @@ function botAiLabel(level) {
 }
 const LEGACY_SETTINGS_KEYS = ['minidex_battle_settings_v2', 'minidex_battle_settings_v1'];
 const DEFAULT_SETTINGS = {
-  scenario: 'random',
-  speed: 'normal',
-  effects2d: 'full',
+  scenario: 'stadium',
   music: 'random',
   volume: 0.1,
   muted: false,
@@ -107,6 +107,8 @@ function loadSettings() {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      delete parsed.speed;
+      delete parsed.effects2d;
       return {
         ...DEFAULT_SETTINGS,
         ...parsed,
@@ -120,7 +122,6 @@ function loadSettings() {
       const migrated = {
         ...DEFAULT_SETTINGS,
         scenario: normalizeScenarioId(legacy.scenario ?? DEFAULT_SETTINGS.scenario),
-        speed: legacy.speed ?? DEFAULT_SETTINGS.speed,
         music: legacy.music ?? DEFAULT_SETTINGS.music,
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(migrated));
@@ -176,6 +177,19 @@ function extractInitialActionFromHash() {
 }
 
 const TEAM_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+const lineSvg = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const BACK_SVG = lineSvg('M10 6l-6 6 6 6M4 12h16', 18);
+const EXIT_SVG = lineSvg('M10 4H4v16h6M9 12h11M16 8l4 4-4 4', 22);
+const MENU_SVG = lineSvg('M4 7h16M4 12h16M4 17h16', 22);
+const LOG_SVG = lineSvg('M5 4h14v16H5zM8 9h8M8 13h8M8 17h5');
+const INFO_SVG = lineSvg('M12 11v6M12 7v.5M12 3a9 9 0 100 18 9 9 0 000-18z');
+const FIGHT_SVG = lineSvg('M12 2l2.5 5.5L20 5l-2.5 5.5L22 13l-5.5 1.5L18 20l-5-3-3 5-1-6-6 1 4-4.5L3 8l6 1z', 52);
+const SWAP_SVG = lineSvg('M3 12a9 9 0 0118 0M21 12a9 9 0 01-18 0M3 12h6M15 12h6M12 9a3 3 0 100 6 3 3 0 000-6', 52);
+
+const menuSvg = (body) => `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const MENU_GEAR_SVG = menuSvg('<path fill="currentColor" fill-rule="evenodd" stroke-width="1.2" d="M10.10 4.64L10.22 1.35L13.78 1.35L13.90 4.64L15.86 5.45L18.27 3.21L20.79 5.73L18.55 8.14L19.36 10.10L22.65 10.22L22.65 13.78L19.36 13.90L18.55 15.86L20.79 18.27L18.27 20.79L15.86 18.55L13.90 19.36L13.78 22.65L10.22 22.65L10.10 19.36L8.14 18.55L5.73 20.79L3.21 18.27L5.45 15.86L4.64 13.90L1.35 13.78L1.35 10.22L4.64 10.10L5.45 8.14L3.21 5.73L5.73 3.21L8.14 5.45ZM12 8.4a3.6 3.6 0 100 7.2 3.6 3.6 0 000-7.2z"/>');
+const MENU_ONLINE_SVG = menuSvg('<circle cx="12" cy="12" r="9.6"/><ellipse cx="12" cy="12" rx="4.2" ry="9.6"/><path d="M3.4 8.6h17.2M3.4 15.4h17.2"/>');
+const MENU_FLAG_SVG = menuSvg('<path stroke-width="2.6" d="M5 3v18.5"/><path fill="currentColor" d="M5.5 4.2c4-2 7 2 13.5 0v9.6c-6.500 2-9.500-2-13.500 0z"/>');
 const GEAR_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 const GLOBE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
 const VOL_ON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
@@ -205,9 +219,12 @@ export class BattleView {
     this.busy = false;
     this.waitingChoice = false;
     this._cancellingChoice = false;
-    this._lastMovesHtml = '';
     this._lastWaitDockKey = '';
-    this.mobileTab = 'battle';
+    this._drawer = '';
+    this._dockView = 'cmd';
+    this._dockViewKey = '';
+    this._teamSel = null;
+    this._dLabels = [];
     this.screen = 'lobby';
     this.setupSection = 'online';
     this.mode = 'bot';
@@ -243,7 +260,6 @@ export class BattleView {
     this._pendingOnlineTransport = null;
     this._modalReturnFocus = null;
     this._logRenderedCount = 0;
-    this._logLastTurn = -1;
     this._logNeedsRebuild = true;
 
     this.settings = loadSettings();
@@ -265,7 +281,6 @@ export class BattleView {
     });
 
     this.turnQueue = new TurnQueue({
-      speed: this.settings.speed === 'fast' ? 0.52 : 1,
       onBeat: (lines, isVisualBeat) => {
         if (this._destroyed || !this.state) return;
         const hasReq = lines.some((l) => l.startsWith('|request|'));
@@ -388,52 +403,40 @@ export class BattleView {
         <section class="bt-tb-screen" id="bt-teambuilder" hidden></section>
 
         <div class="bt-battle-screen" id="bt-battle-screen" hidden>
+          <div class="bt-layout">
+            <section class="bt-main-col" id="bt-main-panel" aria-label="Combate">
+              <div class="bt-stage-host" id="bt-stage-host"></div>
+              <div class="bt-dock" id="bt-dock"></div>
+            </section>
+          </div>
+
           <header class="bt-toolbar">
-            <div class="bt-tb-left">
-              <button type="button" class="bt-tb-back" id="bt-back-lobby" aria-label="Volver a la configuración" title="Volver">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-                <span>Volver</span>
-              </button>
-              <span class="bt-tb-div" aria-hidden="true"></span>
-              <div class="bt-title-grp">
-                <h1 id="bt-title">Gen 9 Individual 6v6</h1>
-              </div>
+            <div class="bt-quick">
+              <button type="button" class="bt-tb-back" id="bt-back-lobby" aria-label="Volver a la configuración" title="Volver">${EXIT_SVG}</button>
+              <button type="button" id="bt-menu-btn" data-drawer="menu" aria-label="Menú del combate" title="Menú" aria-expanded="false" aria-controls="bt-menu">${MENU_SVG}</button>
+              <button type="button" class="bt-mute-btn" id="bt-mute-btn" aria-label="Silenciar música"></button>
             </div>
-            <div class="bt-actions">
-              <div class="bt-audio-ctl" title="Música de combate">
-                <button type="button" class="bt-mute-btn" id="bt-mute-btn" aria-label="Silenciar música"></button>
-                <input type="range" id="bt-vol-slider" min="0" max="100" step="1" aria-label="Volumen de la música">
-              </div>
-              <div class="bt-tb-seg">
-                <button type="button" class="bt-tb-btn bt-online-btn" id="bt-online-btn" aria-haspopup="dialog">${GLOBE_SVG}<span>Online</span></button>
-                <button type="button" class="bt-tb-btn" id="bt-settings-btn" aria-haspopup="dialog">${GEAR_SVG}<span>Ajustes</span></button>
-              </div>
-              <div class="bt-tb-match">
-                <button type="button" class="bt-tb-btn danger" id="bt-forfeit">Rendirse</button>
-                <button type="button" class="bt-tb-btn primary" id="bt-new">Nuevo combate</button>
-              </div>
+            <h1 id="bt-title">Gen 9 Individual 6v6</h1>
+            <div class="bt-side-btns">
+              <button type="button" data-drawer="info" aria-label="Información de combate" aria-expanded="false" aria-controls="bt-info-panel"><i>${INFO_SVG}</i><span>Info. combate</span></button>
+              <button type="button" data-drawer="log" aria-label="Registro de turnos" aria-expanded="false" aria-controls="bt-log-panel"><i>${LOG_SVG}</i><span>Registro</span></button>
+            </div>
+            <div class="bt-menu" id="bt-menu" hidden>
+              <label class="bt-menu-vol"><span>Música</span><output id="bt-vol-pct"></output><input type="range" id="bt-vol-slider" min="0" max="100" step="1" aria-label="Volumen de la música"></label>
+              <button type="button" class="bt-cbtn" id="bt-settings-btn" aria-haspopup="dialog">${MENU_GEAR_SVG}<span>Ajustes</span></button>
+              <button type="button" class="bt-cbtn" id="bt-online-btn" aria-haspopup="dialog">${MENU_ONLINE_SVG}<span>Online</span></button>
+              <button type="button" class="bt-cbtn danger" id="bt-forfeit">${MENU_FLAG_SVG}<span>Rendirse</span></button>
             </div>
           </header>
 
-          <div class="bt-mobile-tabs" role="tablist">
-            <button type="button" class="on" data-tab="battle" role="tab" aria-selected="true" aria-controls="bt-main-panel">Combate</button>
-            <button type="button" data-tab="log" role="tab" aria-selected="false" aria-controls="bt-log-panel">Registro <span class="bt-log-cnt" id="bt-log-cnt">0</span></button>
-          </div>
-
-          <div class="bt-layout" data-tab="battle">
-            <section class="bt-main-col" id="bt-main-panel" role="tabpanel">
-              <div class="bt-stage-host" id="bt-stage-host"></div>
-              <div class="bt-dock cr" id="bt-dock"></div>
-            </section>
-
-            <aside class="bt-log-col cr" id="bt-log-panel" role="tabpanel" aria-label="Registro de combate">
-              <div class="bt-log-hd">
-                <span class="eyb">Registro</span>
-                <span class="bt-log-hint">Hover · fichas</span>
-              </div>
-              <div class="bt-log-body" id="bt-log-body" role="log" aria-live="off"></div>
-            </aside>
-          </div>
+          <aside class="bt-drawer" id="bt-info-panel" aria-label="Información de combate" hidden>
+            <div class="bt-drawer-hd"><h2>Info. de combate</h2><button type="button" data-drawer-close aria-label="Cerrar información">×</button></div>
+            <div class="bt-info-body" id="bt-info-body"></div>
+          </aside>
+          <aside class="bt-drawer" id="bt-log-panel" aria-label="Registro de combate" hidden>
+            <div class="bt-drawer-hd"><h2>Registro</h2><button type="button" data-drawer-close aria-label="Cerrar registro">×</button></div>
+            <div class="bt-log-body" id="bt-log-body" role="log" aria-live="off"></div>
+          </aside>
         </div>
 
         <div class="bt-settings-backdrop" id="bt-online-modal" hidden>
@@ -468,16 +471,15 @@ export class BattleView {
     this.stageHost = this.container.querySelector('#bt-stage-host');
     this.dockEl = this.container.querySelector('#bt-dock');
     this.logBody = this.container.querySelector('#bt-log-body');
-    this.layoutEl = this.container.querySelector('.bt-layout');
+    this.infoBody = this.container.querySelector('#bt-info-body');
     this.titleEl = this.container.querySelector('#bt-title');
     this.onlineBtn = this.container.querySelector('#bt-online-btn');
     this.onlineModal = this.container.querySelector('#bt-online-modal');
     this.onlineBody = this.container.querySelector('#bt-online-body');
-    this.newBtn = this.container.querySelector('#bt-new');
     this.forfeitBtn = this.container.querySelector('#bt-forfeit');
-    this.logCntEl = this.container.querySelector('#bt-log-cnt');
     this.settingsModal = this.container.querySelector('#bt-settings-modal');
     this.settingsBody = this.container.querySelector('#bt-settings-body');
+    this.settingsTitle = this.container.querySelector('#bt-settings-title');
     this.muteBtn = this.container.querySelector('#bt-mute-btn');
     this.volSlider = this.container.querySelector('#bt-vol-slider');
 
@@ -518,7 +520,10 @@ export class BattleView {
         : (this.settingsModal && !this.settingsModal.hidden)
           ? this.settingsModal
           : null;
-      if (!openModal) return;
+      if (!openModal) {
+        if (e.key === 'Escape' && this.screen === 'battle') this._handleBattleEscape();
+        return;
+      }
       if (e.key === 'Escape') {
         if (openModal === this.onlineModal) this._closeOnlineModal();
         else this._closeSettings();
@@ -541,38 +546,55 @@ export class BattleView {
     };
     document.addEventListener('keydown', this._onEscSettings);
 
-    this.newBtn?.addEventListener('click', () => {
-      if (this.mode === 'online') {
-        this._leaveOnlineRoom({ startBot: false });
-      } else {
-        this.startNewBattle();
-      }
-    });
     this.forfeitBtn?.addEventListener('click', () => {
       if (!this.state || this.state.ended) return;
       if (this.mode === 'online' && this.online.status !== 'connected') return;
       this.transport?.forfeit();
     });
 
-    this.container.querySelector('.bt-mobile-tabs')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-tab]');
-      if (!btn) return;
-      this.mobileTab = btn.dataset.tab;
-      this.layoutEl.dataset.tab = this.mobileTab;
-      this.container.querySelectorAll('.bt-mobile-tabs button').forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle('on', active);
-        b.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
+    this.battleScreenEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-drawer-close]')) {
+        this._setDrawer('');
+        return;
+      }
+      const toggle = e.target.closest('[data-drawer]');
+      if (toggle) {
+        this._setDrawer(this._drawer === toggle.dataset.drawer ? '' : toggle.dataset.drawer);
+      } else if (this._drawer === 'menu' && (!e.target.closest('.bt-menu') || e.target.closest('.bt-menu button'))) {
+        this._setDrawer('');
+      }
     });
 
     this.dockEl.addEventListener('pointerdown', (e) => {
       this._lastPointerType = e.pointerType || 'mouse';
-      if (!e.target.closest('button[data-move-slot], button[data-switch-slot]')) {
+      if (!e.target.closest('button[data-move-slot]')) {
         this._clearTouchArmed();
       }
     }, { capture: true });
     this.dockEl.addEventListener('click', (e) => this._handleDockClick(e));
+  }
+
+  _setDrawer(name) {
+    const prev = this._drawer;
+    this._drawer = name;
+    const panels = { menu: '#bt-menu', info: '#bt-info-panel', log: '#bt-log-panel' };
+    for (const [key, sel] of Object.entries(panels)) {
+      const panel = this.battleScreenEl.querySelector(sel);
+      if (panel) panel.hidden = key !== name;
+      this.battleScreenEl.querySelector(`[data-drawer="${key}"]`)?.setAttribute('aria-expanded', key === name ? 'true' : 'false');
+    }
+    this.tooltip?.hide();
+    if (name === 'log') this.logBody.scrollTop = this.logBody.scrollHeight;
+    if (name) this.battleScreenEl.querySelector(`${panels[name]} [data-drawer-close]`)?.focus({ preventScroll: true });
+    else if (prev) this.battleScreenEl.querySelector(`[data-drawer="${prev}"]`)?.focus({ preventScroll: true });
+  }
+
+  _handleBattleEscape() {
+    if (this._drawer) {
+      this._setDrawer('');
+      return;
+    }
+    this.dockEl.querySelector('[data-nav="cmd"], #bt-tgt-cancel, #bt-dbl-back')?.click();
   }
 
   _countEvents() {
@@ -615,6 +637,9 @@ export class BattleView {
       : `Silenciar música: ${trackLabel}${gestureHint}`;
     this.muteBtn.setAttribute('aria-label', muted ? 'Activar música' : 'Silenciar música');
     this.volSlider.value = String(volPct);
+    this.volSlider.style.setProperty('--v', `${volPct}%`);
+    const volPctEl = this.container.querySelector('#bt-vol-pct');
+    if (volPctEl) volPctEl.textContent = muted ? 'Silenciada' : `${volPct}%`;
 
     const setMute = this.settingsBody?.querySelector('#bt-set-mute');
     const setVol = this.settingsBody?.querySelector('#bt-set-vol');
@@ -625,6 +650,7 @@ export class BattleView {
       setMute.setAttribute('aria-label', muted ? 'Activar música' : 'Silenciar música');
     }
     if (setVol && document.activeElement !== setVol) setVol.value = String(volPct);
+    setVol?.style.setProperty('--v', `${volPct}%`);
     if (setVolLbl) setVolLbl.textContent = `${volPct}%`;
 
     const sfxMuted = Boolean(this.settings.sfxMuted) || this.settings.sfxVolume <= 0;
@@ -638,14 +664,16 @@ export class BattleView {
       setSfxMute.setAttribute('aria-label', sfxMuted ? 'Activar efectos y gritos' : 'Silenciar efectos y gritos');
     }
     if (setSfxVol && document.activeElement !== setSfxVol) setSfxVol.value = String(sfxPct);
+    setSfxVol?.style.setProperty('--v', `${sfxPct}%`);
     if (setSfxLbl) setSfxLbl.textContent = `${sfxPct}%`;
+    const musicNow = this.settingsBody?.querySelector('#bs-music-now');
+    if (musicNow) musicNow.textContent = activeMeta ? `Suena: ${activeMeta.label}` : '';
   }
 
   _initStage() {
     this.stage?.destroy();
     this.stage = new Stage2D(this.stageHost, this.dex, {
       scenarioId: this.activeScenarioId,
-      effects2d: this.settings.effects2d || 'full',
     });
   }
 
@@ -687,6 +715,93 @@ export class BattleView {
 
   _renderSettings() {
     if (!this.settingsBody) return;
+    const inBattle = this.screen === 'battle';
+    this.settingsModal.classList.toggle('in-battle', inBattle);
+    this.settingsTitle.textContent = inBattle ? 'Ajustes' : 'Ajustes del combate';
+    const scrollTop = this.settingsBody.querySelector('.bs-panel')?.scrollTop || 0;
+    const focused = this.settingsBody.contains(document.activeElement) ? document.activeElement : null;
+    const focusSel = ['data-track', 'data-scen']
+      .filter((a) => focused?.hasAttribute(a))
+      .map((a) => `[${a}="${focused.getAttribute(a)}"]`)[0] || (focused?.id ? `#${focused.id}` : '');
+
+    this.settingsBody.innerHTML = inBattle ? this._battleSettingsHtml() : this._lobbySettingsHtml();
+    this._bindSettings();
+    this._syncAudioUi();
+
+    const panel = this.settingsBody.querySelector('.bs-panel');
+    if (panel) panel.scrollTop = scrollTop;
+    if (focusSel) this.settingsBody.querySelector(focusSel)?.focus({ preventScroll: true });
+  }
+
+  _battleSettingsHtml() {
+    return `
+      <div class="bs-panel">
+        <section class="bs-sec bs-sound" aria-label="Sonido">${this._battleSoundHtml()}</section>
+        <section class="bs-sec bs-scene-sec" aria-labelledby="bs-scene-h">${this._battleSceneHtml()}</section>
+        <section class="bs-sec bs-music-sec" aria-labelledby="bs-music-h">${this._battleMusicHtml()}</section>
+      </div>`;
+  }
+
+  _battleSceneHtml() {
+    const randomOn = this.settings.scenario === 'random';
+    const cards = SCENARIOS_2D.filter((sc) => sc.id !== 'random').map((sc) => {
+      const on = this.settings.scenario === sc.id;
+      const now = randomOn && sc.id === this.activeScenarioId;
+      return `
+        <button type="button" class="bs-scene${on ? ' on' : ''}${now ? ' now' : ''}" data-scen="${sc.id}" aria-pressed="${on}" title="${esc(sc.name)}">
+          <span class="bs-thumb" style="background:${sc.fallback}"><img src="${esc(sc.bgUrl)}" alt="" loading="lazy"></span>
+          <b>${esc(sc.name)}</b>
+        </button>`;
+    }).join('');
+    return `
+      <div class="bs-hd">
+        <h3 id="bs-scene-h">Escenario</h3>
+        <button type="button" class="bs-pill${randomOn ? ' on' : ''}" data-scen="random" aria-pressed="${randomOn}">Aleatorio</button>
+      </div>
+      <div class="bs-scenes">${cards}</div>`;
+  }
+
+  _battleMusicHtml() {
+    const randomOn = this.settings.music === 'random';
+    const pill = (id, label, title) => {
+      const on = this.settings.music === id;
+      const ok = this.music.hasSource(id);
+      return `<button type="button" class="bs-pill${on ? ' on' : ''}" data-track="${id}" aria-pressed="${on}" title="${esc(ok ? title : 'Sin archivo de audio')}" ${ok ? '' : 'disabled'}>${esc(label)}</button>`;
+    };
+    const rows = MUSIC_GROUPS.map((grp) => {
+      const [gen, region] = grp.label.includes(' · ') ? grp.label.split(' · ') : ['', grp.label];
+      const on = this.settings.music === grp.trainerId || (grp.gymId && this.settings.music === grp.gymId);
+      return `
+        <div class="bs-track${on ? ' on' : ''}">
+          <span class="bs-gen">${gen ? esc(gen.replace('Gen ', '')) : '★'}</span>
+          <b>${esc(region)}</b>
+          <div class="bs-pills">
+            ${pill(grp.trainerId, 'Entrenador', `Vs. Entrenador · ${region}`)}
+            ${grp.gymId ? pill(grp.gymId, grp.gymLabel || 'Líder', grp.gymTitle) : ''}
+          </div>
+        </div>`;
+    }).join('');
+    return `
+      <div class="bs-hd">
+        <h3 id="bs-music-h">Música</h3>
+        <small id="bs-music-now"></small>
+        <button type="button" class="bs-pill${randomOn ? ' on' : ''}" data-track="random" aria-pressed="${randomOn}">Aleatoria</button>
+      </div>
+      <div class="bs-tracks">${rows}</div>`;
+  }
+
+  _battleSoundHtml() {
+    const row = (name, key, label) => `
+      <div class="bs-vol">
+        <button type="button" class="bs-mute" id="bt-set-${key}mute"></button>
+        <b>${name}</b>
+        <input type="range" id="bt-set-${key}vol" min="0" max="100" step="1" aria-label="Volumen de ${name.toLowerCase()}">
+        <output id="bt-set-${label}"></output>
+      </div>`;
+    return row('Música', '', 'vol-lbl') + row('Efectos y gritos', 'sfx-', 'sfx-lbl');
+  }
+
+  _lobbySettingsHtml() {
     const activeMeta = getScenario2DMeta(this.activeScenarioId);
     const scenOptions = SCENARIOS_2D.map((sc) => {
       const selected = this.settings.scenario === sc.id ? 'selected' : '';
@@ -736,7 +851,7 @@ export class BattleView {
       `;
     }).join('');
 
-    this.settingsBody.innerHTML = `
+    return `
       <div class="bt-set-row bt-sc-picker">
         <div class="bt-sc-picker-info">
           ${scenPreview}
@@ -787,30 +902,11 @@ export class BattleView {
         </div>
         <div class="bt-sc-grid">${musicCards}</div>
       </div>
-
-      <div class="bt-set-row">
-        <div>
-          <b>Velocidad de animaciones</b>
-        </div>
-        <div class="sw2">
-          <button type="button" data-speed="normal" class="${this.settings.speed === 'normal' ? 'on' : ''}" aria-pressed="${this.settings.speed === 'normal' ? 'true' : 'false'}">Normal</button>
-          <button type="button" data-speed="fast" class="${this.settings.speed === 'fast' ? 'on' : ''}" aria-pressed="${this.settings.speed === 'fast' ? 'true' : 'false'}">Rápida</button>
-        </div>
-      </div>
-
-      <div class="bt-set-row">
-        <div>
-          <b>Efectos de combate 2D</b>
-        </div>
-        <div class="sw2">
-          <button type="button" data-fx2d="full" class="${(this.settings.effects2d || 'full') === 'full' ? 'on' : ''}" aria-pressed="${(this.settings.effects2d || 'full') === 'full' ? 'true' : 'false'}">Completos</button>
-          <button type="button" data-fx2d="simple" class="${this.settings.effects2d === 'simple' ? 'on' : ''}" aria-pressed="${this.settings.effects2d === 'simple' ? 'true' : 'false'}">Sencillos</button>
-        </div>
-      </div>
     `;
+  }
 
-    this.settingsBody.querySelector('#bt-set-scenario')?.addEventListener('change', (e) => {
-      const next = e.target.value;
+  _bindSettings() {
+    const pickScenario = (next) => {
       this.settings.scenario = next;
       saveSettings(this.settings);
       this.activeScenarioId = next === 'random'
@@ -818,8 +914,12 @@ export class BattleView {
         : next;
       this.stage?.setScenario?.(this.activeScenarioId);
       this._renderSettings();
-    });
+    };
 
+    this.settingsBody.querySelector('#bt-set-scenario')?.addEventListener('change', (e) => pickScenario(e.target.value));
+    this.settingsBody.querySelectorAll('[data-scen]').forEach((btn) => {
+      btn.addEventListener('click', () => pickScenario(btn.dataset.scen));
+    });
     this.settingsBody.querySelector('#bt-set-sc-reroll')?.addEventListener('click', () => {
       this.activeScenarioId = pickRandomScenario(this.activeScenarioId);
       this.stage?.setScenario?.(this.activeScenarioId);
@@ -870,28 +970,10 @@ export class BattleView {
       this.sfx.setMuted(this.settings.sfxMuted);
       this._syncAudioUi();
     });
-
-    this.settingsBody.querySelectorAll('[data-speed]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.settings.speed = btn.dataset.speed;
-        saveSettings(this.settings);
-        this.turnQueue.setSpeed(this.settings.speed === 'fast' ? 0.52 : 1);
-        this._renderSettings();
-      });
-    });
-
-    this.settingsBody.querySelectorAll('[data-fx2d]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.settings.effects2d = btn.dataset.fx2d;
-        saveSettings(this.settings);
-        this.stage?.setEffectsLevel?.(this.settings.effects2d);
-        this._renderSettings();
-      });
-    });
   }
 
   _syncToolbarUi() {
-    if (!this.titleEl || !this.onlineBtn || !this.newBtn) return;
+    if (!this.titleEl || !this.onlineBtn) return;
     const shortLabels = {
       gen9championsregmdvgc: 'Champions VGC 4v4',
       gen9championsregmd: 'Champions 3v3',
@@ -909,7 +991,6 @@ export class BattleView {
       const shortTitle = shortFormatTitle(o.formatId, o.teamMode);
       const sTxt = this._seriesScoreText(o.series);
       const sSuffix = sTxt ? ` · ${sTxt}` : '';
-      this.newBtn.textContent = 'Salir de sala';
       if (o.status === 'connected') {
         this.titleEl.innerHTML = `Online · ${esc(shortTitle)}<span class="bt-title-sub">· Sala ${esc(o.roomCode)}${esc(sSuffix)}</span>`;
         this.onlineBtn.innerHTML = `<span class="bt-online-dot on"></span><span>Sala ${esc(o.roomCode)}</span>`;
@@ -925,14 +1006,13 @@ export class BattleView {
         this.onlineBtn.innerHTML = `<span class="bt-online-dot off"></span><span>Desconectado</span>`;
       } else {
         this.titleEl.innerHTML = `Online<span class="bt-title-sub">· Salas privadas</span>`;
-        this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
+        this.onlineBtn.innerHTML = `${MENU_ONLINE_SVG}<span>Online</span>`;
       }
     } else {
       const botFmtId = this._botConfig?.formatId || 'gen9randombattle';
       const shortTitle = shortFormatTitle(botFmtId, this._botConfig?.teamMode);
       this.titleEl.textContent = shortTitle;
-      this.onlineBtn.innerHTML = `${GLOBE_SVG}<span>Online</span>`;
-      this.newBtn.textContent = 'Nuevo combate';
+      this.onlineBtn.innerHTML = `${MENU_ONLINE_SVG}<span>Online</span>`;
     }
     if (this.forfeitBtn && this.state) {
       this.forfeitBtn.disabled = this.state.ended || (this.mode === 'online' && this.online.status !== 'connected');
@@ -1051,7 +1131,6 @@ export class BattleView {
     this.megaArmed = false;
     this._tpSelection = [];
     this.stage?.setPreviewSelection?.([], 0);
-    this._lastMovesHtml = '';
     this._needTeamInfo = null;
     this.online = this._emptyOnlineState();
     this._closeOnlineModal();
@@ -1234,7 +1313,7 @@ export class BattleView {
         <div class="bt-setup-top bt-zen-head">
           <button type="button" class="btn bt-btn-ghost bt-back-btn" id="bt-setup-home">← Inicio</button>
           <h2 class="bt-zen-title">${isBotSection ? 'Combate contra Bot' : 'Sala Online'}</h2>
-          <button type="button" class="btn bt-btn-ghost bt-gear-btn" id="bt-lobby-settings" aria-haspopup="dialog">${GEAR_SVG}<span>Ajustes</span></button>
+          <button type="button" class="btn bt-btn-ghost bt-gear-btn" id="bt-lobby-settings" aria-haspopup="dialog" aria-label="Ajustes">${GEAR_SVG}<span>Ajustes</span></button>
         </div>
         ${contentHtml}
       </div>
@@ -1459,6 +1538,7 @@ export class BattleView {
 
   _renderOnlineModal() {
     if (!this.onlineBody) return;
+    this.onlineModal.classList.toggle('in-battle', this.screen === 'battle');
     const o = this.online;
     const safeName = esc(this.trainerName);
     const errBox = o.error ? `<div class="bt-online-err" role="alert">${esc(o.error)}</div>` : '';
@@ -1827,14 +1907,12 @@ export class BattleView {
     this.busy = false;
     this.waitingChoice = false;
     this._cancellingChoice = false;
-    this._lastMovesHtml = '';
     this.online.rematch = 'idle';
     this.online.opponentReady = false;
     this.online.hostName = hostName;
     this.online.guestName = guestName;
     this._lastCalloutEventCount = 0;
     this._logRenderedCount = 0;
-    this._logLastTurn = -1;
     this._logNeedsRebuild = true;
     this.stage?.clearCallouts?.();
 
@@ -2227,7 +2305,6 @@ export class BattleView {
     this.mode = 'bot';
     this.waitingChoice = false;
     this._cancellingChoice = false;
-    this._lastMovesHtml = '';
     if (!keepOnlineState) {
       this.online = this._emptyOnlineState();
     }
@@ -2253,7 +2330,6 @@ export class BattleView {
     this.busy = false;
     this._lastCalloutEventCount = 0;
     this._logRenderedCount = 0;
-    this._logLastTurn = -1;
     this._logNeedsRebuild = true;
     this.stage?.clearCallouts?.();
     this.state = new BattleState('p1');
@@ -2310,6 +2386,7 @@ export class BattleView {
     this._clearTouchArmed();
     this._dChoices = [];
     this._dSlot = 0;
+    this._dLabels = [];
     this._dPendingMove = null;
     this._dMegaSlot = null;
     this._dTeraSlot = null;
@@ -2365,6 +2442,7 @@ export class BattleView {
   }
 
   _commitDoublesSlotChoice(slotIdx, choiceStr, { mega = false, tera = false } = {}) {
+    this._dLabels[slotIdx] = this._choiceLabel(slotIdx, choiceStr);
     this._dChoices[slotIdx] = choiceStr;
     if (mega) this._dMegaSlot = slotIdx;
     if (tera) this._dTeraSlot = slotIdx;
@@ -2404,6 +2482,20 @@ export class BattleView {
     this.transport?.sendChoice(fullChoice, this.state?.requestSeq);
   }
 
+  _choiceLabel(slotIdx, choiceStr) {
+    const s = this.state;
+    const nameOf = (p) => (p ? this.dex.speciesName(p.species) : '');
+    const who = nameOf(s.getMyActive(slotIdx));
+    const sw = /^switch (\d+)/.exec(choiceStr);
+    if (sw) return `${who}: cambio por ${nameOf(s.getMySide()?.pokemon?.[Number(sw[1]) - 1])}`;
+    const mv = /^move (\d+)(?: ([+-]\d))?/.exec(choiceStr);
+    if (!mv) return '';
+    const reqMove = s.request?.active?.[slotIdx]?.moves?.[Number(mv[1]) - 1];
+    const num = Number(mv[2]) || 0;
+    const target = num > 0 ? s.getFoeActive(num - 1) : num < 0 ? s.getMyActive(-num - 1) : null;
+    return `${who}: ${this.dex.moveName(reqMove?.id || reqMove?.move || '')}${target ? ` → ${nameOf(target)}` : ''}`;
+  }
+
   _undoDoublesSlot() {
     if (!this.state?.isDoubles()) return;
     if (this._dPendingMove) {
@@ -2425,9 +2517,73 @@ export class BattleView {
     }
   }
 
+  _motionOff() {
+    return document.documentElement.classList.contains('no-gl')
+      || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  _clearDockEnter() {
+    clearTimeout(this._dockEnterTimer);
+    this._dockEnterTimer = null;
+    if (this.dockEl) delete this.dockEl.dataset.enter;
+  }
+
+  _playDockEnter(kind) {
+    this._clearDockEnter();
+    if (this._motionOff()) return;
+    this.dockEl.dataset.enter = kind;
+    this._dockEnterTimer = setTimeout(() => {
+      this._clearDockEnter();
+      if (this._destroyed || !window.matchMedia?.('(hover: hover)').matches) return;
+      const hovered = this.dockEl.querySelector('[data-tip-kind]:hover');
+      if (hovered) this.tooltip.showFor(hovered, false);
+    }, kind === 'sheet' ? 260 : 520);
+  }
+
+  _playDockExit(nav) {
+    if (this._motionOff()) return;
+    this.battleScreenEl.querySelectorAll('.bt-dock-ghost').forEach((el) => el.remove());
+    const cmds = this.dockEl.dataset.view === 'cmd' ? this.dockEl.querySelector('.bt-cmds') : null;
+    if (!cmds) return;
+    const r = cmds.getBoundingClientRect();
+    const ghost = cmds.cloneNode(true);
+    ghost.classList.add('bt-dock-ghost');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    ghost.style.left = `${r.left}px`;
+    ghost.style.top = `${r.top}px`;
+    ghost.style.width = `${r.width}px`;
+    ghost.querySelectorAll('[data-nav]').forEach((btn) => {
+      btn.classList.toggle('hit', btn.dataset.nav === nav.dataset.nav);
+      btn.removeAttribute('data-nav');
+    });
+    this.battleScreenEl.append(ghost);
+    setTimeout(() => ghost.remove(), 560);
+  }
+
   _handleDockClick(e) {
     if (!this.state || this.state.ended || this.busy || this.waitingChoice) return;
     if (this.mode === 'online' && this.online.status !== 'connected') return;
+
+    const nav = e.target.closest('button[data-nav]');
+    if (nav) {
+      this._playDockExit(nav);
+      this._dockView = nav.dataset.nav;
+      this._teamSel = null;
+      this.tooltip.hide();
+      this._renderDock();
+      if (e.detail === 0) this.dockEl.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+      return;
+    }
+
+    const teamSel = e.target.closest('button[data-team-sel]');
+    if (teamSel) {
+      this._teamSel = Number(teamSel.dataset.teamSel);
+      this.tooltip.hide();
+      this._renderDock();
+      this.dockEl.querySelector(`[data-team-sel="${this._teamSel}"]`)?.focus({ preventScroll: true });
+      return;
+    }
 
     const backBtn = e.target.closest('#bt-dbl-back');
     if (backBtn) {
@@ -2521,17 +2677,6 @@ export class BattleView {
     const swBtn = e.target.closest('button[data-switch-slot]');
     if (swBtn && !swBtn.disabled) {
       const slot = swBtn.dataset.switchSlot;
-      if (isTouch) {
-        const armKey = `sw:${curSlot}:${slot}`;
-        if (this._touchArmedKey !== armKey) {
-          this._clearTouchArmed();
-          this._touchArmedKey = armKey;
-          swBtn.classList.add('touch-armed');
-          this.tooltip.showFor(swBtn, true);
-          return;
-        }
-        this._clearTouchArmed();
-      }
       if (isDoubles) {
         this._commitDoublesSlotChoice(curSlot, `switch ${slot}`);
         return;
@@ -2552,60 +2697,55 @@ export class BattleView {
     this.stage?.render(this.state);
     this._renderDock();
     this._renderLog();
+    this._renderInfo();
     this.tooltip?.refresh?.();
   }
 
-  _renderActiveInfoStrip(slot = 0) {
-    const selfAct = this.state.getMyActive(slot) || this.state.getMyActive(0);
-    const isDoubles = this.state.isDoubles();
-    const foes = isDoubles
-      ? [this.state.getFoeActive(0), this.state.getFoeActive(1)].filter((p) => p && !p.fainted)
-      : [this.state.getFoeActive(0)].filter(Boolean);
-    const selfChips = [];
-    const foeChips = [];
+  _renderInfo() {
+    if (!this.state || !this.infoBody) return;
+    const s = this.state;
+    const isDoubles = s.isDoubles();
+    const row = (label, value, tip = '') => `<div class="bt-info-row${tip ? ' has-tip' : ''}"${tip ? ` tabindex="0" ${tip}` : ''}><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+    const sec = (title, rows, cls = '') => `<section class="bt-info-sec ${cls}"><h3>${esc(title)}</h3>${rows.join('')}</section>`;
+    const turns = (eff) => formatTurns(eff).replace(/^ · /, '') || 'Activo';
 
-    if (selfAct) {
-      if (selfAct.ability) {
-        selfChips.push(
-          `<span class="bt-info-chip self" tabindex="0" data-tip-kind="ability" data-tip-id="${esc(selfAct.abilityId)}">` +
-          `<small>Tu habilidad</small><b>${esc(this.dex.abilityName(selfAct.ability))}</b></span>`
-        );
-      }
-      if (selfAct.item) {
-        selfChips.push(
-          `<span class="bt-info-chip self" tabindex="0" data-tip-kind="item" data-tip-id="${esc(selfAct.itemId)}">` +
-          `<small>Tu objeto</small><b>${esc(this.dex.itemName(selfAct.item))}</b></span>`
-        );
-      }
-    }
+    const field = [];
+    if (s.weather) field.push(row(WEATHER_ES[s.weather.id]?.name || s.weather.name, turns(s.weather), fieldTipAttrs(s.weather.id)));
+    if (s.terrain) field.push(row(TERRAIN_ES[s.terrain.id]?.name || s.terrain.name, turns(s.terrain), fieldTipAttrs(s.terrain.id)));
+    for (const pw of s.pseudoWeather.values()) field.push(row(this.dex.conditionName(pw.id || pw.name), turns(pw), fieldTipAttrs(pw.id)));
+    if (!field.length) field.push(row('Clima y terreno', 'Sin efectos'));
 
-    for (let i = 0; i < foes.length; i++) {
-      const foeAct = foes[i];
-      const prefix = isDoubles && foes.length > 1 ? `${this.dex.speciesName(foeAct.species)} · ` : '';
-      foeChips.push(
-        foeAct.ability
-          ? `<span class="bt-info-chip foe" tabindex="0" data-tip-kind="ability" data-tip-id="${esc(foeAct.abilityId)}">` +
-            `<small>${esc(prefix)}Hab. rival</small><b>${esc(this.dex.abilityName(foeAct.ability))}</b></span>`
-          : `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
-            `<small>${esc(prefix)}Hab. rival</small><b>Sin revelar</b></span>`
-      );
-      foeChips.push(
-        foeAct.item
-          ? `<span class="bt-info-chip foe" tabindex="0" data-tip-kind="item" data-tip-id="${esc(foeAct.itemId)}">` +
-            `<small>${esc(prefix)}Obj. rival</small><b>${esc(this.dex.itemName(foeAct.item))}</b></span>`
-          : foeAct.itemConsumed && foeAct.lastItemAction
-            ? `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="item" data-tip-id="${esc(foeAct.lastItemAction.toLowerCase().replace(/[^a-z0-9]/g, ''))}">` +
-              `<small>${esc(prefix)}Obj. rival</small><b>Usó ${esc(this.dex.itemName(foeAct.lastItemAction))}</b></span>`
-            : `<span class="bt-info-chip foe dim" tabindex="0" data-tip-kind="pokemon" data-tip-side="${foeAct.side}" data-tip-species="${esc(foeAct.species)}">` +
-              `<small>${esc(prefix)}Obj. rival</small><b>Sin revelar</b></span>`
-      );
-    }
-
-    if (!selfChips.length && !foeChips.length) return '';
-    return `<div class="bt-info-strip">` +
-      (selfChips.length ? `<div class="bt-info-grp">${selfChips.join('')}</div>` : '') +
-      (foeChips.length ? `<div class="bt-info-grp">${foeChips.join('')}</div>` : '') +
-      `</div>`;
+    const sideRows = (side, sideId) => Object.values(side?.conditions || {}).map((c) => row(
+      this.dex.conditionName(c.id || c.name),
+      c.minLeft == null ? (c.layers > 1 ? `×${c.layers}` : 'Activo') : turns(c),
+      fieldTipAttrs(c.id, sideId),
+    ));
+    const pokeSec = (p, isSelf) => {
+      const tipPoke = `data-tip-kind="pokemon" data-tip-side="${esc(p.side)}" data-tip-species="${esc(p.species)}"`;
+      const ability = p.ability
+        ? row('Habilidad', this.dex.abilityName(p.ability), `data-tip-kind="ability" data-tip-id="${esc(p.abilityId)}"`)
+        : row('Habilidad', isSelf ? '—' : 'Sin revelar', tipPoke);
+      const usedId = String(p.lastItemAction || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const item = p.item
+        ? row('Objeto', this.dex.itemName(p.item), `data-tip-kind="item" data-tip-id="${esc(p.itemId)}"`)
+        : p.itemConsumed && p.lastItemAction
+          ? row('Objeto', `Usó ${this.dex.itemName(p.lastItemAction)}`, `data-tip-kind="item" data-tip-id="${esc(usedId)}"`)
+          : row('Objeto', isSelf ? 'Ninguno' : 'Sin revelar', tipPoke);
+      return sec(this.dex.speciesName(p.species), [ability, item], isSelf ? 'self' : 'foe');
+    };
+    const actives = (get) => (isDoubles ? [get(0), get(1)] : [get(0)]).filter((p) => p && !p.fainted);
+    const mineCond = sideRows(s.getMySide(), 'self');
+    const foeCond = sideRows(s.getFoeSide(), 'foe');
+    const html = [
+      sec('Campo', field),
+      mineCond.length ? sec('Tu lado', mineCond, 'self') : '',
+      foeCond.length ? sec('Lado rival', foeCond, 'foe') : '',
+      ...actives((i) => s.getMyActive(i)).map((p) => pokeSec(p, true)),
+      ...actives((i) => s.getFoeActive(i)).map((p) => pokeSec(p, false)),
+    ].join('');
+    if (html === this._lastInfoHtml) return;
+    this._lastInfoHtml = html;
+    this.infoBody.innerHTML = html;
   }
 
   _uiSpriteImgHtml(speciesName, shiny = false, alt = '') {
@@ -2615,61 +2755,143 @@ export class BattleView {
     return `<img src="${esc(src)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" alt="${esc(alt)}" loading="lazy">`;
   }
 
-  _buildSwitchBarHtml(myPokeList, { forceSwitch = false, trapped = false, disabledAll = false, usedSlots = null, reviving = false } = {}) {
-    if (!myPokeList?.length) return '';
-    const switchBtns = myPokeList.map((p, idx) => {
-      const esName = this.dex.speciesName(p.species);
-      const imgHtml = this._uiSpriteImgHtml(p.species, p.shiny, '');
-      const alreadyPicked = Boolean(usedSlots?.has(idx + 1));
-      const canSwitch = reviving
-        ? (!disabledAll && !alreadyPicked && !p.active && p.fainted)
-        : (!disabledAll && !alreadyPicked && !p.active && !p.fainted && (forceSwitch || !trapped));
-      const st = STATUS_ES[p.status];
-      return `
-        <button type="button"
-                class="bt-sw-btn${p.active ? ' active' : ''}${p.fainted ? ' fnt' : ''}"
-                data-switch-slot="${idx + 1}"
-                data-tip-kind="pokemon"
-                data-tip-side="${esc(p.side)}"
-                data-tip-slot="${idx}"
-                ${canSwitch ? '' : 'disabled'}>
-          ${imgHtml}
-          <div class="bt-sw-tx">
-            <b>${esc(esName)}</b>
-            <div class="bt-sw-hp">
-              <div class="bt-hpb"><i style="width:${p.hpPercent}%;background:${hpColor(p.hpPercent)}"></i></div>
-              <span>${p.fainted ? 'DEB' : `${Math.round(p.hpPercent)}%`}</span>
-            </div>
-          </div>
-          ${st ? `<span class="bt-st sm" style="--stc:${st.color}">${esc(st.short)}</span>` : ''}
-        </button>
-      `;
-    }).join('');
+  _typeBadgesHtml(p) {
+    return `<span class="bt-types">${this.state.getEffectiveTypes(p).map((t) => {
+      const [tn] = this.dex.typeInfo(t);
+      return `<span class="bt-ticn" style="--tc:${typeColor(t)}" role="img" aria-label="${esc(tn)}" title="${esc(tn)}">${typeIconSvg(t, 16)}</span>`;
+    }).join('')}</span>`;
+  }
+
+  _previewCardHtml(p, name) {
+    const item = p.item ? this.dex.itemName(p.item) : '';
     return `
-      <div class="bt-dock-sec">
-        <div class="bt-dock-hd">
-          <span class="eyb">Equipo${reviving ? ' · Elige a quién revivir' : !disabledAll && trapped && !forceSwitch ? ' · Atrapado' : ''}</span>
-        </div>
-        <div class="bt-sw-grid">${switchBtns}</div>
-      </div>
-    `;
+      ${this._uiSpriteImgHtml(p.species, p.shiny, '')}
+      <span class="bt-tp-card-info">
+        <b>${esc(name)}</b>
+        <small>${item ? `${itemIconHtml(p.item)}<span>${esc(item)}</span>` : '<span>Sin objeto</span>'}</small>
+      </span>
+      ${genderBadgeHtml(p.gender)}`;
+  }
+
+  _buildTeamRowHtml(myPokeList) {
+    return `<div class="bt-team-row">${(myPokeList || []).map((p, idx) => `
+      <div class="bt-team-mini${p.fainted ? ' fnt' : ''}" tabindex="0" data-tip-kind="pokemon" data-tip-side="${esc(p.side)}" data-tip-slot="${idx}">
+        ${this._uiSpriteImgHtml(p.species, p.shiny, '')}
+        <span>${esc(this.dex.speciesName(p.species))} · ${p.fainted ? 'DEB' : `${Math.round(p.hpPercent)}%`}</span>
+      </div>`).join('')}</div>`;
+  }
+
+  _buildEndTeamHtml(myPokeList) {
+    const list = myPokeList || [];
+    const top = Math.max(0, ...list.map((p) => p.damageDealt));
+    const best = top > 0
+      ? list.reduce((a, b) => (b.damageDealt > a.damageDealt || (b.damageDealt === a.damageDealt && b.kos > a.kos) ? b : a))
+      : null;
+    return `
+      <div class="bt-team-row">${list.map((p, idx) => {
+        const dmg = Math.round(p.damageDealt);
+        return `
+        <div class="bt-team-mini bt-end-mon${p.fainted ? ' fnt' : ''}${p === best ? ' best' : ''}" tabindex="0" data-tip-kind="pokemon" data-tip-side="${esc(p.side)}" data-tip-slot="${idx}">
+          ${p === best ? '<em class="bt-end-best">★ El mejor</em>' : ''}
+          ${this._uiSpriteImgHtml(p.species, p.shiny, '')}
+          <b>${esc(this.dex.speciesName(p.species))}</b>
+          <small>${p.fainted ? 'Debilitado' : `PS ${Math.max(1, Math.round(p.hpPercent))}%`}</small>
+          <i class="bt-end-bar" aria-hidden="true"><u style="width:${top > 0 ? Math.round((p.damageDealt / top) * 100) : 0}%"></u></i>
+          <dl><div><dt>Daño</dt><dd>${dmg}%</dd></div><div><dt>Debilitó</dt><dd>${p.kos}</dd></div></dl>
+        </div>`;
+      }).join('')}</div>`;
+  }
+
+  _buildTeamPanelHtml(myPokeList, { title = 'Tu equipo', note = '', forceSwitch = false, trapped = false, usedSlots = null, reviving = false, backHtml = '', badgeHtml = '' } = {}) {
+    const reasonFor = (p, idx) => {
+      if (usedSlots?.has(idx + 1)) return 'Ya elegido';
+      if (reviving) return p.fainted ? '' : 'No está debilitado';
+      if (p.fainted) return 'Debilitado';
+      if (p.active) return 'En combate';
+      if (trapped && !forceSwitch) return 'No puedes cambiar: atrapado';
+      return '';
+    };
+    if (this._teamSel == null || !myPokeList[this._teamSel]) {
+      const firstOk = myPokeList.findIndex((p, idx) => !reasonFor(p, idx));
+      this._teamSel = firstOk >= 0 ? firstOk : 0;
+    }
+    const sel = this._teamSel;
+    const cards = myPokeList.map((p, idx) => {
+      const st = STATUS_ES[p.status];
+      const reason = reasonFor(p, idx);
+      const cardNote = reason === 'En combate' ? '' : reason || (reviving ? 'Se puede revivir' : '');
+      const hp = p.hpExact ? `${p.hp}/${p.maxhp}` : `${Math.round(p.hpPercent)}%`;
+      return `
+        <button type="button" class="bt-tcard${idx === sel ? ' on' : ''}${p.fainted ? ' fnt' : ''}" data-team-sel="${idx}" aria-pressed="${idx === sel ? 'true' : 'false'}">
+          <b><span>${esc(this.dex.speciesName(p.species))}</span>${this._typeBadgesHtml(p)}</b>
+          <span class="bt-tcard-hp"><span class="bt-hpb"><i style="width:${p.hpPercent}%;background:${hpColor(p.hpPercent)}"></i></span><em>${esc(p.fainted ? '0' : hp)}</em></span>
+          ${st || cardNote ? `<small>${st ? `<span class="bt-st" style="--stc:${st.color}">${esc(st.short)}</span>` : ''}${esc(cardNote)}</small>` : ''}
+          ${this._uiSpriteImgHtml(p.species, p.shiny, '')}
+          ${itemIconHtml(p.item)}
+        </button>`;
+    }).join('');
+
+    const pk = myPokeList[sel];
+    const pkName = this.dex.speciesName(pk.species);
+    const pkReason = reasonFor(pk, sel);
+    const moves = (pk.moves || []).map((m) => {
+      const mv = liveMove(Dex.moves.get(m.id || m.name), pk, this.state);
+      const [tn] = this.dex.typeInfo(mv.type);
+      return `
+        <div class="bt-sheet-mv" style="--tc:${typeColor(mv.type)}" tabindex="0" data-tip-kind="move" data-tip-id="${esc(mv.id)}" data-tip-user="${sel}">
+          <i title="${esc(tn)}">${typeIconSvg(mv.type)}</i>
+          <b>${esc(this.dex.moveName(mv.id || m.name))}<small>${moveEffHtml(mv, pk, this.state, this.dex) || esc(CAT_ES[mv.category] || '')}</small></b>
+          <span>${m.maxpp != null ? `${m.pp ?? m.maxpp}/${m.maxpp}` : ''}</span>
+        </div>`;
+    }).join('');
+    const sheetRow = (label, kind, id, value) => `<div class="bt-info-row${id ? ' has-tip' : ''}"${id ? ` tabindex="0" data-tip-kind="${kind}" data-tip-id="${esc(id)}"` : ''}><span>${label}</span><b>${esc(value)}</b></div>`;
+    const stats = ['atk', 'def', 'spa', 'spd', 'spe'].filter((k) => pk.stats?.[k] != null)
+      .map((k) => `<span>${esc(STAT_SHORT_ES[k])}<b>${pk.stats[k]}</b></span>`).join('');
+    const action = pkReason
+      ? `<p class="bt-sheet-no">${esc(pkReason)}</p>`
+      : `<button type="button" class="bt-cbtn go" data-switch-slot="${sel + 1}">${reviving ? 'Revivir a' : 'Sacar a'} ${esc(pkName)}</button>`;
+
+    const foeSide = this.state.getFoeSide();
+    const foeCards = Array.from({ length: foeSide.totalPokemon || 6 }, (_, i) => {
+      const p = foeSide.pokemon[i];
+      if (!p) return '<div class="bt-fcard unk">Sin revelar</div>';
+      return `
+        <div class="bt-fcard${p.fainted ? ' fnt' : ''}" tabindex="0" data-tip-kind="pokemon" data-tip-side="${esc(p.side)}" data-tip-slot="${i}">
+          ${this._uiSpriteImgHtml(p.species, p.shiny, '')}
+          <span><b>${esc(this.dex.speciesName(p.species))}</b><span class="bt-fcard-ft">${this._typeBadgesHtml(p)}<em>${p.fainted ? 'DEB' : `${Math.round(p.hpPercent)}%`}</em></span></span>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="bt-team-view">
+        ${note || badgeHtml ? `<div class="bt-team-note">${esc(note)}${badgeHtml}</div>` : ''}
+        <div class="bt-team-mine"><h2>${esc(title)}</h2>${cards}${backHtml}</div>
+        <div class="bt-sheet"><h2><span>${esc(pkName)}</span>${this._typeBadgesHtml(pk)}</h2>${moves}${sheetRow('Habilidad', 'ability', pk.abilityId, pk.ability ? this.dex.abilityName(pk.ability) : '—')}${sheetRow('Objeto', 'item', pk.itemId, pk.item ? this.dex.itemName(pk.item) : 'Ninguno')}${stats ? `<div class="bt-sheet-stats">${stats}</div>` : ''}${action}</div>
+        <div class="bt-team-foe"><h2>${esc(foeSide.name || 'Rival')}</h2>${foeCards}</div>
+      </div>`;
+  }
+
+  _markChoosing(slot) {
+    this.container.querySelectorAll('.bt-battler.self').forEach((el) => {
+      el.classList.toggle('is-choosing', slot !== null && Number(el.dataset.slot) === slot);
+    });
   }
 
   _renderDock() {
+    this._markChoosing(null);
     if (!this.state) return;
     this._clearTouchArmed();
     const s = this.state;
     const req = s.request;
-    const infoStrip = this._renderActiveInfoStrip();
     const myPokeList = s.getMySide()?.pokemon || [];
 
     if (this.mode === 'online' && this.online.status === 'reconnecting' && !s.ended) {
       this._lastWaitDockKey = '';
+      this.dockEl.dataset.view = 'notice';
       const reconnBtn = this.online.role === 'guest'
         ? '<button type="button" class="btn on" id="bt-reconn-now">Reconectar ahora</button>'
         : '<button type="button" class="btn on" id="bt-reopen-room">Reabrir conexión</button>';
       this.dockEl.innerHTML = `
-        ${infoStrip}
         <div class="bt-dock-primary">
           <div class="bt-end-card tie">
             <div>
@@ -2682,7 +2904,7 @@ export class BattleView {
             </div>
           </div>
         </div>
-        <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
+        <div class="bt-dock-team">${this._buildTeamRowHtml(myPokeList)}</div>
       `;
       this.dockEl.querySelector('#bt-reconn-now')?.addEventListener('click', () => this.transport?.reconnectNow?.());
       this.dockEl.querySelector('#bt-reopen-room')?.addEventListener('click', () => this.transport?.reopenRoom?.());
@@ -2693,11 +2915,11 @@ export class BattleView {
 
     if (this.mode === 'online' && this.online.status === 'disconnected' && !s.ended) {
       this._lastWaitDockKey = '';
+      this.dockEl.dataset.view = 'notice';
       const retryBtn = !this.online.intentionalLeave
         ? '<button type="button" class="btn on" id="bt-disc-retry">Reintentar reconectar</button>'
         : '';
       this.dockEl.innerHTML = `
-        ${infoStrip}
         <div class="bt-dock-primary">
           <div class="bt-end-card lose">
             <div>
@@ -2711,7 +2933,7 @@ export class BattleView {
             </div>
           </div>
         </div>
-        <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
+        <div class="bt-dock-team">${this._buildTeamRowHtml(myPokeList)}</div>
       `;
       this.dockEl.querySelector('#bt-disc-retry')?.addEventListener('click', () => {
         if (this.online.role === 'host') {
@@ -2726,8 +2948,9 @@ export class BattleView {
       return;
     }
 
-    if (s.ended) {
+    if (s.ended && !this.turnQueue.isPlaying()) {
       this._lastWaitDockKey = '';
+      this.dockEl.dataset.view = 'end';
       const isWin = s.winnerSide === s.mySide;
       const isTie = s.winnerSide == null;
       const foeName = this._foeDisplayName();
@@ -2770,7 +2993,6 @@ export class BattleView {
             ? ` ${foeName} está listo.`
             : '';
         this.dockEl.innerHTML = `
-          ${infoStrip}
           <div class="bt-dock-primary">
             <div class="bt-end-card ${isTie ? 'tie' : isWin ? 'win' : 'lose'}">
               <div>
@@ -2779,11 +3001,12 @@ export class BattleView {
               </div>
               <div class="bt-end-actions">
                 <button type="button" class="btn on" id="bt-rematch-btn" ${rematchDisabled ? 'disabled' : ''}>${esc(rematchLabel)}</button>
+                <button type="button" class="btn" data-drawer="log">Ver registro</button>
                 <button type="button" class="btn bt-btn-ghost" id="bt-leave-online">Salir de la sala</button>
               </div>
             </div>
           </div>
-          <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
+          <div class="bt-dock-team">${this._buildEndTeamHtml(myPokeList)}</div>
         `;
         this.dockEl.querySelector('#bt-rematch-btn')?.addEventListener('click', () => {
           if (rematchDisabled) return;
@@ -2796,27 +3019,32 @@ export class BattleView {
         return;
       }
       this.dockEl.innerHTML = `
-        ${infoStrip}
         <div class="bt-dock-primary">
           <div class="bt-end-card ${isTie ? 'tie' : isWin ? 'win' : 'lose'}">
             <div>
               <h2>${isTie ? '¡Empate!' : isWin ? '¡Victoria!' : 'Derrota'}</h2>
-              <p class="mu">${isTie ? 'El combate ha terminado en empate.' : isWin ? 'Has derrotado al Bot MiniDex.' : `${esc(s.winner)} se ha llevado el combate.`} Puedes repasar el registro de turnos a la derecha.</p>
+              <p class="mu">${isTie ? 'El combate ha terminado en empate.' : isWin ? 'Has derrotado al Bot MiniDex.' : `${esc(s.winner)} se ha llevado el combate.`}</p>
             </div>
-            <button type="button" class="btn on" id="bt-play-again">Jugar otro combate</button>
+            <div class="bt-end-actions">
+              <button type="button" class="btn on" id="bt-play-again">Jugar otro combate</button>
+              <button type="button" class="btn" data-drawer="log">Ver registro</button>
+              <button type="button" class="btn bt-btn-ghost" id="bt-end-lobby">Volver a la configuración</button>
+            </div>
           </div>
         </div>
-        <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
+        <div class="bt-dock-team">${this._buildEndTeamHtml(myPokeList)}</div>
       `;
       this.dockEl.querySelector('#bt-play-again')?.addEventListener('click', () => this.startNewBattle());
+      this.dockEl.querySelector('#bt-end-lobby')?.addEventListener('click', () => this._showLobby({ section: 'bot', intentional: false }));
       bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
 
-    if (!req || s.waiting || this.busy || this.waitingChoice) {
+    if (s.ended || !req || s.waiting || this.busy || this.waitingChoice) {
       if (s.error) {
+        this._lastWaitDockKey = '';
+        this.dockEl.dataset.view = 'notice';
         this.dockEl.innerHTML = `
-          ${infoStrip}
           <div class="bt-dock-primary">
             <div class="bt-end-card lose">
               <div>
@@ -2826,7 +3054,7 @@ export class BattleView {
               <button type="button" class="btn on" id="bt-play-again">${this.mode === 'online' ? 'Salir de la sala' : 'Reintentar'}</button>
             </div>
           </div>
-          <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
+          <div class="bt-dock-team">${this._buildTeamRowHtml(myPokeList)}</div>
         `;
         this.dockEl.querySelector('#bt-play-again')?.addEventListener('click', () => {
           if (this.mode === 'online') this._leaveOnlineRoom({ startBot: false });
@@ -2846,31 +3074,26 @@ export class BattleView {
         && !req.wait
         && !req.noCancel;
       const cancelBtnHtml = canCancel
-        ? `<button type="button" class="bt-cancel-btn" id="bt-cancel-choice" ${this._cancellingChoice ? 'disabled' : ''}>${this._cancellingChoice ? 'Cancelando…' : 'Cancelar'}</button>`
+        ? `<button type="button" class="bt-cbtn" id="bt-cancel-choice" ${this._cancellingChoice ? 'disabled' : ''}>${this._cancellingChoice ? 'Cancelando…' : 'Cancelar'}</button>`
         : '';
-      const waitDockKey = `${waitMsg}|${canCancel ? 1 : 0}|${this._cancellingChoice ? 1 : 0}|${infoStrip}|${myPokeList.map((p) => `${p.species}:${Math.round(p.hpPercent)}:${p.fainted ? 1 : 0}:${p.status || ''}`).join(',')}`;
+      const waitView = this.turnQueue.isPlaying() ? 'play' : 'wait';
+      const waitDockKey = `${waitView}|${waitMsg}|${canCancel ? 1 : 0}|${this._cancellingChoice ? 1 : 0}`;
       if (this._lastWaitDockKey === waitDockKey) return;
       this._lastWaitDockKey = waitDockKey;
-      const primaryWaitHtml = this._lastMovesHtml
-        ? `<div class="bt-moves-dimmed" aria-hidden="true" inert>${this._lastMovesHtml}</div><div class="bt-wait-pill"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`
-        : `<div class="bt-wait"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`;
-      this.dockEl.innerHTML = `
-        ${infoStrip}
-        <div class="bt-dock-primary bt-wait-slot">${primaryWaitHtml}</div>
-        <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { disabledAll: true })}</div>
-      `;
+      this.dockEl.dataset.view = waitView;
+      this.dockEl.innerHTML = `<div class="bt-wait-pill" role="status"><span class="bt-dot"></span><span>${waitMsg}</span>${cancelBtnHtml}</div>`;
       this.dockEl.querySelector('#bt-cancel-choice')?.addEventListener('click', () => {
         if (this._cancellingChoice) return;
         this._cancellingChoice = true;
         this._renderDock();
         this.transport?.cancelChoice?.(this.state?.requestSeq);
       });
-      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
       return;
     }
     this._lastWaitDockKey = '';
 
     if (req.teamPreview) {
+      this.dockEl.dataset.view = 'preview';
       const pickCount = req.maxChosenTeamSize || s.pickedTeamSize || 0;
       const isMultiPick = pickCount > 0 && pickCount < myPokeList.length;
       const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
@@ -2887,24 +3110,16 @@ export class BattleView {
           const isPicked = orderIdx >= 0;
           const fullAndUnpicked = sel.length >= pickCount && !isPicked;
           const name = this.dex.speciesName(p.species);
-          const subTxt = isPicked
-            ? (s.isDoubles()
-                ? (orderIdx === 0 ? '1.º Izq.' : orderIdx === 1 ? '2.º Der.' : `${orderIdx + 1}.º`)
-                : (orderIdx === 0 ? '1.º Inicial' : `${orderIdx + 1}.º`))
-            : 'Elegir';
           return `
             <button type="button"
                     class="bt-tp-card bt-tp-pick${isPicked ? ' picked' : ''}${fullAndUnpicked ? ' dimmed' : ''}"
+                    aria-pressed="${isPicked}"
                     data-pick-slot="${slot}"
                     data-tip-kind="pokemon"
                     data-tip-side="${esc(p.side)}"
                     data-tip-slot="${idx}">
               ${isPicked ? `<span class="bt-tp-order">${orderIdx + 1}</span>` : ''}
-              ${this._uiSpriteImgHtml(p.species, p.shiny, name)}
-              <div class="bt-tp-card-info">
-                <b>${esc(name)}</b>
-                <small>${subTxt}</small>
-              </div>
+              ${this._previewCardHtml(p, name)}
             </button>
           `;
         }).join('');
@@ -2912,24 +3127,20 @@ export class BattleView {
           <div class="bt-dock-primary">
             <div class="bt-tp-wrap">
               <div class="bt-tp-head">
-                <span class="eyb">Vista previa · Elige ${pickCount} de ${myPokeList.length} Pokémon en orden ${rivalReadyBadge}</span>
+                <h2>Elige ${pickCount} · ${s.isDoubles() ? 'salen los 2 primeros' : 'sale el primero'} ${rivalReadyBadge}</h2>
                 <div class="bt-tp-actions">
                   <button type="button" class="btn bt-btn-ghost" id="bt-tp-clear" ${sel.length ? '' : 'disabled'}>Limpiar</button>
-                  <button type="button" class="btn on" id="bt-tp-confirm" ${sel.length === pickCount ? '' : 'disabled'}>Confirmar equipo (${sel.length}/${pickCount})</button>
+                  <button type="button" class="btn on" id="bt-tp-confirm" ${sel.length === pickCount ? '' : 'disabled'}><b>${SWAP_SVG}${sel.length}/${pickCount}</b><span>${sel.length === pickCount ? 'Confirmar' : 'Elige tu equipo'}</span></button>
                 </div>
               </div>
               <section class="bt-tp-panel self">
-                <header class="bt-tp-panel-hd">
-                  <b>Tu equipo</b>
-                  <span class="bt-tp-panel-tag self">Elige ${pickCount} (${sel.length}/${pickCount})</span>
-                </header>
                 <div class="bt-tp-grid">${myCardsHtml}</div>
               </section>
             </div>
           </div>
         `;
         this.dockEl.querySelectorAll('[data-pick-slot]').forEach((btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', (e) => {
             const slot = Number(btn.dataset.pickSlot) || 1;
             const pos = this._tpSelection.indexOf(slot);
             if (pos >= 0) {
@@ -2939,6 +3150,7 @@ export class BattleView {
             }
             this.stage?.setPreviewSelection?.(this._tpSelection, pickCount);
             this._renderDock();
+            if (e.detail === 0) this.dockEl.querySelector(`[data-pick-slot="${slot}"]`)?.focus({ preventScroll: true });
           });
         });
         this.dockEl.querySelector('#bt-tp-clear')?.addEventListener('click', () => {
@@ -2966,11 +3178,7 @@ export class BattleView {
         const name = this.dex.speciesName(p.species);
         return `
           <button type="button" class="bt-tp-card bt-tp-pick" data-lead-slot="${idx + 1}" data-tip-kind="pokemon" data-tip-side="${p.side}" data-tip-slot="${idx}">
-            ${this._uiSpriteImgHtml(p.species, p.shiny, name)}
-            <div class="bt-tp-card-info">
-              <b>${esc(name)}</b>
-              <small>Sacar 1.º</small>
-            </div>
+            ${this._previewCardHtml(p, name)}
           </button>
         `;
       }).join('');
@@ -2978,13 +3186,9 @@ export class BattleView {
         <div class="bt-dock-primary">
           <div class="bt-tp-wrap">
             <div class="bt-tp-head">
-              <span class="eyb">Vista previa del equipo · Elige tu Pokémon inicial ${rivalReadyBadge}</span>
+              <h2>Elige tu Pokémon inicial ${rivalReadyBadge}</h2>
             </div>
             <section class="bt-tp-panel self">
-              <header class="bt-tp-panel-hd">
-                <b>Tu equipo</b>
-                <span class="bt-tp-panel-tag self">Elige tu inicial</span>
-              </header>
               <div class="bt-tp-grid">${myCardsHtml}</div>
             </section>
           </div>
@@ -3017,22 +3221,39 @@ export class BattleView {
     const trapped = Boolean(activeReq?.trapped);
     const selfAct = s.getMyActive(curSlot) || myPokeList[curSlot] || null;
     const isReviving = Boolean(forceSwitch && (req.side?.pokemon?.[curSlot]?.reviving || selfAct?.reviving));
-    const foeAct = s.getFoeActive(0);
-    const foeTypes = foeAct && !foeAct.fainted ? s.getEffectiveTypes(foeAct) : [];
+    if (!forceSwitch && activeReq) this._markChoosing(curSlot);
+    const viewKey = `${s.requestSeq}|${curSlot}|${forceSwitch ? 1 : 0}`;
+    if (this._dockViewKey !== viewKey) {
+      this._dockViewKey = viewKey;
+      this._dockView = 'cmd';
+      this._teamSel = null;
+    }
+
+    const selfName = selfAct ? this.dex.speciesName(selfAct.species) : '';
     const canUndoDoubles = isDoubles && this._dChoices.some((c, i) => i < curSlot && c && c !== 'pass');
-    const dblBackBtn = canUndoDoubles ? '<button type="button" class="bt-dbl-back" id="bt-dbl-back">← Volver</button>' : '';
-    const dblStepHtml = isDoubles && selfAct
-      ? `<span class="bt-dbl-step">` +
-        `<span class="bt-dbl-badge">${curSlot + 1}/2 · ${esc(this.dex.speciesName(selfAct.species))} (${curSlot === 0 ? 'Izq.' : 'Der.'})</span>` +
-        `</span>`
+    const dblBackBtn = canUndoDoubles ? `<button type="button" class="bt-cbtn dark" id="bt-dbl-back">${BACK_SVG}<span>Cambiar jugada anterior</span></button>` : '';
+    const navBackBtn = `<button type="button" class="bt-cbtn dark" data-nav="cmd">${BACK_SVG}<span>Volver</span></button>`;
+    const stepTxt = isDoubles ? `${selfName} · ${curSlot + 1}/2` : selfName;
+    const pickedHtml = canUndoDoubles && this._dLabels[0] ? `<span class="bt-picked">${esc(this._dLabels[0])}</span>` : '';
+    const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
+      ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió</span>`
       : '';
+    const setDock = (view, html) => {
+      const enterKey = `${view}|${viewKey}`;
+      if (this._dockEnterKey !== enterKey) this._playDockEnter(view);
+      else if (view === 'team' && this._teamSel !== this._dockEnterSel) this._playDockEnter('sheet');
+      else this._clearDockEnter();
+      this._dockEnterKey = enterKey;
+      this._dockEnterSel = this._teamSel;
+      this.dockEl.dataset.view = view;
+      this.dockEl.innerHTML = html;
+      bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
+    };
     const usedSlots = isDoubles ? this._usedSwitchSlots(curSlot) : null;
 
-    let movesHtml = '';
     if (isDoubles && this._dPendingMove) {
       const pm = this._dPendingMove;
       const mv = Dex.moves.get(pm.mvId);
-      const [tName, tColor] = this.dex.typeInfo(mv.type);
       const targets = [];
       const addTarget = (num, poke, roleLabel, isAlly = false) => {
         if (!poke) return;
@@ -3040,14 +3261,10 @@ export class BattleView {
         const isCmd = alive && Boolean(poke.commanding || poke.volatiles?.has?.('commanding'));
         let effBadge = '';
         if (isCmd) {
-          effBadge = '<span class="bt-cmd-pill">Intocable</span>';
+          effBadge = '<span class="bt-tgt-eff">Intocable</span>';
         } else if (alive && !isAlly && mv.category !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback))) {
-          const mult = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(poke), selfAct);
-          if (mult === 0) effBadge = '<span class="bt-eff eff-0">×0</span>';
-          else if (mult >= 4) effBadge = '<span class="bt-eff eff-4">×4</span>';
-          else if (mult >= 2) effBadge = '<span class="bt-eff eff-2">×2</span>';
-          else if (mult <= 0.25) effBadge = '<span class="bt-eff eff-q">×¼</span>';
-          else if (mult <= 0.5) effBadge = '<span class="bt-eff eff-h">×½</span>';
+          const eff = effInfo(moveMultiplier(mv, selfAct, poke, s, this.dex));
+          effBadge = `<span class="bt-tgt-eff ${eff.cls}" title="${eff.text}">${eff.sym} ${eff.mul}</span>`;
         }
         const subText = !alive
           ? `${roleLabel} · DEB`
@@ -3076,79 +3293,61 @@ export class BattleView {
       if (pm.target === 'adjacentAllyOrSelf') {
         addTarget(`-${curSlot + 1}`, selfAct, 'Sí mismo', true);
       }
-      movesHtml = `
-        <div class="bt-dock-sec">
-          <div class="bt-dock-hd">
-            <div class="bt-dock-hd-left">
-              <button type="button" class="bt-dbl-back" id="bt-tgt-cancel">← Cambiar ataque</button>
-              <span class="eyb">Objetivo para <b style="color:${tColor}">${esc(this.dex.moveName(pm.mvId))}</b> (${esc(tName)}) ${dblStepHtml}</span>
-            </div>
-          </div>
-          <div class="bt-target-grid">${targets.join('')}</div>
+      setDock('target', `
+        <div class="bt-act-hd">
+          <button type="button" class="bt-cbtn dark" id="bt-tgt-cancel">${BACK_SVG}<span>Volver</span></button>
+          <span class="bt-prompt">Objetivo de ${esc(this.dex.moveName(pm.mvId))}</span>
         </div>
-      `;
-    } else if (!forceSwitch && activeReq?.moves?.length) {
-      const effPill = (mult, prefix = '', title = '') => {
-        if (mult === 1) return '';
-        let cls = '';
-        let sym = '';
-        if (mult === 0) { cls = 'eff-0'; sym = '×0'; }
-        else if (mult >= 4) { cls = 'eff-4'; sym = '×4'; }
-        else if (mult >= 2) { cls = 'eff-2'; sym = '×2'; }
-        else if (mult <= 0.25) { cls = 'eff-q'; sym = '×¼'; }
-        else if (mult <= 0.5) { cls = 'eff-h'; sym = '×½'; }
-        else return '';
-        return `<span class="bt-eff ${cls}"${title ? ` title="${esc(title)}"` : ''}>${prefix}${sym}</span>`;
-      };
+        <div class="bt-target-grid">${targets.join('')}</div>
+      `);
+      return;
+    }
 
-      const foe0 = s.getFoeActive(0);
-      const foe1 = isDoubles ? s.getFoeActive(1) : null;
-      const aliveFoe0 = foe0 && !foe0.fainted && !foe0.commanding ? foe0 : null;
-      const aliveFoe1 = foe1 && !foe1.fainted && !foe1.commanding ? foe1 : null;
+    if (forceSwitch || this._dockView === 'team') {
+      setDock('team', this._buildTeamPanelHtml(myPokeList, {
+        forceSwitch, trapped, usedSlots, reviving: isReviving,
+        title: isReviving ? 'Plegaria Vital' : 'Tu equipo',
+        note: isReviving
+          ? 'Elige a un compañero debilitado: vuelve con la mitad de sus PS.'
+          : forceSwitch ? `Debes cambiar de Pokémon${isDoubles ? ` · ${curSlot === 0 ? 'lado izquierdo' : 'lado derecho'}` : ''}` : '',
+        badgeHtml: rivalReadyBadge,
+        backHtml: forceSwitch ? dblBackBtn : navBackBtn,
+      }));
+      return;
+    }
 
+    if (this._dockView !== 'moves') {
+      setDock('cmd', `
+        ${pickedHtml}${rivalReadyBadge}
+        ${dblBackBtn}
+        <div class="bt-cmds" role="group" aria-label="¿Qué hará ${esc(selfName)}?">
+          <button type="button" class="bt-cmd-btn fight" data-nav="moves">${FIGHT_SVG}<span>Luchar</span></button>
+          <button type="button" class="bt-cmd-btn" data-nav="team">${SWAP_SVG}<span>Pokémon</span></button>
+        </div>
+      `);
+      return;
+    }
+
+    if (activeReq?.moves?.length) {
       const moveBtns = activeReq.moves.map((m, idx) => {
         const rawId = m.id || m.move || '';
-        const mv = Dex.moves.get(rawId);
+        const mv = liveMove(Dex.moves.get(rawId), selfAct, s);
         const isRecharge = rawId === 'recharge' || mv.id === 'recharge';
         const moveType = mv.type || 'Normal';
         const moveCat = mv.category || 'Status';
-        const [tName, tColor] = this.dex.typeInfo(moveType);
+        const [tName] = this.dex.typeInfo(moveType);
         const esName = isRecharge ? 'Recargar' : this.dex.moveName(mv.id || m.move);
         const disabled = Boolean(m.disabled) || m.pp === 0;
-        let effBadge = '';
-        const isDamaging = mv.exists && moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
-        if (isDamaging) {
-          if (isDoubles) {
-            if (aliveFoe0 && aliveFoe1) {
-              const m0 = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe0), selfAct);
-              const m1 = this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe1), selfAct);
-              if (m0 === m1) {
-                effBadge = effPill(m0, '', 'vs ambos rivales');
-              } else {
-                const p0 = effPill(m0, 'I ', `vs ${this.dex.speciesName(aliveFoe0.species)}`);
-                const p1 = effPill(m1, 'D ', `vs ${this.dex.speciesName(aliveFoe1.species)}`);
-                if (p0 || p1) effBadge = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
-              }
-            } else if (aliveFoe0) {
-              effBadge = effPill(this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe0), selfAct));
-            } else if (aliveFoe1) {
-              effBadge = effPill(this.dex.moveEffectiveness(mv, s.getEffectiveTypes(aliveFoe1), selfAct));
-            }
-          } else if (foeTypes.length) {
-            effBadge = effPill(this.dex.moveEffectiveness(mv, foeTypes, selfAct));
-          }
-        }
-        const ppLabel = m.pp != null && m.maxpp != null
-          ? `${m.pp}/${m.maxpp} PP`
-          : (isRecharge ? 'Turno de recarga' : '—');
+        const isDamaging = isDamagingMove(mv);
+        const effHtml = moveEffHtml(mv, selfAct, s, this.dex);
+        const ppHtml = m.pp != null && m.maxpp != null ? `${m.pp}<small>/${m.maxpp}</small>` : '—';
         const moveTarget = m.target || mv.target || '';
         const tgtMeta = MOVE_TARGET_ES[moveTarget];
-        const tgtCls = tgtMeta
-          ? (tgtMeta.kind === 'all' && isDoubles ? ' warn' : (tgtMeta.kind === 'spread' || tgtMeta.kind === 'all') ? ' spread' : '')
+        const showTgt = tgtMeta && (isDoubles ? tgtMeta.kind !== 'single' : !isDamaging && tgtMeta.kind !== 'single');
+        const tgtBadge = showTgt
+          ? `<span class="bt-mv-tgt${tgtMeta.kind === 'all' && isDoubles ? ' warn' : ''}" title="Blanco · ${esc(tgtMeta.full)}">${esc(tgtMeta.short)}</span>`
           : '';
-        const tgtBadge = tgtMeta
-          ? `<span class="bt-mv-tgt${tgtCls}" title="Blanco · ${esc(tgtMeta.full)}">${esc(tgtMeta.short)}</span>`
-          : '';
+        const metaTxt = isRecharge ? 'Turno de recarga' : [({ Physical: 'Fís.', Special: 'Esp.' })[moveCat] || CAT_ES[moveCat] || moveCat, mv.basePower ? `Pot. ${mv.basePower}` : ''].filter(Boolean).join(' · ');
         return `
           <button type="button"
                   class="bt-mv-btn"
@@ -3156,19 +3355,13 @@ export class BattleView {
                   data-tip-kind="move"
                   data-tip-id="${esc(mv.id || rawId)}"
                   data-tip-target="${esc(moveTarget)}"
-                  style="--tc:${tColor}"
+                  data-tip-user="${myPokeList.indexOf(selfAct)}"
+                  style="--tc:${typeColor(moveType)}"
                   ${disabled ? 'disabled' : ''}>
-            <div class="bt-mv-top">
-              <b>${esc(esName)}</b>
-              ${effBadge}
-            </div>
-            <div class="bt-mv-meta">
-              <span class="bt-mv-tp"><i style="background:${tColor}"></i>${esc(tName)}</span>
-              <span class="bt-mv-cat">${this.bridge?.ic?.(moveCat.toLowerCase(), 12) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
-              <span class="bt-mv-pw">${mv.basePower ? `Pot. ${mv.basePower}` : '—'}</span>
-              ${tgtBadge}
-              <span class="bt-mv-pp">${esc(ppLabel)}</span>
-            </div>
+            <i class="bt-mv-type" title="${esc(tName)}">${typeIconSvg(moveType, 25)}</i>
+            <b class="bt-mv-name">${esc(esName)}</b>
+            <span class="bt-mv-pp">${ppHtml}</span>
+            <span class="bt-mv-sub"><span class="bt-mv-effs">${disabled ? 'No disponible' : effHtml}</span><span class="bt-mv-meta">${tgtBadge}${esc(metaTxt)}</span></span>
           </button>
         `;
       }).join('');
@@ -3206,60 +3399,19 @@ export class BattleView {
           })()
         : '';
 
-      const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
-        ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió jugada</span>`
-        : '';
-
       const gimmicksHtml = (megaBtn && teraBtn)
         ? `<div class="bt-gimmick-btns">${megaBtn}${teraBtn}</div>`
         : (megaBtn || teraBtn);
 
-      movesHtml = `
-        <div class="bt-dock-sec">
-          <div class="bt-dock-hd">
-            <div class="bt-dock-hd-left">
-              ${dblBackBtn}
-              <span class="eyb">Elige un movimiento ${dblStepHtml} ${rivalReadyBadge}</span>
-            </div>
-            ${gimmicksHtml}
-          </div>
-          <div class="bt-mv-grid-btn">${moveBtns}</div>
-        </div>
-      `;
-      this._lastMovesHtml = movesHtml;
-    } else if (forceSwitch) {
-      this._lastMovesHtml = '';
-      const rivalReadyBadge = this.mode === 'online' && this.online.opponentReady
-        ? `<span class="bt-rival-ready">${esc(this._foeDisplayName())} ya eligió jugada</span>`
-        : '';
-      movesHtml = isReviving
-        ? `
-        <div class="bt-force-banner">
-          <div class="bt-force-hd">
-            ${dblBackBtn}
-            <b>Plegaria Vital · Elige un Pokémon para revivir ${dblStepHtml} ${rivalReadyBadge}</b>
-          </div>
-          <span>Selecciona un compañero debilitado del equipo para devolverlo al combate con la mitad de sus PS.</span>
-        </div>
-      `
-        : `
-        <div class="bt-force-banner">
-          <div class="bt-force-hd">
-            ${dblBackBtn}
-            <b>Debes cambiar de Pokémon ${dblStepHtml} ${rivalReadyBadge}</b>
-          </div>
-          <span>Selecciona un compañero disponible para entrar al combate.</span>
-        </div>
-      `;
+      setDock('moves', `
+        ${pickedHtml}
+        <div class="bt-act-hd">${navBackBtn}<span class="bt-prompt">${esc(stepTxt)}</span></div>
+        ${gimmicksHtml}
+        <div class="bt-mv-grid-btn">${moveBtns}</div>
+      `);
+      return;
     }
-
-    const activeInfo = isDoubles ? this._renderActiveInfoStrip(curSlot) : infoStrip;
-    this.dockEl.innerHTML = `
-      ${activeInfo}
-      <div class="bt-dock-primary">${movesHtml}</div>
-      <div class="bt-dock-team">${this._buildSwitchBarHtml(myPokeList, { forceSwitch, trapped, usedSlots, reviving: isReviving })}</div>
-    `;
-    bindSpriteFallbacks(this.dockEl, this._uiSpriteCache);
+    setDock('wait', '<div class="bt-wait-pill" role="status"><span class="bt-dot"></span><span>Preparando turno…</span></div>');
   }
 
   _renderLog() {
@@ -3267,89 +3419,36 @@ export class BattleView {
     let totalEvents = 0;
     for (const bucket of this.state.turns) totalEvents += bucket.events.length;
 
-    if (!this._logNeedsRebuild && totalEvents === this._logRenderedCount) {
-      if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
-      return;
-    }
+    if (!this._logNeedsRebuild && totalEvents === this._logRenderedCount) return;
 
+    const firstPaint = this._logNeedsRebuild;
     const wasNearBottom =
-      this.logBody.scrollHeight - this.logBody.scrollTop - this.logBody.clientHeight < 90;
+      firstPaint || this.logBody.scrollHeight - this.logBody.scrollTop - this.logBody.clientHeight < 90;
+    if (firstPaint) this.logBody.innerHTML = '';
 
-    if (!this._logNeedsRebuild && totalEvents > this._logRenderedCount && this._logRenderedCount > 0) {
-      const htmlParts = [];
-      let seen = 0;
-      let lastTurn = this._logLastTurn;
-      for (const bucket of this.state.turns) {
-        if (!bucket.events.length) continue;
-        if (seen + bucket.events.length <= this._logRenderedCount) {
-          seen += bucket.events.length;
-          continue;
-        }
-        const startIdx = Math.max(0, this._logRenderedCount - seen);
-        const turnParts = [];
-        for (let i = startIdx; i < bucket.events.length; i++) {
-          const formatted = formatEvent(bucket.events[i], this.dex, this.state.mySide);
-          if (formatted) turnParts.push(`<div class="bt-log-line ${formatted.cls}">${formatted.html}</div>`);
-        }
-        seen += bucket.events.length;
-        if (turnParts.length) {
-          if (bucket.turn !== lastTurn) {
-            htmlParts.push(bucket.turn > 0
-              ? `<div class="bt-turn-sep"><span>Turno ${bucket.turn}</span></div>`
-              : '<div class="bt-turn-sep start"><span>Inicio del combate</span></div>');
-            lastTurn = bucket.turn;
-          }
-          htmlParts.push(...turnParts);
-        }
-      }
-      if (htmlParts.length) {
-        this.logBody.querySelector('.bt-log-empty')?.remove();
-        this.logBody.insertAdjacentHTML('beforeend', htmlParts.join(''));
-      }
-      this._logRenderedCount = totalEvents;
-      this._logLastTurn = lastTurn;
-      if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
-      if (wasNearBottom || totalEvents < 6) {
-        this.logBody.scrollTop = this.logBody.scrollHeight;
-      }
-      return;
-    }
+    this.state.turns.forEach((bucket, idx) => {
+      if (!bucket.events.length) return;
+      const current = this.logBody.querySelector(`[data-log-turn="${idx}"]`);
+      if (current && Number(current.dataset.count) === bucket.events.length) return;
+      const rows = formatTurnLog(bucket.events, this.dex, this.state.mySide, (species) => this._uiSpriteImgHtml(species));
+      if (!rows) return;
+      const html = `<section class="bt-log-turn" data-log-turn="${idx}" data-count="${bucket.events.length}">
+        <div class="bt-turn-sep"><span>${bucket.turn > 0 ? `Turno ${bucket.turn}` : 'Inicio del combate'}</span></div>
+        ${rows}
+      </section>`;
+      if (current) current.outerHTML = html;
+      else this.logBody.insertAdjacentHTML('beforeend', html);
+    });
 
-    const htmlParts = [];
-    let lastTurn = -1;
-    let eventCount = 0;
+    const hasTurns = Boolean(this.logBody.querySelector('.bt-log-turn'));
+    const empty = this.logBody.querySelector('.bt-log-empty');
+    if (hasTurns) empty?.remove();
+    else if (!empty) this.logBody.innerHTML = '<p class="mu bt-log-empty">Aquí aparecerá todo lo que ocurra en cada turno.</p>';
 
-    for (const bucket of this.state.turns) {
-      if (!bucket.events.length) continue;
-      const turnParts = [];
-      for (const ev of bucket.events) {
-        const formatted = formatEvent(ev, this.dex, this.state.mySide);
-        if (!formatted) continue;
-        eventCount += 1;
-        turnParts.push(`<div class="bt-log-line ${formatted.cls}">${formatted.html}</div>`);
-      }
-      if (turnParts.length) {
-        htmlParts.push(bucket.turn > 0
-          ? `<div class="bt-turn-sep"><span>Turno ${bucket.turn}</span></div>`
-          : '<div class="bt-turn-sep start"><span>Inicio del combate</span></div>');
-        htmlParts.push(...turnParts);
-        lastTurn = bucket.turn;
-      }
-    }
-
-    this.logBody.innerHTML = htmlParts.length
-      ? htmlParts.join('')
-      : '<p class="mu bt-log-empty">Aquí aparecerá todo lo que ocurra en cada turno.</p>';
-
+    bindSpriteFallbacks(this.logBody, this._uiSpriteCache);
     this._logRenderedCount = totalEvents;
-    this._logLastTurn = lastTurn;
     this._logNeedsRebuild = false;
-
-    if (this.logCntEl) this.logCntEl.textContent = String(this.state.turn || 0);
-
-    if (wasNearBottom || eventCount < 6) {
-      this.logBody.scrollTop = this.logBody.scrollHeight;
-    }
+    if (wasNearBottom) this.logBody.scrollTop = this.logBody.scrollHeight;
   }
 
   _playAnimAudio(anims) {

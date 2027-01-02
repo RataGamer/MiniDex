@@ -39,6 +39,7 @@ function normSearch(str) {
 }
 
 const TERA_TYPES = Object.keys(TYPE_ES);
+const DEFENSIVE_TYPES = TERA_TYPES.filter((t) => t !== 'stellar');
 
 export class TeamBuilderView {
   constructor(container, dex, bridge, { onBack, onPlayBot, onTeamsChanged, initialTeamId = null } = {}) {
@@ -101,6 +102,19 @@ export class TeamBuilderView {
     });
 
     this._render();
+    if (!this.dex.ready) {
+      this._unsubDex = this.dex.onReady(() => {
+        if (this._destroyed) return;
+        const typing = document.activeElement;
+        if (typing?.matches?.('input, textarea, select') && this.container.contains(typing)) {
+          typing.addEventListener('blur', () => setTimeout(() => {
+            if (!this._destroyed) this._render();
+          }, 250), { once: true });
+        } else {
+          this._render();
+        }
+      });
+    }
   }
 
   _activeTeam() {
@@ -153,6 +167,89 @@ export class TeamBuilderView {
 
   _bindSpriteFallbacks(root) {
     bindSpriteFallbacks(root, this._spriteCache);
+  }
+
+  _computeDefensiveSynergy(team) {
+    const sets = team?.sets || [];
+    const rows = DEFENSIVE_TYPES.map((typeKey) => {
+      const atkType = Dex.types.get(typeKey).name || typeKey;
+      let weak = 0;
+      let resist = 0;
+      let immune = 0;
+      for (const s of sets) {
+        const sp = Dex.species.get(s.species);
+        const defTypes = sp?.exists && sp.types?.length ? sp.types : ['Normal'];
+        let mult = this.dex.effectiveness(atkType, defTypes);
+        const ab = toID(s.ability || '');
+        if (atkType === 'Ground' && (ab === 'levitate' || ab === 'eartheater' || toID(s.item || '') === 'airballoon')) mult = 0;
+        else if (atkType === 'Fire' && (ab === 'flashfire' || ab === 'wellbakedbody')) mult = 0;
+        else if (atkType === 'Water' && (ab === 'waterabsorb' || ab === 'stormdrain' || ab === 'dryskin')) mult = 0;
+        else if (atkType === 'Electric' && (ab === 'voltabsorb' || ab === 'lightningrod' || ab === 'motordrive')) mult = 0;
+        else if (atkType === 'Grass' && ab === 'sapsipper') mult = 0;
+        else if (ab === 'wonderguard' && mult <= 1) mult = 0;
+        if (mult > 0) {
+          if (ab === 'thickfat' && (atkType === 'Fire' || atkType === 'Ice')) mult *= 0.5;
+          if ((ab === 'heatproof' || ab === 'waterbubble') && atkType === 'Fire') mult *= 0.5;
+          if (ab === 'purifyingsalt' && atkType === 'Ghost') mult *= 0.5;
+          if (ab === 'dryskin' && atkType === 'Fire') mult *= 1.25;
+        }
+        if (mult === 0) immune += 1;
+        else if (mult >= 2) weak += 1;
+        else if (mult < 1) resist += 1;
+      }
+      const [label, color] = this.dex.typeInfo(typeKey);
+      return { typeKey, label, color, weak, resist, immune };
+    });
+    const alerts = rows
+      .filter((r) => sets.length >= 2 && r.weak >= 3)
+      .sort((a, b) => (b.weak - (b.resist + b.immune)) - (a.weak - (a.resist + a.immune)))
+      .map((r) => ({
+        ...r,
+        critical: (r.resist + r.immune) <= 1,
+      }));
+    return { rows, alerts };
+  }
+
+  _renderSynergyHtml(synergy, count) {
+    if (!count) return '';
+    const alertsHtml = synergy.alerts.length
+      ? `<div class="bt-tb-syn-alerts">${synergy.alerts.map((a) => (
+        `<span class="bt-tb-syn-alert${a.critical ? ' crit' : ''}">⚠ ${a.weak} débiles a <b>${esc(a.label)}</b>${a.resist + a.immune === 0 ? ' · sin resistencias' : ` · ${a.resist + a.immune} cubren`}</span>`
+      )).join('')}</div>`
+      : `<div class="bt-tb-syn-alerts"><span class="bt-tb-syn-alert ok">✓ Cobertura equilibrada (sin 3+ debilidades al mismo tipo)</span></div>`;
+    const weaks = synergy.rows.filter((r) => r.weak > 0).sort((a, b) => b.weak - a.weak || a.resist + a.immune - (b.resist + b.immune));
+    const resists = synergy.rows.filter((r) => r.resist + r.immune > 0).sort((a, b) => (b.resist + b.immune) - (a.resist + a.immune) || b.immune - a.immune);
+    const weakPills = weaks.length
+      ? weaks.map((r) => {
+        const cls = r.weak >= 3 && (r.resist + r.immune) <= 1 ? ' crit' : r.weak >= 3 ? ' warn' : '';
+        return `<span class="bt-tb-syn-pill weak${cls}" style="--tc:${r.color}" title="${esc(r.label)}: ${r.weak} débiles · ${r.resist} resistencias · ${r.immune} inmunidades"><i style="background:${r.color}"></i><span>${esc(r.label)}</span><b>${r.weak}</b></span>`;
+      }).join('')
+      : '<span class="mu">Ninguna</span>';
+    const resistPills = resists.length
+      ? resists.map((r) => {
+        const cov = r.resist + r.immune;
+        return `<span class="bt-tb-syn-pill resist${r.immune ? ' has-imm' : ''}" style="--tc:${r.color}" title="${esc(r.label)}: ${r.resist} resistencias · ${r.immune} inmunidades"><i style="background:${r.color}"></i><span>${esc(r.label)}</span><b>${cov}${r.immune ? '★' : ''}</b></span>`;
+      }).join('')
+      : '<span class="mu">Ninguna</span>';
+    return `
+      <div class="bt-tb-synergy cr">
+        <div class="bt-tb-syn-hd">
+          <span class="eyb">Sinergia defensiva</span>
+          <small class="mu">${count}/6 Pokémon · ★ incluye inmunidad</small>
+        </div>
+        ${alertsHtml}
+        <div class="bt-tb-syn-cols">
+          <div class="bt-tb-syn-col">
+            <span class="bt-tb-syn-lbl">Debilidades</span>
+            <div class="bt-tb-syn-pills">${weakPills}</div>
+          </div>
+          <div class="bt-tb-syn-col">
+            <span class="bt-tb-syn-lbl">Resistencias e inmunidades</span>
+            <div class="bt-tb-syn-pills">${resistPills}</div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   _getValidation(t) {
@@ -243,6 +340,8 @@ export class TeamBuilderView {
     const valDetailsHtml = this.showValidationDetails && !validation.valid
       ? `<ul class="bt-tb-val-list">${validation.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`
       : '';
+    const synergy = this._computeDefensiveSynergy(team);
+    const synergyHtml = this._renderSynergyHtml(synergy, team.sets.length);
 
     this.container.innerHTML = `
       <div class="bt-tb-bar">
@@ -284,6 +383,8 @@ export class TeamBuilderView {
           <div class="bt-tb-slots">${slotCards.join('')}</div>
 
           ${activeSet ? this._renderEditorHtml(team, activeSet) : this._renderEmptyEditorHtml()}
+
+          ${synergyHtml}
         </section>
       </div>
 
@@ -1216,6 +1317,7 @@ export class TeamBuilderView {
 
   destroy() {
     this._destroyed = true;
+    this._unsubDex?.();
     if (this._copyTimer) clearTimeout(this._copyTimer);
     document.removeEventListener('click', this._onDocClick);
     document.removeEventListener('keydown', this._onDocKeyDown);

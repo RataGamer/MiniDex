@@ -1,7 +1,10 @@
 export const SHOWDOWN_FX_BASE = 'https://play.pokemonshowdown.com/fx';
 
+const PUBLIC_BASE = import.meta.env?.BASE_URL ?? './';
+
 export const SCENARIOS_2D = [
   { id: 'random', name: 'Aleatorio', icon: '🎲', desc: 'Cambia de escenario en cada combate', bgUrl: null, fallback: 'linear-gradient(180deg,#1a2744 0%,#1d3124 60%,#121a16 100%)' },
+  { id: 'stadium', name: 'Estadio Champions', icon: '🏟️', desc: 'Grada, focos y pista iluminada', bgUrl: `${PUBLIC_BASE}battle/estadio.svg`, fallback: 'linear-gradient(180deg,#171038 0%,#34227a 40%,#1a1440 42%,#07060f 100%)' },
   { id: 'meadow', name: 'Pradera', icon: '🌿', desc: 'Campo verde clásico', bgUrl: `${SHOWDOWN_FX_BASE}/bg-meadow.png`, fallback: 'linear-gradient(180deg,#6cb6f5 0%,#9dd886 58%,#4c8e3d 100%)' },
   { id: 'forest', name: 'Bosque', icon: '🌲', desc: 'Claro entre árboles', bgUrl: `${SHOWDOWN_FX_BASE}/bg-forest.png`, fallback: 'linear-gradient(180deg,#2d5438 0%,#3c7040 58%,#1f3e24 100%)' },
   { id: 'route', name: 'Ruta', icon: '🛣️', desc: 'Camino de entrenadores', bgUrl: `${SHOWDOWN_FX_BASE}/bg-route.png`, fallback: 'linear-gradient(180deg,#64acee 0%,#b8cf8c 58%,#6b8848 100%)' },
@@ -23,7 +26,7 @@ export const SCENARIOS_2D = [
 export const CONCRETE_SCENARIO_2D_IDS = SCENARIOS_2D.filter((s) => s.id !== 'random').map((s) => s.id);
 
 const LEGACY_SCENARIO_MAP = {
-  champions: 'city',
+  champions: 'stadium',
   volcano: 'volcanocave',
   glacier: 'icecave',
   astral: 'space',

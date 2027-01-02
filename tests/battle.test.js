@@ -14,6 +14,8 @@ import {
   translateValidationError,
 } from '../src/battle/teambuilder/TeamStorage.js';
 import { SpanishDex } from '../src/battle/i18n/SpanishDex.js';
+import { liveMove, moveMultiplier } from '../src/battle/ui/utils.js';
+import { TeamBuilderView } from '../src/battle/teambuilder/TeamBuilderView.js';
 import { MUSIC_TRACKS } from '../src/battle/audio/MusicPlayer.js';
 import {
   CHAMPIONS_VGC_ID,
@@ -21,6 +23,7 @@ import {
   ensureChampionsFormats,
   buildChampionsTeam,
 } from '../src/battle/engine/ChampionsFormat.js';
+import { CHAMPIONS_DOUBLES_TEAMS, CHAMPIONS_SINGLES_TEAMS } from '../src/battle/engine/championsTeams.js';
 
 ensureChampionsFormats();
 
@@ -123,6 +126,27 @@ test('Champions VGC 4v4 and Singles 3v3 teams validate cleanly', () => {
     assert.equal(vgcVal.validateTeam(vTeam), null);
     const sTeam = Teams.unpack(buildChampionsTeam(CHAMPIONS_REG_MD_ID));
     assert.equal(sinVal.validateTeam(sTeam), null);
+  }
+});
+
+test('Every curated Champions team is legal, complete and respects the item clause', () => {
+  ensureChampionsFormats();
+  for (const [formatId, teams] of [
+    [CHAMPIONS_VGC_ID, CHAMPIONS_DOUBLES_TEAMS],
+    [CHAMPIONS_REG_MD_ID, CHAMPIONS_SINGLES_TEAMS],
+  ]) {
+    const validator = new TeamValidator(Dex.formats.get(formatId));
+    for (const { name, sets } of teams) {
+      const team = sets.map((s) => ({ ...s, name: '', level: 50, evs: { ...s.evs }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, moves: [...s.moves] }));
+      assert.equal(team.length, 6, name);
+      assert.equal(new Set(team.map((s) => s.item)).size, 6, name);
+      assert.equal(validator.validateTeam(team), null, name);
+      for (const s of team) {
+        const lockedItem = s.item.startsWith('Choice ') || s.item === 'Assault Vest';
+        const status = s.moves.filter((m) => Dex.moves.get(m).category === 'Status' && m !== 'Trick');
+        if (lockedItem) assert.deepEqual(status, [], `${name}: ${s.species}`);
+      }
+    }
   }
 });
 
@@ -545,4 +569,226 @@ test('SpanishDex.moveEffectiveness handles variable-power and special moves', ()
   assert.equal(dex.moveEffectiveness('freezedry', ['Water', 'Ground']), 4);
   assert.equal(dex.moveEffectiveness('thousandarrows', ['Flying']), 1);
   assert.equal(dex.moveEffectiveness('flyingpress', ['Normal', 'Grass']), 4);
+});
+
+test('SmartBotAI accounts for Multiscale, Sturdy/Focus Sash, and Rocky Helmet', () => {
+  const ai = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  ai.state.applyChunk([
+    '|switch|p1a: Dragonite|Dragonite, L50, M|100/100',
+    '|switch|p2a: Chien-Pao|Chien-Pao, L50|155/155',
+    '|turn|1',
+  ].join('\n'));
+  const dnite = ai.state.getFoeSide().active[0];
+  dnite.abilityId = 'multiscale';
+  dnite.ability = 'Multiscale';
+  const me = { ...ai.state.getMySide().active[0], level: 50, abilityId: 'swordofruin', ability: 'Sword of Ruin', stats: { atk: 172, def: 100, spa: 99, spd: 85, spe: 205 } };
+  const iceSpinner = { id: 'icespinner', type: 'Ice', category: 'Physical', basePower: 80, accuracy: 100, priority: 0, target: 'normal', flags: { contact: 1 } };
+  const estFull = ai.estimateDamagePct(me, dnite, iceSpinner, { isSelfAttacker: true });
+  dnite.hpPercent = 80;
+  const estChipped = ai.estimateDamagePct(me, dnite, iceSpinner, { isSelfAttacker: true });
+  assert.ok(estChipped.pct > estFull.pct * 1.8, `Expected Multiscale to halve damage at full HP: ${estFull.pct} vs ${estChipped.pct}`);
+
+  // Focus Sash single-hit caps koRatio at 0.92; Rocky Helmet penalizes contact at low HP
+  dnite.hpPercent = 100;
+  dnite.abilityId = 'sturdy';
+  dnite.ability = 'Sturdy';
+  const estSash = ai.estimateDamagePct(me, dnite, iceSpinner, { isSelfAttacker: true });
+  assert.equal(estSash.hasSurvival, true);
+  assert.ok(estSash.koRatio <= 0.92, `Expected Sturdy to cap single-hit koRatio <= 0.92, got ${estSash.koRatio}`);
+
+  const aiHelmet = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  aiHelmet.state.applyChunk([
+    '|switch|p1a: Ferrothorn|Ferrothorn, L50, M|100/100',
+    '|switch|p2a: Garchomp|Garchomp, L50, M|20/183',
+    '|turn|1',
+  ].join('\n'));
+  const ferro = aiHelmet.state.getFoeSide().active[0];
+  ferro.itemId = 'rockyhelmet';
+  ferro.item = 'Rocky Helmet';
+  ferro.abilityId = 'ironbarbs';
+  ferro.ability = 'Iron Barbs';
+  const reqHelmet = {
+    active: [{
+      moves: [
+        { move: 'Earthquake', id: 'earthquake', pp: 16, maxpp: 16, target: 'allAdjacent', disabled: false },
+        { move: 'Outrage', id: 'outrage', pp: 16, maxpp: 16, target: 'randomNormal', disabled: false },
+      ],
+    }],
+    side: {
+      name: 'Bot',
+      id: 'p2',
+      pokemon: [{
+        ident: 'p2: Garchomp',
+        details: 'Garchomp, L50, M',
+        condition: '20/183',
+        active: true,
+        stats: { atk: 182, def: 115, spa: 100, spd: 105, spe: 169 },
+        moves: ['earthquake', 'outrage'],
+        baseAbility: 'roughskin',
+        item: '',
+      }],
+    },
+  };
+  aiHelmet.state._syncFromRequest(reqHelmet);
+  assert.equal(aiHelmet._chooseActiveTurn(reqHelmet), 'move 1');
+});
+
+test('SmartBotAI avoids overkill in doubles when slot 0 already secures fast OHKO', () => {
+  const ai = new SmartBotAI(null, { sideId: 'p2', difficulty: 'smart', random: () => 0.5 });
+  ai.state.applyChunk([
+    '|gametype|doubles',
+    '|switch|p1a: Flutter Mane|Flutter Mane, L50|10/100',
+    '|switch|p1b: Incineroar|Incineroar, L50, M|100/100',
+    '|switch|p2a: Chien-Pao|Chien-Pao, L50|155/155',
+    '|switch|p2b: Garchomp|Garchomp, L50, M|183/183',
+    '|turn|1',
+  ].join('\n'));
+  const req = {
+    active: [
+      {
+        moves: [
+          { move: 'Ice Spinner', id: 'icespinner', pp: 24, maxpp: 24, target: 'normal', disabled: false },
+        ],
+      },
+      {
+        moves: [
+          { move: 'Stomping Tantrum', id: 'stompingtantrum', pp: 16, maxpp: 16, target: 'normal', disabled: false },
+        ],
+      },
+    ],
+    side: {
+      name: 'Bot',
+      id: 'p2',
+      pokemon: [
+        {
+          ident: 'p2: Chien-Pao',
+          details: 'Chien-Pao, L50',
+          condition: '155/155',
+          active: true,
+          stats: { atk: 172, def: 100, spa: 99, spd: 85, spe: 205 },
+          moves: ['icespinner'],
+          baseAbility: 'swordofruin',
+          item: 'focus-sash',
+        },
+        {
+          ident: 'p2: Garchomp',
+          details: 'Garchomp, L50, M',
+          condition: '183/183',
+          active: true,
+          stats: { atk: 182, def: 115, spa: 100, spd: 105, spe: 169 },
+          moves: ['stompingtantrum'],
+          baseAbility: 'roughskin',
+          item: 'clear-amulet',
+        },
+      ],
+    },
+  };
+  ai.state._syncFromRequest(req);
+  const choice = ai._chooseActiveTurn(req);
+  assert.equal(choice, 'move 1 1, move 1 2', `Expected slot 0 to KO foe 1 and slot 1 to target foe 2, got ${choice}`);
+});
+
+test('TeamBuilderView defensive synergy excludes stellar and detects Dragon weaknesses accurately', () => {
+  const dex = new SpanishDex({});
+  const ctx = { dex };
+  const team = {
+    sets: [
+      { species: 'Garchomp', ability: 'Rough Skin', item: '' },
+      { species: 'Dragonite', ability: 'Multiscale', item: '' },
+      { species: 'Salamence', ability: 'Intimidate', item: '' },
+      { species: 'Hydreigon', ability: 'Levitate', item: '' },
+      { species: 'Baxcalibur', ability: 'Thermal Exchange', item: '' },
+      { species: 'Dragapult', ability: 'Infiltrator', item: '' },
+    ],
+  };
+  const { rows, alerts } = TeamBuilderView.prototype._computeDefensiveSynergy.call(ctx, team);
+  assert.equal(rows.length, 18);
+  assert.equal(rows.some((r) => r.typeKey === 'stellar'), false);
+
+  const ice = rows.find((r) => r.typeKey === 'ice');
+  const dragon = rows.find((r) => r.typeKey === 'dragon');
+  const fairy = rows.find((r) => r.typeKey === 'fairy');
+  assert.equal(ice.weak, 5);
+  assert.equal(dragon.weak, 6);
+  assert.equal(fairy.weak, 6);
+  assert.ok(alerts.some((a) => a.typeKey === 'dragon' && a.critical));
+  assert.ok(alerts.some((a) => a.typeKey === 'fairy' && a.critical));
+  assert.ok(alerts.some((a) => a.typeKey === 'ice' && a.critical));
+
+  // Verify Levitate on Hydreigon gives Ground immunity
+  const ground = rows.find((r) => r.typeKey === 'ground');
+  assert.equal(ground.immune, 3); // Dragonite, Salamence (Flying) + Hydreigon (Levitate)
+});
+
+test('BattleState credits damage and knockouts to the right Pokémon', () => {
+  const s = new BattleState('p1');
+  s.applyLines([
+    '|switch|p1a: Pikachu|Pikachu, L50|100/100',
+    '|switch|p2a: Eevee|Eevee, L50|100/100',
+    '|move|p1a: Pikachu|Toxic|p2a: Eevee',
+    '|-status|p2a: Eevee|tox',
+    '|move|p2a: Eevee|Double-Edge|p1a: Pikachu',
+    '|-damage|p1a: Pikachu|60/100',
+    '|-damage|p2a: Eevee|80/100 tox|[from] Recoil',
+    '|-damage|p2a: Eevee|70/100 tox|[from] psn',
+    '|switch|p1a: Golem|Golem, L50|100/100',
+    '|move|p1a: Golem|Stealth Rock|p2a: Eevee',
+    '|-sidestart|p2: Bot|move: Stealth Rock',
+    '|switch|p2a: Vulpix|Vulpix, L50|100/100',
+    '|-damage|p2a: Vulpix|75/100|[from] Stealth Rock',
+    '|move|p1a: Golem|Earthquake|p2a: Vulpix',
+    '|-damage|p2a: Vulpix|0 fnt',
+    '|faint|p2a: Vulpix',
+  ]);
+  const get = (side, name) => s.sides[side].pokemon.find((p) => p.name === name);
+  assert.deepEqual([get('p1', 'Pikachu').damageDealt, get('p1', 'Pikachu').kos], [10, 0]);
+  assert.deepEqual([get('p1', 'Golem').damageDealt, get('p1', 'Golem').kos], [100, 1]);
+  assert.deepEqual([get('p2', 'Eevee').damageDealt, get('p2', 'Eevee').kos], [40, 0]);
+});
+
+test('BattleState moves boosts, status and damage to Zoroark when its illusion ends', () => {
+  const state = new BattleState('p1');
+  state.applyLines([
+    '|player|p1|A|',
+    '|player|p2|B|',
+    '|switch|p1a: Blissey|Blissey|100/100',
+    '|switch|p2a: Corviknight|Corviknight|100/100',
+    '|turn|1',
+    '|move|p2a: Corviknight|Nasty Plot|p2a: Corviknight',
+    '|-boost|p2a: Corviknight|spa|2',
+    '|-status|p2a: Corviknight|par',
+    '|-damage|p2a: Corviknight|60/100 par',
+    '|replace|p2a: Zoroark|Zoroark',
+    '|-end|p2a: Zoroark|Illusion',
+  ]);
+  const foe = state.getFoeActive(0);
+  assert.equal(foe.species, 'Zoroark');
+  assert.equal(foe.boosts.spa, 2);
+  assert.equal(foe.status, 'par');
+  assert.equal(foe.hpPercent, 60);
+  assert.ok(foe.moves.some((m) => m.id === 'nastyplot'));
+  const bird = state.getFoeSide().pokemon.find((p) => p.species === 'Corviknight');
+  assert.equal(bird.hpPercent, 100);
+  assert.equal(bird.status, '');
+  assert.equal(bird.moves.length, 0);
+});
+
+test('move buttons use the real type, power and known ability immunities', () => {
+  const dex = new SpanishDex({ idxP: Promise.resolve(), NAMES: null });
+  const mon = (species, abilityId = null) => ({ species, abilityId, volatiles: new Map() });
+  const field = (weather) => ({
+    weather: weather ? { id: weather } : null,
+    terrain: null,
+    pseudoWeather: new Map(),
+    getEffectiveTypes: (p) => Dex.species.get(p.species).types.map((t) => t.toLowerCase()),
+  });
+  const ball = Dex.moves.get('weatherball');
+  const pelipper = mon('Pelipper', 'drizzle');
+  assert.equal(liveMove(ball, pelipper, field('raindance')).type, 'Water');
+  assert.equal(liveMove(ball, pelipper, field('raindance')).basePower, 100);
+  assert.equal(liveMove(ball, pelipper, field()).type, 'Normal');
+  assert.equal(moveMultiplier(ball, pelipper, mon('Charizard'), field('raindance'), dex), 2);
+  const quake = Dex.moves.get('earthquake');
+  assert.equal(moveMultiplier(quake, mon('Garchomp', 'roughskin'), mon('Rotom-Wash'), field(), dex), 0);
+  assert.equal(moveMultiplier(quake, mon('Excadrill', 'moldbreaker'), mon('Rotom-Wash'), field(), dex), 2);
 });

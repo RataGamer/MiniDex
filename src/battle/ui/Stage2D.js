@@ -1,3 +1,4 @@
+import { fieldTipAttrs } from '../i18n/fieldInfo.js';
 import { Dex } from '@pkmn/sim';
 import {
   STATUS_ES,
@@ -5,21 +6,27 @@ import {
   WEATHER_ES,
   TERRAIN_ES,
 } from '../i18n/SpanishDex.js';
+import { spriteBounds } from './spriteBounds.js';
+import { WeatherFx } from './WeatherFx.js';
 import { CalloutStack } from './CalloutStack.js';
 import { SHOWDOWN_FX_BASE, buildBackdropHtml, getScenario2DMeta, normalizeScenarioId } from './backdrops2d.js';
 import { bindSpriteFallbacks, isBackSpriteUrl, resolveChainStart } from './spriteFallback.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
-import { esc, hpColor } from './utils.js';
+import { typeColor, typeIconSvg } from './typeIcons.js';
+import { esc, genderBadgeHtml, hpColor } from './utils.js';
 
 const VISUAL_HAZARD_IDS = new Set(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
 const POKEBALL_SVG = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#2b2f3c" stroke="rgba(255,255,255,0.42)" stroke-width="1.6"/><path d="M2.5 12h19" stroke="rgba(255,255,255,0.48)" stroke-width="1.7"/><path d="M3.2 10.6a9.3 9.3 0 0 1 17.6 0z" fill="rgba(230,72,72,0.72)"/><circle cx="12" cy="12" r="3" fill="#181b24" stroke="rgba(255,255,255,0.65)" stroke-width="1.4"/></svg>`;
 
-function formatTurns(eff) {
+export function formatTurns(eff) {
   if (!eff || eff.minLeft == null) return '';
   return eff.minLeft === eff.maxLeft
     ? ` · ${eff.minLeft} t.`
     : ` · ${eff.minLeft}–${eff.maxLeft} t.`;
 }
+
+const HOVER_LIFT = { 'floette-mega': 0.85 };
+const isHugeWide = (sp, nw, nh) => (sp?.heightm || 0) >= 5 && nw / nh >= 1.6;
 
 const DRAIN_MOVES = new Set([
   'gigadrain', 'drainpunch', 'leechlife', 'hornleech', 'paraboliccharge',
@@ -31,11 +38,10 @@ const MULTI_PUNCH_MOVES = new Set([
 ]);
 
 export class Stage2D {
-  constructor(container, dex, { scenarioId = 'meadow', effects2d = 'full' } = {}) {
+  constructor(container, dex, { scenarioId = 'meadow' } = {}) {
     this.container = container;
     this.dex = dex;
     this.scenarioId = normalizeScenarioId(scenarioId);
-    this.effects2d = effects2d === 'simple' ? 'simple' : 'full';
     this._spriteCache = new Map();
     this._spriteSizeCache = new Map();
     this._fxTimers = new Set();
@@ -64,6 +70,7 @@ export class Stage2D {
     const isHomeOrArt = /\/(home|dex|official-artwork)\//i.test(src);
     const isGen5 = /\/gen5/i.test(src);
     const isPadded = isHomeOrArt || isGen5;
+    if (!isPadded && (sp?.isMega || sp?.isPrimal || isHugeWide(sp, nw, nh))) return this._computeMegaDims(sp, nw, nh, src);
     const baseTarget = Math.max(Math.max(minBase, 54), Math.min(134, 46 + Math.sqrt(heightm) * 52));
     const padMul = isGen5 ? 1.24 : isHomeOrArt ? 1.18 : 1;
     const target = baseTarget * padMul;
@@ -72,6 +79,31 @@ export class Stage2D {
     const w = nw * scale;
     const h = nh * scale;
     return { w: Math.round(w), h: Math.round(h), padded: isPadded };
+  }
+
+  _computeMegaDims(sp, nw, nh, src) {
+    const box = spriteBounds(sp.spriteid, isBackSpriteUrl(src) ? 'back' : 'front', nw, nh);
+    const cw = box.right - box.left;
+    const ch = box.bottom - box.top;
+    const heightm = Math.max(sp.heightm || 1, Dex.species.get(sp.baseSpecies).heightm || 1);
+    const target = Math.max(54, Math.min(134, 46 + Math.sqrt(heightm) * 52));
+    const scale = target / Math.sqrt(cw * ch);
+    const ratio = (px) => (px / cw).toFixed(4);
+    return {
+      w: Math.round(nw * scale),
+      h: Math.round(nh * scale),
+      padded: false,
+      fit: {
+        '--fit-w': (cw * scale).toFixed(1),
+        '--fit-h': (ch * scale).toFixed(1),
+        '--fit-full': ratio(nw),
+        '--fit-t': ratio(box.top),
+        '--fit-r': ratio(nw - box.right),
+        '--fit-b': ratio(nh - box.bottom),
+        '--fit-l': ratio(box.left),
+        '--fit-lift': ratio(ch * (HOVER_LIFT[sp.spriteid] || 0)),
+      },
+    };
   }
 
   setPreviewSelection(slots = [], maxPick = 0) {
@@ -127,57 +159,31 @@ export class Stage2D {
     }
     el.dataset.tpkey = tpKey;
 
-    const buildCard = (p, idx, isSelf, side) => {
-      const key = `${p.speciesId}|front|${p.shiny ? 1 : 0}`;
-      const urls = this.dex.spriteUrl(p.species, { side: 'front', shiny: p.shiny });
-      const { src, rest } = resolveChainStart(urls.chain, key, this._spriteCache);
+    const buildCard = (p, idx) => {
+      const key = `ui|${p.species}|${p.shiny ? 1 : 0}`;
+      const { src, rest } = resolveChainStart(this.dex.staticSpriteChain(p.species, { shiny: p.shiny }), key, this._spriteCache);
       const name = this.dex.speciesName(p.species);
-      const tipAttr = isSelf
-        ? (side.pokemon[idx] ? `data-tip-slot="${idx}"` : `data-tip-preview="${idx}"`)
-        : `data-tip-preview="${idx}"`;
-      const pickAttr = isSelf ? `data-pick-idx="${idx + 1}"` : '';
-      const cachedDims = this._spriteSizeCache.get(key);
-      const sizeStyle = cachedDims ? `--nat-w:${cachedDims.w};--nat-h:${cachedDims.h};` : '';
+      const typesHtml = (Dex.species.get(p.species).types || []).map((t) => {
+        const [tn] = this.dex.typeInfo(t);
+        return `<span class="bt-ticn" style="--tc:${typeColor(t)}" role="img" aria-label="${esc(tn)}" title="${esc(tn)}">${typeIconSvg(t, 18)}</span>`;
+      }).join('');
       return `
-        <div class="bt-tpa-mon ${isSelf ? 'self' : 'foe'}" ${pickAttr} tabindex="0" data-tip-kind="pokemon" data-tip-side="${side.id}" ${tipAttr}>
-          <div class="bt-tpa-spr">
-            <img src="${esc(src)}"
-                 alt="${esc(name)}"
-                 data-species="${esc(p.species)}"
-                 data-skey="${esc(key)}"
-                 data-sfb="${esc(rest)}"
-                 style="${sizeStyle}"
-                 draggable="false">
-            <span class="bt-tpa-pad" aria-hidden="true"></span>
-          </div>
-          <span class="bt-tpa-nm">${esc(name)}</span>
+        <div class="bt-tpa-mon foe" tabindex="0" data-tip-kind="pokemon" data-tip-side="${foeSide.id}" data-tip-preview="${idx}">
+          <img src="${esc(src)}" alt="${esc(name)}" data-skey="${esc(key)}" data-sfb="${esc(rest)}" draggable="false">
+          ${genderBadgeHtml(p.gender)}
+          <span class="bt-tpa-types">${typesHtml}</span>
         </div>
       `;
     };
 
     el.innerHTML = `
-      <div class="bt-tpa-side self">
-        <div class="bt-tpa-hd self"><span>${esc(mySide.name || 'Tú')}</span></div>
-        <div class="bt-tpa-grid self">${myList.map((p, idx) => buildCard(p, idx, true, mySide)).join('')}</div>
-      </div>
-      <div class="bt-tpa-vs" aria-hidden="true"><span>VS</span></div>
       <div class="bt-tpa-side foe">
         <div class="bt-tpa-hd foe"><span>${esc(foeSide.name || 'Rival')}</span></div>
-        <div class="bt-tpa-grid foe">${foeList.map((p, idx) => buildCard(p, idx, false, foeSide)).join('')}</div>
+        <div class="bt-tpa-grid foe">${foeList.map(buildCard).join('')}</div>
       </div>
     `;
 
-    bindSpriteFallbacks(el, this._spriteCache, {
-      onLoad: (img) => {
-        const dims = this._computeSpriteDims(img, img.dataset.species, 38);
-        if (!dims) return;
-        if (img.dataset.skey) this._spriteSizeCache.set(img.dataset.skey, dims);
-        img.style.setProperty('--nat-w', String(dims.w));
-        img.style.setProperty('--nat-h', String(dims.h));
-        img.classList.add('is-sized');
-        img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
-      },
-    });
+    bindSpriteFallbacks(el, this._spriteCache);
 
     this._syncPreviewSelectionDom();
   }
@@ -194,10 +200,6 @@ export class Stage2D {
     }
     const arena = this.container.querySelector('.bt-arena');
     if (arena) arena.dataset.scenario = this.scenarioId;
-  }
-
-  setEffectsLevel(level) {
-    this.effects2d = level === 'simple' ? 'simple' : 'full';
   }
 
   _buildTeamBalls(side) {
@@ -304,7 +306,7 @@ export class Stage2D {
       const lbl = this.dex.conditionName(c.id || c.name);
       const layers = c.layers > 1 && c.minLeft == null ? ` ×${c.layers}` : '';
       const turns = formatTurns(c);
-      return `<span class="bt-cond">${esc(lbl)}${layers}${esc(turns)}</span>`;
+      return `<span class="bt-cond" ${fieldTipAttrs(c.id, side.id)}>${esc(lbl)}${layers}${esc(turns)}</span>`;
     }).join('')}</div>`;
   }
 
@@ -340,8 +342,15 @@ export class Stage2D {
       : '';
     const gender = poke.gender === 'M' ? '<em style="color:#8fbcff">♂</em>' : poke.gender === 'F' ? '<em style="color:#ff9fc0">♀</em>' : '';
 
+    const iconKey = `plate|${poke.speciesId}|${poke.shiny ? 1 : 0}`;
+    const { src: iconSrc, rest: iconRest } = resolveChainStart(
+      this.dex.staticSpriteChain(poke.species, { shiny: poke.shiny }), iconKey, this._spriteCache,
+    );
+
     return `
-      <div class="bt-plate ${isSelf ? 'self' : 'foe'}${isCmd ? ' is-commanding' : ''}">
+      <div class="bt-plate ${isSelf ? 'self' : 'foe'}${isCmd ? ' is-commanding' : ''}" data-tip-kind="pokemon" data-tip-side="${esc(poke.side)}" data-tip-species="${esc(poke.species)}">
+        <span class="bt-plate-bg" aria-hidden="true"></span>
+        <img class="bt-plate-ic" src="${esc(iconSrc)}" data-skey="${esc(iconKey)}" data-sfb="${esc(iconRest)}" alt="">
         <div class="bt-plate-top">
           <b>${esc(name)}</b> ${gender}
           <span class="bt-lvl">Nv.${poke.level}</span>
@@ -376,12 +385,13 @@ export class Stage2D {
     const styles = [];
     if (poke.terastallized) styles.push(`--tc:${this.dex.typeInfo(poke.teraType)[1]}`);
     if (cachedDims) styles.push(`--nat-w:${cachedDims.w}`, `--nat-h:${cachedDims.h}`);
+    if (cachedDims?.fit) styles.push(...Object.entries(cachedDims.fit).map(([k, v]) => `${k}:${v}`));
 
     return `
       <div class="bt-unit ${isSelf ? 'self' : 'foe'}${poke.fainted ? ' fnt' : ''}${poke.commanding ? ' commanding' : ''}" tabindex="0" data-side="${poke.side}" data-tip-kind="pokemon" data-tip-side="${poke.side}" data-tip-species="${esc(poke.species)}" data-tip-active="${slot}">
         <div class="bt-pad"></div>
         <div class="bt-sprite-mask">
-          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${cachedDims?.padded ? ' is-padded-sprite' : ''}${frontFallback ? ' is-front-fallback' : ''}"
+          <img class="bt-sprite${poke.terastallized ? ' tera-glow' : ''}${cachedDims ? ' is-sized' : ''}${cachedDims?.padded ? ' is-padded-sprite' : ''}${cachedDims?.fit ? ' is-fit' : ''}${frontFallback ? ' is-front-fallback' : ''}"
                src="${esc(src)}"
                alt="${alt}"
                data-species="${esc(displaySpecies)}"
@@ -402,14 +412,14 @@ export class Stage2D {
     const fieldPills = [];
     if (state.weather) {
       const w = WEATHER_ES[state.weather.id] || { name: state.weather.name, icon: '🌤️', color: '#ccc' };
-      fieldPills.push(`<span class="bt-fpill" style="--fc:${w.color}">${w.icon} ${esc(w.name)}${esc(formatTurns(state.weather))}</span>`);
+      fieldPills.push(`<span class="bt-fpill" ${fieldTipAttrs(state.weather.id)} style="--fc:${w.color}">${w.icon} ${esc(w.name)}${esc(formatTurns(state.weather))}</span>`);
     }
     if (state.terrain) {
       const t = TERRAIN_ES[state.terrain.id] || { name: state.terrain.name, icon: '🌿', color: '#65c458' };
-      fieldPills.push(`<span class="bt-fpill" style="--fc:${t.color}">${t.icon} ${esc(t.name)}${esc(formatTurns(state.terrain))}</span>`);
+      fieldPills.push(`<span class="bt-fpill" ${fieldTipAttrs(state.terrain.id)} style="--fc:${t.color}">${t.icon} ${esc(t.name)}${esc(formatTurns(state.terrain))}</span>`);
     }
     for (const pw of state.pseudoWeather.values()) {
-      fieldPills.push(`<span class="bt-fpill" style="--fc:#b18cff">${esc(this.dex.conditionName(pw.id || pw.name))}${esc(formatTurns(pw))}</span>`);
+      fieldPills.push(`<span class="bt-fpill" ${fieldTipAttrs(pw.id)} style="--fc:#b18cff">${esc(this.dex.conditionName(pw.id || pw.name))}${esc(formatTurns(pw))}</span>`);
     }
 
     const weatherCls = state.weather ? `w-${state.weather.id}` : '';
@@ -422,7 +432,7 @@ export class Stage2D {
         <div class="bt-stage bt-stage-2d">
           <div class="bt-arena bt-arena-2d" data-scenario="${esc(this.scenarioId)}">
             <div class="bt-arena-backdrop">${buildBackdropHtml(this.scenarioId)}</div>
-            <div class="bt-arena-weather" aria-hidden="true"></div>
+            <div class="bt-arena-weather" aria-hidden="true"><canvas></canvas></div>
             <div class="bt-hud-bar">
               <div class="bt-hud-pill bt-team-strip self">
                 <div class="bt-team-meta">
@@ -447,6 +457,7 @@ export class Stage2D {
             <div class="bt-hazards-2d foe" aria-hidden="true"></div>
             <div class="bt-hazards-2d self" aria-hidden="true"></div>
             <div class="bt-field-row">
+              <canvas class="bt-wx-front" aria-hidden="true"></canvas>
               <div class="bt-battler self" data-slot="0">
                 <div class="bt-slot-self-hud" data-slot="0"></div>
                 <div class="bt-slot-self-sprite" data-slot="0"></div>
@@ -473,6 +484,14 @@ export class Stage2D {
       `;
       shell = this.container.querySelector('.bt-stage');
       this.callouts = new CalloutStack(shell.querySelector('.bt-callouts'));
+      this.weatherFx?.destroy();
+      this.weatherFx = new WeatherFx(
+        shell.querySelector('.bt-arena-weather canvas'),
+        shell.querySelector('.bt-wx-front'),
+        {
+          still: () => Boolean(this._reducedMotion?.matches) || document.documentElement.classList.contains('no-gl'),
+        },
+      );
     }
 
     const aliveText = (side) => {
@@ -525,6 +544,7 @@ export class Stage2D {
     const arena = shell.querySelector('.bt-arena');
     arena.className = `bt-arena bt-arena-2d ${isDoubles ? 'is-doubles' : ''} ${inTeamPreview ? 'in-teampreview' : ''} ${weatherCls} ${terrainCls}`.trim();
     arena.dataset.scenario = this.scenarioId;
+    this.weatherFx.set(inTeamPreview ? '' : state.weather?.id);
 
     this._renderTeamPreviewArena(shell.querySelector('.bt-tp-arena'), mySide, foeSide, inTeamPreview);
 
@@ -601,6 +621,7 @@ export class Stage2D {
     slotEl.dataset.species = nextSpecies;
     slotEl.dataset.hkey = html;
     slotEl.innerHTML = html;
+    bindSpriteFallbacks(slotEl, this._spriteCache);
   }
 
   _patchSprite(slotEl, poke, isSelf, slot = 0) {
@@ -636,13 +657,15 @@ export class Stage2D {
         if (isSelf) {
           img.classList.toggle('is-front-fallback', !isBackSpriteUrl(url));
         }
-        const dims = this._computeSpriteDims(img, poke?.species || img.dataset.species, 38);
+        const dims = this._computeSpriteDims(img, img.dataset.species || poke?.species, 38);
         if (!dims) return;
         if (img.dataset.skey) this._spriteSizeCache.set(img.dataset.skey, dims);
         img.style.setProperty('--nat-w', String(dims.w));
         img.style.setProperty('--nat-h', String(dims.h));
         img.classList.add('is-sized');
         img.classList.toggle('is-padded-sprite', Boolean(dims.padded));
+        img.classList.toggle('is-fit', Boolean(dims.fit));
+        Object.entries(dims.fit || {}).forEach(([k, v]) => img.style.setProperty(k, v));
       },
     });
   }
@@ -759,16 +782,6 @@ export class Stage2D {
     const ang = (Math.atan2(dy, dx) * 180) / Math.PI;
     const id = String(ev.moveId || '').toLowerCase();
     const type = String(ev.moveType || 'normal').toLowerCase();
-    const full = this.effects2d === 'full';
-
-    if (!full) {
-      spawn(
-        `bt-fx-proj ${cat === 'status' ? 'status' : cat === 'special' ? 'special' : 'physical'}`,
-        `--x1:${from.x}px;--y1:${from.y}px;--dx:${dx}px;--dy:${dy}px;--ang:${ang}deg;--fc:${color};--dur:460ms;`,
-        580
-      );
-      return;
-    }
 
     if (DRAIN_MOVES.has(id)) {
       for (let i = 0; i < 6; i++) {
@@ -927,6 +940,8 @@ export class Stage2D {
       this._onBgError = null;
     }
     this.callouts?.destroy();
+    this.weatherFx?.destroy();
+    this.weatherFx = null;
     this._spriteCache.clear();
     this._spriteSizeCache.clear();
     const fxLayer = this.container.querySelector('.bt-fx-layer');

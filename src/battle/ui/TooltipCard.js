@@ -9,14 +9,31 @@ import {
   stageAccuracyMultiplier,
   statRangeAtLevel,
 } from '../i18n/SpanishDex.js';
+import { FIELD_INFO_ES } from '../i18n/fieldInfo.js';
 import { formatVolatileChips } from '../engine/BattleState.js';
 import { CHAMPIONS_MOVE_OVERRIDES, CHAMPIONS_ABILITY_OVERRIDES } from '../engine/ChampionsFormat.js';
-import { esc } from './utils.js';
+import { esc, hpColor, liveMove, moveEffHtml, moveMatchups } from './utils.js';
+import { typeColor, typeIconSvg } from './typeIcons.js';
 
 function typePill(typeName, dex) {
-  const [label, color] = dex.typeInfo(typeName);
-  return `<span class="tp bt-tp" style="--tc:${color}"><i style="background:${color}"></i>${esc(label)}</span>`;
+  return `<span class="bt-tip-type" style="--tc:${typeColor(typeName)}"><i>${typeIconSvg(typeName, 18)}</i>${esc(dex.typeInfo(typeName)[0])}</span>`;
 }
+
+const sheetRow = (label, valueHtml) => `<div class="bt-tip-row"><span>${label}</span>${valueHtml}</div>`;
+
+const STAGE_OBSTACLES = [
+  ['.bt-dock button, .bt-dock .bt-prompt', 4],
+  ['.bt-plate', 3],
+  ['.bt-unit .bt-sprite', 2.5],
+  ['.bt-team-strip, .bt-quick, .bt-side-btns, .bt-center-hud', 0.6],
+];
+const PANEL_OBSTACLES = [
+  ['.bt-dock button', 4],
+  ['.bt-sheet', 2.5],
+  ['.bt-tpa-mon', 2],
+  ['.bt-fcard, .bt-team-mini', 1],
+];
+const TIP_GROUPS = '.bt-drawer, .bt-sheet, .bt-mv-grid-btn, .bt-team-foe, .bt-tpa-grid, .bt-tp-grid, .bt-team-row, .bt-team-strip';
 
 function statusPill(status) {
   if (!status || !STATUS_ES[status]) return '';
@@ -108,7 +125,7 @@ export class TooltipCard {
     this._onOut = this._handlePointerOut.bind(this);
     this._onFocusIn = (e) => {
       const target = e.target?.closest?.('[data-tip-kind]');
-      if (!target) return;
+      if (!target || !target.matches(':focus-visible')) return;
       if (target === this._activeEl && !this.el.hidden) return;
       this._pinned = false;
       this.showFor(target, false);
@@ -233,6 +250,7 @@ export class TooltipCard {
       return;
     }
     if (target === this._activeEl && !this.el.hidden) return;
+    if (target.closest('[data-enter]')) return;
     this._pinned = false;
     this.showFor(target, false);
   }
@@ -340,6 +358,7 @@ export class TooltipCard {
     else if (kind === 'move') html = this._renderMove(anchor, state, tok);
     else if (kind === 'ability') html = this._renderAbility(anchor, state, tok);
     else if (kind === 'item') html = this._renderItem(anchor, tok);
+    else if (kind === 'field') html = this._renderField(anchor);
     if (!html) {
       this.hide();
       return;
@@ -357,88 +376,207 @@ export class TooltipCard {
     });
   }
 
-  _position(anchor) {
-    this.el.style.maxHeight = '';
-    const r = anchor.getBoundingClientRect();
+  _positionBySheet(anchor) {
+    const sheet = anchor.closest?.('.bt-sheet');
+    if (!sheet) return false;
+    const el = this.el;
+    const pad = 10;
+    const gap = 12;
+    const s = sheet.getBoundingClientRect();
+    if (window.innerWidth > window.innerHeight) {
+      const room = window.innerWidth - s.right - gap - pad;
+      if (room < 240) return false;
+      el.style.width = `${Math.min(el.offsetWidth, room)}px`;
+      el.style.left = `${Math.round(s.right + gap)}px`;
+      el.style.top = `${Math.round(Math.max(pad, Math.min(s.top, window.innerHeight - el.offsetHeight - pad)))}px`;
+      return true;
+    }
+    const a = anchor.getBoundingClientRect();
+    const width = Math.min(s.width, window.innerWidth - pad * 2);
+    el.style.width = `${width}px`;
+    const top = s.top - gap - el.offsetHeight;
+    if (top < pad && pad + el.offsetHeight > a.top - 4) {
+      el.style.width = '';
+      return false;
+    }
+    el.style.left = `${Math.round(s.left + (s.width - width) / 2)}px`;
+    el.style.top = `${Math.round(Math.max(pad, top))}px`;
+    return true;
+  }
+
+  _positionByTeamStrip(anchor) {
+    const strip = anchor.closest?.('.bt-team-strip.self');
+    if (!strip) return false;
+    const el = this.el;
+    const pad = 10;
+    const gap = 12;
+    const s = strip.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const beside = s.right + gap + w <= window.innerWidth - pad;
+    const left = beside ? s.right + gap : Math.max(pad, (window.innerWidth - w) / 2);
+    const top = beside ? s.bottom - h : s.top - gap - h;
+    if (!beside && top < pad) return false;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(Math.max(pad, top))}px`;
+    return true;
+  }
+
+  _positionByEndTeam(anchor) {
+    if (!anchor.closest?.('.bt-dock[data-view="end"] .bt-dock-team')) return false;
+    const el = this.el;
     const pad = 10;
     const gap = 10;
-    const w = this.el.offsetWidth || 310;
-    const h = this.el.offsetHeight || 220;
-    let left = r.left + r.width / 2 - w / 2;
-    left = Math.max(pad, Math.min(window.innerWidth - w - pad, left));
+    const a = anchor.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const fitsRight = a.right + gap + w <= window.innerWidth - pad;
+    const fitsLeft = a.left - gap - w >= pad;
+    if (!fitsRight && !fitsLeft) return false;
+    const left = fitsRight ? a.right + gap : a.left - gap - w;
+    const actions = this.root?.querySelector('.bt-end-actions')?.getBoundingClientRect();
+    const wanted = Math.max(a.top + (a.height - h) / 2, actions ? actions.bottom + gap : pad);
+    const top = Math.max(pad, Math.min(window.innerHeight - h - pad, wanted));
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(top)}px`;
+    return true;
+  }
 
+  _positionByInfoPanel(anchor) {
+    const panel = anchor.closest?.('#bt-info-panel');
+    if (!panel) return false;
+    const el = this.el;
+    const pad = 10;
+    el.style.left = '0px';
+    const h = el.offsetHeight;
+    const left = panel.getBoundingClientRect().left - 12 - el.offsetWidth;
+    if (left < pad) return false;
+    const a = anchor.getBoundingClientRect();
+    const top = Math.max(pad, Math.min(window.innerHeight - h - pad, a.top));
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(top)}px`;
+    return true;
+  }
+
+  _positionByFieldPill(anchor) {
+    if (!anchor.matches?.('.bt-fpill, .bt-cond')) return false;
+    const el = this.el;
+    const pad = 10;
+    const gap = 10;
+    const a = anchor.getBoundingClientRect();
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const maxLeft = window.innerWidth - w - pad;
+    const maxTop = window.innerHeight - h - pad;
+    let left = a.right + gap;
+    let top = a.top;
+    if (left > maxLeft) left = a.left - gap - w;
+    if (left < pad) {
+      left = Math.max(pad, Math.min(maxLeft, a.left));
+      top = a.bottom + gap > maxTop ? a.top - gap - h : a.bottom + gap;
+    }
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(Math.max(pad, Math.min(maxTop, top)))}px`;
+    return true;
+  }
+
+  _positionByPlates(anchor) {
+    if (window.innerWidth <= window.innerHeight) return false;
+    const plate = anchor.closest?.('.bt-plate');
+    const foe = Boolean(anchor.closest?.('.bt-team-strip.foe, .bt-plate.foe'));
+    if (!plate && !foe) return false;
+    const el = this.el;
+    const pad = 10;
+    const gap = 12;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    let left;
     let top;
-    const tpGrid = anchor.closest?.('.bt-tpa-grid');
-    if (tpGrid) {
-      const gr = tpGrid.getBoundingClientRect();
-      const preferBelow = (r.top + r.height / 2) >= (gr.top + gr.height / 2) - 2;
-      const spaceAbove = Math.max(0, r.top - pad - gap);
-      const spaceBelow = Math.max(0, window.innerHeight - r.bottom - pad - gap);
-
-      if (window.innerWidth >= 860) {
-        const placeSide = () => {
-          const rightPos = r.right + 12;
-          const leftPos = r.left - w - 12;
-          if (rightPos + w <= window.innerWidth - pad) {
-            left = rightPos;
-            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top + r.height / 2 - h / 2));
-            return true;
-          }
-          if (leftPos >= pad) {
-            left = leftPos;
-            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top + r.height / 2 - h / 2));
-            return true;
-          }
-          return false;
-        };
-
-        if (!preferBelow) {
-          if (spaceAbove >= h) {
-            top = r.top - h - gap;
-          } else if (spaceBelow >= h) {
-            top = r.bottom + gap;
-          } else if (!placeSide()) {
-            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.top - h - gap));
-          }
-        } else if (spaceBelow >= h) {
-          top = r.bottom + gap;
-        } else if (!placeSide()) {
-          if (spaceAbove >= h) {
-            top = r.top - h - gap;
-          } else {
-            top = Math.max(pad, Math.min(window.innerHeight - h - pad, r.bottom + gap));
-          }
-        }
-      } else {
-        const minFit = Math.min(h, 160);
-        if (preferBelow) {
-          if (spaceBelow >= minFit || spaceBelow >= spaceAbove) {
-            if (h > spaceBelow) this.el.style.maxHeight = `${Math.floor(spaceBelow)}px`;
-            top = r.bottom + gap;
-          } else {
-            if (h > spaceAbove) this.el.style.maxHeight = `${Math.floor(spaceAbove)}px`;
-            const usedH = Math.min(h, spaceAbove);
-            top = Math.max(pad, r.top - usedH - gap);
-          }
-        } else if (spaceAbove >= minFit || spaceAbove >= spaceBelow) {
-          if (h > spaceAbove) this.el.style.maxHeight = `${Math.floor(spaceAbove)}px`;
-          const usedH = Math.min(h, spaceAbove);
-          top = Math.max(pad, r.top - usedH - gap);
-        } else {
-          if (h > spaceBelow) this.el.style.maxHeight = `${Math.floor(spaceBelow)}px`;
-          top = r.bottom + gap;
-        }
-      }
+    if (foe) {
+      const plates = [...this.root.querySelectorAll('.bt-plate.foe')]
+        .map((n) => n.getBoundingClientRect())
+        .filter((b) => b.width && b.height);
+      if (!plates.length) return false;
+      left = Math.min(...plates.map((b) => b.left)) - gap - w;
+      top = pad;
+      if (left < pad) return false;
     } else {
-      top = r.top - h - gap;
-      if (top < pad) {
-        top = Math.min(window.innerHeight - h - pad, r.bottom + gap);
-      }
-      if (top < pad) top = pad;
+      const b = plate.getBoundingClientRect();
+      left = Math.max(pad, Math.min(window.innerWidth - w - pad, b.left + (b.width - w) / 2));
+      top = b.top - gap - h;
+      if (top < pad) return false;
+    }
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(top)}px`;
+    return true;
+  }
+
+  _position(anchor) {
+    const el = this.el;
+    el.style.maxHeight = '';
+    el.style.width = '';
+    if (this._positionByFieldPill(anchor) || this._positionBySheet(anchor) || this._positionByTeamStrip(anchor) || this._positionByEndTeam(anchor) || this._positionByInfoPanel(anchor) || this._positionByPlates(anchor)) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 10;
+    const gap = 12;
+    const w = el.offsetWidth || 330;
+    const h = el.offsetHeight || 220;
+    const landscape = vw > vh;
+    const a = (anchor.querySelector?.('.bt-sprite') || anchor).getBoundingClientRect();
+    const g = (anchor.closest?.(TIP_GROUPS) || anchor).getBoundingClientRect();
+    const overlap = (r, x, y) => Math.max(0, Math.min(r.right, x + w) - Math.max(r.left, x))
+      * Math.max(0, Math.min(r.bottom, y + h) - Math.max(r.top, y));
+
+    const view = this.root?.querySelector('.bt-dock')?.dataset.view || '';
+    const inPanel = ['team', 'end', 'notice', 'preview'].includes(view);
+    const obstacles = [[a, 14]];
+    for (const [sel, weight] of inPanel ? PANEL_OBSTACLES : STAGE_OBSTACLES) {
+      this.root?.querySelectorAll(sel).forEach((node) => {
+        if (node === anchor) return;
+        const r = node.getBoundingClientRect();
+        if (r.width && r.height) obstacles.push([r, weight]);
+      });
     }
 
-    this.el.style.left = `${Math.round(left)}px`;
-    this.el.style.top = `${Math.round(top)}px`;
+    const clampX = (x) => Math.max(pad, Math.min(vw - w - pad, x));
+    const clampY = (y) => Math.max(pad, Math.min(vh - h - pad, y));
+    const midX = a.left + a.width / 2;
+    const midY = a.top + a.height / 2;
+    const xs = [g.left - gap - w, g.right + gap, a.left - gap - w, a.right + gap, midX - w / 2, pad, vw - w - pad];
+    const ys = [midY - h / 2, a.top, a.bottom - h, a.top - gap - h, a.bottom + gap, g.top - gap - h, g.bottom + gap, pad, vh - h - pad];
+    for (const [o] of obstacles) {
+      xs.push(o.left - gap - w, o.right + gap);
+      ys.push(o.top - gap - h, o.bottom + gap);
+    }
+    const last = this._lastPlace?.anchor === anchor ? this._lastPlace : null;
+
+    let best = null;
+    for (const rawX of xs) {
+      for (const rawY of ys) {
+        const x = clampX(rawX);
+        const y = clampY(rawY);
+        let cost = Math.hypot(x + w / 2 - midX, y + h / 2 - midY) / 230;
+        for (const [r, weight] of obstacles) {
+          cost += weight * (overlap(r, x, y) / Math.min(r.width * r.height, w * h));
+        }
+        const beside = x + w <= a.left || x >= a.right;
+        if (landscape && !beside) cost += 0.8;
+        if (last && Math.abs(last.x - x) > 2) cost += 0.6;
+        if (!best || cost < best.cost) best = { cost, x, y };
+      }
+    }
+
+    if (!landscape && overlap(a, best.x, best.y) > 0 && a.width * a.height < vw * vh * 0.25) {
+      const above = a.top - gap - pad;
+      const below = vh - a.bottom - gap - pad;
+      const room = Math.max(above, below, 150);
+      el.style.maxHeight = `${Math.floor(room)}px`;
+      best.y = above >= below ? Math.max(pad, a.top - gap - Math.min(h, room)) : a.bottom + gap;
+    }
+    this._lastPlace = { anchor, x: best.x };
+    el.style.left = `${Math.round(best.x)}px`;
+    el.style.top = `${Math.round(best.y)}px`;
   }
 
   refresh() {
@@ -467,6 +605,7 @@ export class TooltipCard {
       else if (kind === 'move') html = this._renderMove(anchor, state, tok);
       else if (kind === 'ability') html = this._renderAbility(anchor, state, tok);
       else if (kind === 'item') html = this._renderItem(anchor, tok);
+      else if (kind === 'field') html = this._renderField(anchor);
       if (!html) {
         this.hide();
         return;
@@ -549,7 +688,7 @@ export class TooltipCard {
     const poke = this._resolvePokemon(anchor, state);
     if (!poke) {
       if (anchor.dataset.tipSide === state.foeSide) {
-        return `<div class="bt-tip-hd"><b>Pokémon sin revelar</b></div><p class="mu">El rival aún no ha sacado este Pokémon al combate.</p>`;
+        return `<div class="bt-tip-hd foe"><div class="bt-tip-id"><b>Pokémon sin revelar</b></div></div><p class="bt-tip-desc">El rival aún no ha sacado este Pokémon al combate.</p>`;
       }
       return '';
     }
@@ -564,12 +703,12 @@ export class TooltipCard {
         ? `${poke.hp}/${poke.maxhp} PS (${Math.round(poke.hpPercent)}%)`
         : `${Math.round(poke.hpPercent)}% PS`;
 
-    const genderSym = poke.gender === 'M' ? '<span style="color:#8fbcff">♂</span>' : poke.gender === 'F' ? '<span style="color:#ff9fc0">♀</span>' : '';
+    const genderSym = poke.gender === 'M' ? '♂' : poke.gender === 'F' ? '♀' : '';
     const megaLine = poke.isMega
-      ? `<span class="bt-mega-tag">✦ Mega</span>`
+      ? '<span class="bt-tip-tag mega">✦ Mega</span>'
       : '';
     const teraLine = !state.terastalDisabled && (isSelf || poke.teraRevealed) && poke.teraType
-      ? `<span class="bt-tera-tag">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
+      ? `<span class="bt-tip-tag tera">✦ Tera ${esc(this.dex.typeName(poke.teraType))}${poke.terastallized ? ' (Activo)' : ''}</span>`
       : '';
 
     const boostChips = Object.entries(poke.boosts)
@@ -632,82 +771,47 @@ export class TooltipCard {
     }
 
     let movesHtml = '';
-    const isDoubles = state.isDoubles();
-    const foe0 = isSelf ? state.getFoeActive(0) : null;
-    const foe1 = isSelf && isDoubles ? state.getFoeActive(1) : null;
-    const aliveFoe0 = foe0 && !foe0.fainted && !foe0.commanding ? foe0 : null;
-    const aliveFoe1 = foe1 && !foe1.fainted && !foe1.commanding ? foe1 : null;
-    const effPillShort = (mult, prefix = '') => {
-      if (mult === 0) return `<span class="bt-eff eff-0">${prefix}×0</span>`;
-      if (mult >= 4) return `<span class="bt-eff eff-4">${prefix}×4</span>`;
-      if (mult >= 2) return `<span class="bt-eff eff-2">${prefix}×2</span>`;
-      if (mult <= 0.25) return `<span class="bt-eff eff-q">${prefix}×¼</span>`;
-      if (mult <= 0.5) return `<span class="bt-eff eff-h">${prefix}×½</span>`;
-      return '';
-    };
+    let movesRow = '';
     if (poke.moves.length) {
-      movesHtml = `<div class="bt-tip-sec"><span class="eyb">${isSelf ? 'Movimientos' : 'Movimientos revelados'}</span><div class="bt-tip-mvs">${poke.moves.map((m) => {
+      movesHtml = `<div class="bt-tip-sec"><h4>${isSelf ? 'Movimientos' : 'Movimientos revelados'}</h4><div class="bt-tip-mvs">${poke.moves.map((m) => {
         const rawMv = String(m.id || m.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         const normMv = /^return\d+$/.test(rawMv) ? 'return' : /^frustration\d+$/.test(rawMv) ? 'frustration' : (m.id || m.name);
-        const mv = Dex.moves.get(normMv);
+        const mv = liveMove(Dex.moves.get(normMv), poke, state);
         const moveType = mv.type || 'Normal';
-        const moveCat = mv.category || 'Status';
-        const [, color] = this.dex.typeInfo(moveType);
+        const color = typeColor(moveType);
         const ppText = isSelf
           ? `${m.pp ?? '—'}/${m.maxpp ?? '—'} PP`
           : `${m.ppUsed || 0} uso${(m.ppUsed || 0) === 1 ? '' : 's'}${m.maxpp ? ` / ~${m.maxpp} PP` : ''}`;
-        let effHtml = '';
-        const isDamaging = mv.exists && moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
-        if (isSelf && isDamaging) {
-          if (isDoubles) {
-            if (aliveFoe0 && aliveFoe1) {
-              const m0 = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke);
-              const m1 = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe1), poke);
-              if (m0 === m1) {
-                effHtml = effPillShort(m0);
-              } else {
-                const p0 = effPillShort(m0, 'I ');
-                const p1 = effPillShort(m1, 'D ');
-                if (p0 || p1) effHtml = `<span class="bt-mv-eff-row">${p0}${p1}</span>`;
-              }
-            } else if (aliveFoe0) {
-              effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke));
-            } else if (aliveFoe1) {
-              effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe1), poke));
-            }
-          } else if (aliveFoe0) {
-            effHtml = effPillShort(this.dex.moveEffectiveness(mv, state.getEffectiveTypes(aliveFoe0), poke));
-          }
-        }
-        return `<div class="bt-tip-mv" style="--tc:${color}"><div class="bt-tip-mv-hd"><b>${esc(this.dex.moveName(normMv))}</b>${effHtml}</div><small>${esc(ppText)}</small></div>`;
+        const effHtml = isSelf ? moveEffHtml(mv, poke, state, this.dex, { short: true }) : '';
+        return `<div class="bt-tip-mv" style="--tc:${color}"><i>${typeIconSvg(moveType, 16)}</i><b>${esc(this.dex.moveName(normMv))}</b><small>${effHtml}<span>${esc(ppText)}</span></small></div>`;
       }).join('')}</div></div>`;
-    } else if (!isSelf) {
-      movesHtml = `<div class="bt-tip-sec"><span class="eyb">Movimientos revelados</span><p class="mu" style="margin-top:4px">Ninguno revelado todavía.</p></div>`;
+    } else if (!isSelf && !poke.isPreview) {
+      movesRow = sheetRow('Movimientos', '<span class="mu">Sin revelar</span>');
     }
 
+    const art = this.dex.staticSpriteChain(poke.transformedSpecies || poke.species, { shiny: poke.shiny })[0] || '';
     return `
-      <div class="bt-tip-hd">
-        <div>
-          <b>${esc(name)}</b> ${genderSym} <span class="bt-lvl">Nv. ${poke.level}</span>
+      <div class="bt-tip-hd ${isSelf ? 'self' : 'foe'}">
+        ${art ? `<img src="${esc(art)}" alt="">` : ''}
+        <div class="bt-tip-id">
+          <b>${esc(name)} ${genderSym}</b><span class="bt-tip-sub">Nv. ${poke.level}</span>${statusPill(poke.status)}
           <div class="bt-tip-types">${types.map((t) => typePill(t, this.dex)).join('')}${megaLine}${teraLine}</div>
         </div>
-        ${statusPill(poke.status)}
       </div>
       <div class="bt-tip-hp">
+        <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${hpColor(poke.hpPercent)}"></i></div>
         <span>${esc(hpText)}</span>
-        <div class="bt-hpb"><i style="width:${poke.hpPercent}%;background:${poke.hpPercent > 50 ? '#4fd17a' : poke.hpPercent > 20 ? '#f2c94c' : '#ff6b5e'}"></i></div>
       </div>
-      ${poke.commanding ? `<div class="bt-tip-cmd">Dentro de ${esc(this.dex.speciesName(poke.commandedTarget || 'Dondozo'))} (Comandar): no puede recibir ataques ni actuar hasta que se debilite.</div>` : ''}
-      ${allChips ? `<div class="bt-bchips">${allChips}</div>` : ''}
-      <div class="bt-tip-kv">
-        <div><span>Habilidad</span>${abHtml}</div>
-        <div><span>Objeto</span>${itemHtml}</div>
+      ${poke.commanding ? `<p class="bt-tip-desc">Dentro de ${esc(this.dex.speciesName(poke.commandedTarget || 'Dondozo'))} (Comandar): no puede recibir ataques ni actuar hasta que se debilite.</p>` : ''}
+      ${allChips ? `<div class="bt-tip-chips">${allChips}</div>` : ''}
+      <div class="bt-tip-rows">${sheetRow('Habilidad', abHtml)}${sheetRow('Objeto', itemHtml)}${movesRow}</div>
+      <div class="bt-tip-cols${movesHtml ? '' : ' one'}">
+        <div class="bt-tip-sec">
+          <h4>${isSelf ? 'Estadísticas' : 'Estadísticas (rango)'}</h4>
+          <div class="bt-stgrid">${statRows}</div>
+        </div>
+        ${movesHtml}
       </div>
-      <div class="bt-tip-sec">
-        <span class="eyb">${isSelf ? 'Estadísticas reales' : 'Rango estimado (NV. ' + poke.level + ')'}</span>
-        <div class="bt-stgrid">${statRows}</div>
-      </div>
-      ${movesHtml}
     `;
   }
 
@@ -715,50 +819,28 @@ export class TooltipCard {
     const moveId = anchor.dataset.tipId;
     if (moveId === 'recharge') {
       return `
-        <div class="bt-tip-hd">
-          <div>
-            <b>Recargar</b>
-            <div class="bt-tip-types">
-              ${typePill('normal', this.dex)}
-              <span class="tp bt-tp">${this.bridge?.ic?.('status', 13) || ''} Estado</span>
-            </div>
-          </div>
+        <div class="bt-tip-hd move" style="--tc:${typeColor('normal')}">
+          <i>${typeIconSvg('normal', 26)}</i>
+          <div class="bt-tip-id"><b>Recargar</b><span class="bt-tip-sub">Estado</span></div>
         </div>
         <p class="bt-tip-desc">Este Pokémon necesita descansar un turno tras usar un ataque de gran potencia.</p>
       `;
     }
-    const mv = Dex.moves.get(moveId);
-    if (!mv?.exists) return '';
+    const baseMove = Dex.moves.get(moveId);
+    if (!baseMove?.exists) return '';
 
+    const userIdx = Number(anchor.dataset.tipUser);
+    const user = anchor.dataset.tipUser != null ? state.getMySide()?.pokemon?.[userIdx] || null : null;
+    const mv = user ? liveMove(baseMove, user, state) : baseMove;
     const moveCat = mv.category || 'Status';
     const name = this.dex.moveName(mv.id);
-    let effHtml = '';
-    const isDamaging = moveCat !== 'Status' && (mv.basePower > 0 || Boolean(mv.basePowerCallback));
-    if (isDamaging) {
-      if (state.isDoubles()) {
-        const parts = [];
-        for (const sl of [0, 1]) {
-          const f = state.getFoeActive(sl);
-          if (!f || f.fainted || f.commanding) continue;
-          const mult = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(f));
-          const badge = this.dex.effectivenessBadge(mult);
-          const fName = this.dex.speciesName(f.species);
-          parts.push(`<span class="bt-eff ${badge.cls}">${esc(fName)}: ${esc(badge.label)}</span>`);
-        }
-        effHtml = parts.join('');
-      } else {
-        const foe = state.getFoeActive(0);
-        if (foe && !foe.fainted) {
-          const mult = this.dex.moveEffectiveness(mv, state.getEffectiveTypes(foe));
-          const badge = this.dex.effectivenessBadge(mult);
-          effHtml = `<span class="bt-eff ${badge.cls}">${esc(badge.label)}</span>`;
-        }
-      }
-    }
+    const effHtml = moveMatchups(mv, user, state, this.dex).map(({ name: foeName, eff }) => `
+      <div class="bt-tip-eff ${eff.cls}"><span>${esc(foeName)}</span><b>${eff.sym} ${esc(eff.text)} ${eff.mul}</b></div>`).join('');
 
     let ppText = `${mv.pp ?? '—'}`;
-    let owned = null;
+    let owned = user?.moves?.find((m) => m.id === mv.id) || null;
     for (const sl of state.isDoubles() ? [0, 1] : [0]) {
+      if (owned) break;
       const act = state.getMyActive(sl);
       const found = act?.moves?.find((m) => m.id === mv.id);
       if (found) { owned = found; break; }
@@ -772,13 +854,6 @@ export class TooltipCard {
     const fallbackDesc = champOv?.desc || mv.shortDesc || mv.desc || 'Sin descripción.';
     const moveTarget = anchor.dataset.tipTarget || mv.target || '';
     const tgtMeta = MOVE_TARGET_ES[moveTarget];
-    const tgtCls = tgtMeta
-      ? (tgtMeta.kind === 'all' && state.isDoubles() ? ' warn' : tgtMeta.kind === 'spread' ? ' spread' : '')
-      : '';
-    const tgtPill = tgtMeta
-      ? `<span class="tp bt-tp bt-tgt-pill${tgtCls}">Blanco · ${esc(tgtMeta.full)}</span>`
-      : '';
-
     this.dex.fetchRichInfo('move', mv.id).then((rich) => {
       if (!rich || tok !== this._reqToken || this.el.hidden) return;
       if (champOv) return;
@@ -792,24 +867,20 @@ export class TooltipCard {
       if (this._activeEl) this._position(this._activeEl);
     }).catch(() => {});
 
+    const [typeLabel] = this.dex.typeInfo(mv.type);
     return `
-      <div class="bt-tip-hd">
-        <div>
-          <b>${esc(name)}</b>
-          <div class="bt-tip-types">
-            ${typePill(mv.type, this.dex)}
-            <span class="tp bt-tp">${this.bridge?.ic?.(moveCat.toLowerCase(), 13) || ''} ${esc(CAT_ES[moveCat] || moveCat)}</span>
-            ${effHtml}
-          </div>
-        </div>
-        ${tgtPill}
+      <div class="bt-tip-hd move" style="--tc:${typeColor(mv.type)}">
+        <i>${typeIconSvg(mv.type, 26)}</i>
+        <div class="bt-tip-id"><b>${esc(name)}</b><span class="bt-tip-sub">${esc(typeLabel)} · ${esc(CAT_ES[moveCat] || moveCat)}</span></div>
       </div>
+      ${effHtml ? `<div class="bt-tip-effs">${effHtml}</div>` : ''}
       <div class="bt-mv-grid">
         <div><span>Potencia</span><b>${mv.basePower || '—'}</b></div>
         <div><span>Precisión</span><b>${esc(acc)}</b></div>
         <div><span>PP</span><b>${esc(ppText)}</b></div>
         <div><span>Prioridad</span><b>${mv.priority > 0 ? '+' : ''}${mv.priority}</b></div>
       </div>
+      ${tgtMeta ? `<div class="bt-tip-rows">${sheetRow('Objetivo', `<b class="bt-meta-val">${esc(tgtMeta.full)}</b>`)}</div>` : ''}
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
       <ul class="dt bt-tip-pills">${champOv?.pills?.length ? champOv.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('') : ''}</ul>
     `;
@@ -839,9 +910,20 @@ export class TooltipCard {
     }).catch(() => {});
 
     return `
-      <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Habilidad</span></div>
+      <div class="bt-tip-hd"><div class="bt-tip-id"><b>${esc(name)}</b><span class="bt-tip-sub">Habilidad</span></div></div>
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
       <ul class="dt bt-tip-pills">${champAb?.pills?.length ? champAb.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('') : ''}</ul>
+    `;
+  }
+
+  _renderField(anchor) {
+    const id = anchor.dataset.tipId;
+    const data = Object.hasOwn(FIELD_INFO_ES, id) ? FIELD_INFO_ES[id] : null;
+    if (!data) return '';
+    return `
+      <div class="bt-tip-hd"><div class="bt-tip-id"><b>${esc(this.dex.conditionName(id))}</b><span class="bt-tip-sub">${esc(data.kind)}</span></div></div>
+      <p class="bt-tip-desc">${esc(data.desc)}</p>
+      <ul class="dt bt-tip-pills">${data.pills.map(([k, v]) => `<li><span class="pc">${esc(k)}</span><span>${esc(v)}</span></li>`).join('')}</ul>
     `;
   }
 
@@ -866,7 +948,7 @@ export class TooltipCard {
     }).catch(() => {});
 
     return `
-      <div class="bt-tip-hd"><b>${esc(name)}</b><span class="bt-lvl">Objeto</span></div>
+      <div class="bt-tip-hd"><div class="bt-tip-id"><b>${esc(name)}</b><span class="bt-tip-sub">Objeto</span></div></div>
       <p class="bt-tip-desc">${esc(fallbackDesc)}</p>
       <ul class="dt bt-tip-pills"></ul>
     `;
